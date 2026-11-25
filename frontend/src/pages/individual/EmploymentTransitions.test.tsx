@@ -285,3 +285,16 @@ it.each([2, 3])(
     ).toBeDisabled()
   },
 )
+
+it('enters the Day 1 placeholder after the application result commits without a scenario', async () => {
+  const user = userEvent.setup()
+  const next = snapshot({ ...base, stage: 'day', day: 1 }, 2)
+  vi.mocked(submitEmployment).mockResolvedValue(next)
+  show({ ...base, stage: 'application-result', day: 1 })
+  await user.click(await screen.findByRole('button', { name: 'Start Day 1' }))
+  await waitFor(() => expect(commit).toHaveBeenCalledWith(next))
+  expect(
+    await screen.findByRole('heading', { name: 'Placeholder' }),
+  ).toBeVisible()
+  expect(screen.queryByText(/Action rejected by the server/)).toBeNull()
+})
