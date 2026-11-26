@@ -1,3 +1,6 @@
+// Retained as historical implementation evidence. It must not generate a second
+// publication authority after CMS numerical refresh is installed.
+throw new Error("Retired catalog publication tool: author content through CMS; numerical refresh uses the protected relational publication lifecycle.");
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../", import.meta.url));

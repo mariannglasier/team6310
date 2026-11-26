@@ -32,7 +32,7 @@ def inspect_artifact(sql):
     if re.search(r'\bIF\b', statements[gates[0]], re.I):
         raise ValueError('Publisher gate must not become a conditional acknowledgement')
     mutating = ('CREATE ', 'ALTER ', 'INSERT ', 'UPDATE ', 'DELETE ', 'DROP ', 'TRUNCATE ', 'GRANT ', 'REVOKE ')
-    approved_patch = (ROOT / 'docs/sql/automatic_publisher_cms_compatibility.sql').read_text()
+    approved_patch = (ROOT / 'supabase/migrations/20261126051857_numerical_maintenance_publication.sql').read_text()
     approved_replacement = next(strip_leading_comments(s) for s in sqlparse.split(approved_patch)
                                 if strip_leading_comments(s).startswith('CREATE OR REPLACE FUNCTION public.publish_scenario_source_edition'))
     routing = {signature(s).split('(')[0]: s for raw in sqlparse.split(
@@ -60,7 +60,7 @@ def inspect_artifact(sql):
             replacements.add(s)
         if upper.startswith('ALTER FUNCTION '):
             raise ValueError('Historical patch or blind replacement')
-        if upper.startswith('CREATE FUNCTION ') and s != approved_helper and not re.match(r'CREATE FUNCTION (cms_private\.|source_refresh_private\.|public\.cms_)', s):
+        if upper.startswith('CREATE FUNCTION ') and s != approved_helper and not re.match(r'CREATE FUNCTION (cms_private\.|public\.cms_|public\.numerical_refresh_state\(|public\.record_provider_observation\()', s):
             raise ValueError('Existing gameplay/publisher function definition introduced')
     if replacements != {approved_replacement, approved_routing} or '50aca7c8a1fc0f11ef05891c200d0373' not in sql:
         raise ValueError('Missing guarded publisher or committed routing replacement')
@@ -113,19 +113,21 @@ class InstallationArtifactTests(unittest.TestCase):
         functions = {signature(s).split('(')[0]: s for s in statements if s.startswith(('CREATE FUNCTION ', 'CREATE OR REPLACE FUNCTION '))}
         self.assertIn('public.capped_bill_schedule(p,v)', functions['cms_private.publication_route'])
         self.assertIn('public.capped_bill_schedule(p.persona_id,v)', functions['cms_private.publication_events'])
-        self.assertNotIn("c.connamespace='public'", functions['public.cms_publication_preflight'])
+        self.assertNotIn("c.connamespace='public'", functions['cms_private.content_preflight'])
         self.assertIn('IS DISTINCT FROM ROW(entry', functions['public.cms_save_persona_bundle'])
         self.assertIn("auth.role() IS DISTINCT FROM 'authenticated'", functions['cms_private.require_staff'])
         self.assertIn('pg_current_xact_id()', functions['cms_private.version_guard'])
-        self.assertIn('p_revision IS DISTINCT FROM w.revision', functions['public.cms_publish_draft'])
+        self.assertIn('p_revision IS DISTINCT FROM w.revision', functions['cms_private.publish_content_draft'])
         self.assertIn('receipt.actor', functions['public.cms_save_job'])
         self.assertIn('content_versions_number_unique', self.sql)
-        self.assertIn('cms-hosted-publication-v1', functions['public.cms_publication_preflight'])
+        self.assertIn('cms-shared-publication-v1', functions['cms_private.content_preflight'])
+        self.assertIn('require_staff()', functions['public.cms_publication_preflight'])
+        self.assertIn('require_content_actor(p_version)', functions['cms_private.content_preflight'])
         for name, sql in functions.items():
             if name == 'public.publish_scenario_source_edition':
                 continue  # Existing publisher grants must be preserved, not revoked.
             self.assertIn(f'REVOKE ALL ON FUNCTION {signature(sql)} FROM PUBLIC,anon,authenticated,service_role;', self.sql)
-        self.assertEqual(9, sum(s.startswith('CREATE TABLE cms_private.') for s in statements))
+        self.assertEqual(17, sum(s.startswith('CREATE TABLE cms_private.') for s in statements))
 
 
     def test_committed_routing_definitions_and_eligibility_parity(self):
@@ -150,11 +152,11 @@ class InstallationArtifactTests(unittest.TestCase):
         self.assertEqual(expected_route, route)
         for code in ('SCN-PLAYABLE-CONTENT', 'SCN-ANSWER-AVAILABLE'):
             self.assertIn("('"+code+"','blocker'", rendered['cms_private.publication_rule'])
-        preflight = rendered['public.cms_publication_preflight']
+        preflight = rendered['cms_private.content_preflight']
         self.assertNotIn('cardinality(pool)<needed', preflight)
         self.assertIn('cms_private.publication_route(p_version,p.persona_id,h)', preflight)
         self.assertIn("library_key='D019' AND enabled", preflight)
-        self.assertIn("source_refresh_private.bindings", preflight)
+        self.assertNotIn("source_refresh_private.bindings", preflight)
         self.assertIn("'public.individual_scenario_candidates(uuid,uuid,integer,boolean)'", self.sql)
         self.assertIn('CMS-INSTALL-ROUTING: committed correction definition mismatch', self.sql)
         self.assertIn("'routing_before','045c1c74b6d3cd9633129fd3f5f2821e'", self.sql)
@@ -166,7 +168,7 @@ class InstallationArtifactTests(unittest.TestCase):
         self.assertIn("comparable #- ARRAY['routines','public.individual_scenario_candidates(uuid,uuid,integer,boolean)']", self.sql)
         self.assertIn("ARRAY['routines','public.manage_scheduled_scenario_progression()','hash']", self.sql)
         self.assertIn("entry.proname LIKE 'cms_%'", self.sql)
-        self.assertIn("OR p.proname='individual_scenario_candidates'", self.sql)
+        self.assertIn("p.proname IN('individual_scenario_candidates','numerical_refresh_state','record_provider_observation')", self.sql)
         # The original hosted assertions and the unconditional gate are retained.
         reference = json.loads((ROOT / 'docs/sql/cms_hosted_reference_20261125.json').read_text())
         for routine in reference['functions']:
@@ -179,6 +181,29 @@ class InstallationArtifactTests(unittest.TestCase):
         altered = self.sql.replace('s.persona_intent=p', '(s.persona_intent=p OR s.persona_intent IS NULL)')
         with self.assertRaisesRegex(ValueError, 'function definition'):
             inspect_artifact(altered)
+
+    def test_maintenance_lifecycle_replaces_catalog_authority(self):
+        statements, _ = inspect_artifact(self.sql)
+        functions = {signature(s).split('(')[0]: s for s in statements if s.startswith(('CREATE FUNCTION ', 'CREATE OR REPLACE FUNCTION '))}
+        publisher = functions['public.publish_scenario_source_edition']
+        for required in ('cms_private.require_maintenance()', 'cms_private.create_content_draft(',
+                         'cms_private.verify_numerical_graph(', 'cms_private.content_preflight(',
+                         'cms_private.publish_content_draft(', 'cms_private.numerical_operations'):
+            self.assertIn(required, publisher)
+        self.assertNotIn("settings->'cards'", publisher)
+        self.assertNotIn('INSERT INTO public.scenarios', publisher)
+        self.assertNotIn('CREATE SCHEMA source_refresh_private', self.sql)
+        self.assertIn('cms_private.copy_associations(p_source,v)', functions['cms_private.create_content_draft'])
+        self.assertIn('require_staff()', functions['public.cms_create_draft'])
+        self.assertIn('auth.uid() IS NOT NULL', functions['cms_private.require_maintenance'])
+        self.assertIn('minimum_wage_year', publisher)
+        self.assertIn('association_definition', publisher)
+        self.assertIn('before_state', self.sql)
+        self.assertIn("'''' ORDER BY", functions['cms_private.installation_snapshot'])
+
+    def test_gate_remains_byte_identical(self):
+        gate = re.search(r'DO \$cms_publisher_compatibility_gate\$.*?END \$cms_publisher_compatibility_gate\$;', self.sql, re.S)[0]
+        self.assertEqual('7b87d46793b1789d8ff713eec72c8465ef204197c52f5bb9d9356cc6674e30b5', hashlib.sha256(gate.encode()).hexdigest())
 
     def test_unrelated_gameplay_replacement_is_rejected(self):
         altered = self.sql.replace('COMMIT;', 'CREATE OR REPLACE FUNCTION public.submit_employment_action() RETURNS void LANGUAGE sql AS $$ SELECT NULL $$;\nCOMMIT;')

@@ -154,7 +154,7 @@ Press `Ctrl + C` in the terminal to stop the server.
 
 ## BLS wage synchronization
 
-`integrations/bls_oews/` keeps the eight CAC jobs' wages current from the U.S. Bureau of Labor Statistics Occupational Employment and Wage Statistics (OEWS). It updates draft `public.jobs` rows only. It never approves, activates, or publishes content, and it never touches personas, playthroughs, balances, or CAC-authored job fields. Design details: [docs/api.md](docs/api.md#implemented-job-wage-integration-draft-content-only).
+`integrations/bls_oews/` provides read-only BLS OEWS API/file diagnostics for the eight configured Atlanta occupations. Direct job-only draft staging is retired: the CLI requires `--dry-run`, and its database adapter permits GET only. The repository's `refresh-game-data` worker now uses confirmed source associations and shared CMS copy/validation/publication for automatic numerical changes. This describes repository implementation, not hosted installation. See [the implementation checkpoint](docs/architecture/numerical-refresh-implementation-progress.md).
 
 ### Where the data comes from and how jobs map
 
@@ -162,7 +162,7 @@ Press `Ctrl + C` in the terminal to stop the server.
 - Automated path: the BLS Public Data API (the OEWS files on `bls.gov` reject scripted downloads with HTTP 403). The latest published year is detected at run time, not hardcoded.
 - Fallback: download the official OEWS metropolitan `.xlsx` (for example `MSA_M2025_dl.xlsx`) in a browser and pass `--file`.
 - Mapping (matched to `public.jobs` by `soc_code` and `version_id`): 35-3023 Fast Food Worker; 41-2011 Cashier; 41-2031 Retail Sales Associate; 53-7065 Warehouse Stocker; 37-2011 Janitor / Cleaner; 31-1120 Home Health / Personal Care Aide; 43-4051 Customer Service Representative; 43-9061 General Office Clerk. Edit `integrations/bls_oews/config.py` only with team approval.
-- Written fields: `median_hourly_wage`, `wage_year`, `wage_source_url` (the specific BLS series), `last_synced_at`. `weekly_gross_income` is computed by PostgreSQL from the wage and CAC-set `hours_per_week`. Unchanged rows are not rewritten, so repeated runs change nothing.
+- Diagnostic writes: none. The maintenance publisher may change only an explicitly associated `jobs.median_hourly_wage`; PostgreSQL derives gross income from the unchanged authored hours. New observation provenance is stored separately from authored job metadata.
 
 ### Run locally
 
@@ -180,35 +180,29 @@ python -m integrations.bls_oews.bls_oews_sync --dry-run
 # Compare against the database (still read-only) once credentials are set:
 python -m integrations.bls_oews.bls_oews_sync --dry-run
 
-# Live write to the latest draft version:
-python -m integrations.bls_oews.bls_oews_sync
-
 # Use a manually downloaded official file instead of the API:
 python -m integrations.bls_oews.bls_oews_sync --dry-run --file ~/Downloads/MSA_M2025_dl.xlsx
 ```
 
-Options: `--version-id <uuid>` targets a specific content version; `--year` is required if the file name has no `M20YY`; `--source-url` sets provenance for `--file` runs. Exit codes: `0` success, `1` some wages were missing or invalid (others may still be updated), `2` missing configuration, `3` source/database error or protected-content violation.
+Options: `--version-id <uuid>` targets a specific content version; `--year` is required if the file name has no `M20YY`; `--source-url` sets provenance for `--file` runs. Exit codes: `0` success, `1` some diagnostic wages were missing or invalid, `2` missing configuration, `3` source/database error or protected-content violation.
 
 ### Environment variables
 
 | Variable | Required | Notes |
 | --- | --- | --- |
-| `SUPABASE_URL` | Live runs and database dry-runs | Project URL (`https://<ref>.supabase.co`). |
-| `SUPABASE_SERVICE_ROLE_KEY` | Live runs and database dry-runs | Privileged server-side key. Never put it in `frontend/`, any `VITE_*` variable, Git, docs, or logs. |
+| `SUPABASE_URL` | Database dry-runs | Project URL (`https://<ref>.supabase.co`). |
+| `SUPABASE_SERVICE_ROLE_KEY` | Database dry-runs | Privileged server-side key. Never put it in `frontend/`, any `VITE_*` variable, Git, docs, or logs. |
 | `BLS_API_KEY` | Optional | Free BLS registration key; raises API limits. |
 
 For local runs, export them in your shell or keep them in an untracked file (for example `integrations/bls_oews/.env`, which `.gitignore` excludes) and load it with `set -a; source integrations/bls_oews/.env; set +a`. Use placeholders only in committed files.
 
 ### Scheduled workflow
 
-The Supabase refresh-game-data function automatically validates and publishes wages in the monthly price edition. `.github/workflows/bls_oews_sync.yml` remains a manual diagnostic draft importer, available through Actions > BLS OEWS wage sync > Run workflow. It stages changed wages for inspection.
+The repository's Supabase `refresh-game-data` worker retains automatic publication for confirmed effective numerical changes. No schedule is changed here. `.github/workflows/bls_oews_sync.yml` is manual and read-only; it cannot create drafts or publish. Source associations and affected tax copy require explicit staff confirmation before their write paths are enabled. The single-file installer remains gated and requires a coordinated worker/SQL rollout after separate rehearsal and authorization.
 
 ### CAC administrator review and approval
 
-1. Open the workflow run summary and review the before/after wages and any errors or warnings.
-2. In Supabase, inspect the draft version's jobs and compare `wage_source_url` and `wage_year` with the BLS profile for Atlanta.
-3. Confirm `hours_per_week` and requirements, then set `reviewed_at`, `is_approved`, and (when ready for play) `is_active`. These are manual staff actions; the importer never sets them. A new draft's jobs start unapproved and inactive.
-4. Publishing a content version is a separate staff decision. Active and completed playthroughs stay pinned to their starting `version_id`.
+Review diagnostic before/after values and source coordinates. Author jobs and working hours through the CMS. Confirm source associations on a CMS draft only after reviewing the source/calculation contract; manually changed values remain overrides until explicitly resumed. Existing runs retain their original edition and unpaid obligations. Never repair or edit a published job in place.
 
 ### Troubleshooting
 
@@ -218,7 +212,7 @@ The Supabase refresh-game-data function automatically validates and publishes wa
 - `no valid <year> median hourly wage published` / suppressed (`*`, `#`): BLS did not publish a usable value for that occupation and area. The stored wage is left unchanged; ask CAC whether to choose another occupation.
 - `hourly median ... disagrees with annual median`: ambiguous source data was rejected; verify against the OEWS profile before proceeding.
 - `release ... is older than stored wage_year`: a stale release was ignored.
-- `published content is immutable`: the target version is published; omit `--version-id` or target a draft.
+- `Direct job-only draft staging is retired`: use `--dry-run` for diagnostics. Live numerical changes belong to the protected automatic refresh path.
 - `no job row in version`: the importer never inserts jobs into an existing version; ask staff to add the missing CAC job row.
 
 ## Group session join codes (November 9, 2026)

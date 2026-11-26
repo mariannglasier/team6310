@@ -112,7 +112,7 @@ The FMR and Income Limits datasets are supported by HUD's API service. The exact
 
 Source: https://www.bls.gov/oes/tables.htm
 
-Integration method: implemented BLS Public Data API importer in integrations/bls_oews/ for eight Atlanta metro occupations, with official spreadsheet file fallback. It is scheduled monthly but currently writes drafts only; automatic publication is required by the November 7 policy and is not yet implemented. See [the implementation audit](scenario-data-sourcing.md#existing-job-wage-integration-as-the-implementation-model).
+Integration method: `integrations/bls_oews/` retains read-only API/file diagnostics for eight Atlanta metro occupations. Its manual workflow and database adapter cannot stage writes. The repository's `refresh-game-data` worker retrieves OEWS observations and publishes confirmed numerical changes through the shared CMS relational lifecycle. No deployment or schedule change is established here. See [the implementation checkpoint](architecture/numerical-refresh-implementation-progress.md).
 
 Authentication: Depends on the selected integration method. API credentials may be required for the BLS API.
 

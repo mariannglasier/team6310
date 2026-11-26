@@ -1,7 +1,7 @@
 -- CAC CMS forward-installation candidate, revision cms-hosted-install-v1.
 -- STATUS: BLOCKED. The publisher compatibility gate below intentionally raises
 -- before ANY installation DDL. Do not delete/bypass it to install this candidate.
--- Automatic refresh stays enabled. A proposed guarded publisher replacement is
+-- Automatic refresh stays enabled. The CMS-authoritative numerical publisher is
 -- embedded AFTER the retained gate, together with the verified routing correction.
 -- No installation SQL has been executed. This file is NOT release-ready.
 -- Target: project uucneyuspeqpygiucfvr; PostgreSQL 17.11 discovery 2026-11-25.
@@ -18,6 +18,8 @@
 -- The source files below are immutable references, NOT an execution manifest.
 
 
+-- 20261126045554_shared_content_copy.sql SHA256 f752ab11c36c162c7180dff8bad699ed4ac112f29b609d1c33f2f24d2e24a16a
+-- 20261126051857_numerical_maintenance_publication.sql SHA256 6492e8b205ee54c74ca6f3e7ed9f06b5fe78e9d0d53c2d5c9f7af3877c635695
 -- Routing correction SHA256 fcdef4aa52b6506267d2f130d3ad3b7fb4fe7d64c1d18131c7c61b3f34a7f13b
 -- 20261117020650_cms_scenario_workspace.sql SHA256 e97e0857d3e35d78611102f3e4f8709f774d79b3f790649e61642657110e7fbb
 -- 20261117152243_cms_scenario_choices.sql SHA256 0e44598f0c06230c04d42aa4ef91a7191a18bb4469341f9fed43b885f5d614e3
@@ -893,6 +895,9 @@ BEGIN
  LOCK TABLE cron.job IN SHARE MODE;
 END $cms_lock_existing$;
 
+DO $cms_new_endpoints$ BEGIN
+ IF to_regprocedure('public.numerical_refresh_state()') IS NOT NULL OR to_regprocedure('public.record_provider_observation(uuid,text,jsonb)') IS NOT NULL THEN RAISE EXCEPTION 'Unexpected existing maintenance endpoint'; END IF;
+END $cms_new_endpoints$;
 CREATE SCHEMA cms_private AUTHORIZATION postgres;
 REVOKE ALL ON SCHEMA cms_private FROM PUBLIC,anon,authenticated,service_role;
 
@@ -903,7 +908,7 @@ DECLARE r record; total bigint; fingerprint text; relations jsonb:='{}'; routine
 BEGIN
  FOR r IN SELECT c.oid,n.nspname,c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
   WHERE c.relkind='r' AND (n.nspname IN('public','group_private','supabase_migrations') OR (n.nspname='cron' AND c.relname='job')) ORDER BY c.oid LOOP
-  EXECUTE format('SELECT count(*),md5(coalesce(string_agg(md5((to_jsonb(t)-%L::text[])::text), ORDER BY md5((to_jsonb(t)-%L::text[])::text)),)) FROM %I.%I t',
+  EXECUTE format('SELECT count(*),md5(coalesce(string_agg(md5((to_jsonb(t)-%L::text[])::text),'''' ORDER BY md5((to_jsonb(t)-%L::text[])::text)),'''')) FROM %I.%I t',
    CASE WHEN r.nspname='public' AND r.relname='content_versions' THEN ARRAY['cms_managed'] ELSE ARRAY[]::text[] END,
    CASE WHEN r.nspname='public' AND r.relname='content_versions' THEN ARRAY['cms_managed'] ELSE ARRAY[]::text[] END,r.nspname,r.relname)
    INTO total,fingerprint;
@@ -999,6 +1004,55 @@ CREATE TABLE cms_private.publication_runtime_contract (
  signature text PRIMARY KEY, definition_hash text NOT NULL
 );
 
+CREATE TABLE cms_private.maintenance_capabilities (
+ version_id uuid PRIMARY KEY, source_version uuid NOT NULL REFERENCES public.content_versions,
+ operation_id uuid NOT NULL, transaction_id xid8 NOT NULL
+);
+
+CREATE TABLE cms_private.numerical_associations (
+ version_id uuid NOT NULL REFERENCES public.content_versions,
+ association_id uuid NOT NULL, table_name text NOT NULL, row_id uuid NOT NULL,
+ column_name text NOT NULL, source_id uuid NOT NULL, definition jsonb NOT NULL,
+ context jsonb NOT NULL, status text NOT NULL CHECK(status IN('confirmed','ambiguous','missing')),
+ overridden boolean NOT NULL DEFAULT false, tax_copy_approved boolean NOT NULL DEFAULT false,
+ PRIMARY KEY(version_id,association_id), UNIQUE(version_id,table_name,row_id,column_name),
+ CHECK((table_name,column_name) IN (('jobs','median_hourly_wage'),('scenario_edition_prices','clothing_cost'),
+ ('persona_expenses','amount'),('persona_expenses','late_fee_amount'),('choices','balance_change'),('choices','upfront_cost')))
+);
+
+CREATE TABLE cms_private.association_revisions(version_id uuid PRIMARY KEY REFERENCES public.content_versions,revision bigint NOT NULL DEFAULT 0);
+
+CREATE TABLE cms_private.numerical_operations (
+ operation_id uuid PRIMARY KEY, source_version uuid NOT NULL REFERENCES public.content_versions,
+ result_version uuid NOT NULL REFERENCES public.content_versions, payload jsonb NOT NULL,
+ result jsonb NOT NULL, committed_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+
+CREATE TABLE cms_private.numerical_observations (
+ observation_id uuid PRIMARY KEY, source_id uuid NOT NULL, value_cents bigint NOT NULL,
+ provenance jsonb NOT NULL, recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ CHECK(abs(value_cents)<1000000000000), CHECK(jsonb_typeof(provenance)='object')
+);
+
+CREATE TABLE cms_private.numerical_effects (
+ version_id uuid NOT NULL REFERENCES public.content_versions,association_id uuid NOT NULL,
+ observation_id uuid NOT NULL REFERENCES cms_private.numerical_observations,
+ before_cents bigint NOT NULL,after_cents bigint NOT NULL,
+ PRIMARY KEY(version_id,association_id)
+);
+
+CREATE TABLE cms_private.provider_observations (
+ request_id uuid PRIMARY KEY,provider text NOT NULL,observation jsonb NOT NULL,
+ recorded_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+
+CREATE TABLE cms_private.association_events (
+ event_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+ version_id uuid NOT NULL,association_id uuid NOT NULL,
+ actor uuid NOT NULL REFERENCES auth.users(id),before_state jsonb,after_state jsonb NOT NULL,
+ recorded_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+
 CREATE TABLE cms_private.installations (
  installation_id text PRIMARY KEY,
  installed_at timestamptz NOT NULL,
@@ -1043,9 +1097,61 @@ ALTER TABLE cms_private.publication_runtime_contract ENABLE ROW LEVEL SECURITY;
 
 REVOKE ALL ON cms_private.publication_runtime_contract FROM PUBLIC,anon,authenticated,service_role;
 
+ALTER TABLE cms_private.maintenance_capabilities ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL ON cms_private.maintenance_capabilities FROM PUBLIC,anon,authenticated,service_role;
+
+ALTER TABLE cms_private.numerical_associations ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL ON cms_private.numerical_associations FROM PUBLIC,anon,authenticated,service_role;
+
+ALTER TABLE cms_private.association_revisions ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL ON cms_private.association_revisions FROM PUBLIC,anon,authenticated,service_role;
+
+ALTER TABLE cms_private.numerical_operations ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL ON cms_private.numerical_operations FROM PUBLIC,anon,authenticated,service_role;
+
+ALTER TABLE cms_private.numerical_observations ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL ON cms_private.numerical_observations FROM PUBLIC,anon,authenticated,service_role;
+
+ALTER TABLE cms_private.numerical_effects ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL ON cms_private.numerical_effects FROM PUBLIC,anon,authenticated,service_role;
+
+ALTER TABLE cms_private.provider_observations ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL ON cms_private.provider_observations FROM PUBLIC,anon,authenticated,service_role;
+
+ALTER TABLE cms_private.association_events ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL ON cms_private.association_events FROM PUBLIC,anon,authenticated,service_role;
+
 ALTER TABLE cms_private.installations ENABLE ROW LEVEL SECURITY;
 
 REVOKE ALL ON cms_private.installations FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE INDEX numerical_operations_source ON cms_private.numerical_operations(source_version);
+
+ALTER TABLE cms_private.workspaces ADD COLUMN maintenance boolean NOT NULL DEFAULT false,
+ ALTER COLUMN created_by DROP NOT NULL,
+ ADD CONSTRAINT workspace_principal CHECK(maintenance=(created_by IS NULL));
+
+ALTER TABLE cms_private.publications ADD COLUMN principal text NOT NULL DEFAULT 'staff' CHECK(principal IN('staff','maintenance')),
+ ALTER COLUMN actor DROP NOT NULL,
+ ADD CONSTRAINT publication_principal CHECK((principal='maintenance')=(actor IS NULL));
+
+ALTER TABLE cms_private.publication_permits ALTER COLUMN actor DROP NOT NULL;
+
+ALTER TABLE cms_private.numerical_observations ENABLE ROW LEVEL SECURITY;
+
+ALTER TABLE cms_private.numerical_effects ENABLE ROW LEVEL SECURITY;
+
+ALTER TABLE cms_private.provider_observations ENABLE ROW LEVEL SECURITY;
+
+ALTER TABLE cms_private.association_events ENABLE ROW LEVEL SECURITY;
 
 
 -- 5. Final RPCs and helpers, including the committed routing trigger replacement.
@@ -1117,29 +1223,29 @@ REVOKE ALL ON FUNCTION cms_private.require_staff() FROM PUBLIC,anon,authenticate
 CREATE FUNCTION cms_private.version_guard() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 BEGIN
- IF TG_OP='INSERT' THEN
+ IF TG_OP='INSERT' THEN IF NOT NEW.cms_managed THEN RAISE EXCEPTION 'Edition creation requires shared CMS publication lifecycle'; END IF;
   PERFORM pg_advisory_xact_lock(6310,1115);
   SELECT coalesce(max(version_number),0)+1 INTO NEW.version_number FROM public.content_versions;
   IF NEW.cms_managed THEN
-   PERFORM cms_private.require_staff();
+   PERFORM cms_private.require_content_actor(CASE WHEN TG_OP='DELETE' THEN OLD.version_id ELSE NEW.version_id END);
    IF NEW.status IS DISTINCT FROM 'draft' OR NEW.published_at IS NOT NULL THEN
     RAISE EXCEPTION 'CMS editions must be created as unpublished drafts'; END IF;
   END IF;
   RETURN NEW;
  END IF;
- IF TG_OP='UPDATE' AND NEW.status='published' THEN PERFORM pg_advisory_xact_lock(6310,1115); END IF;
+ IF TG_OP='UPDATE' AND NEW.status='published' AND NOT OLD.cms_managed THEN RAISE EXCEPTION 'Legacy draft publication is retired'; END IF; IF OLD.status='published' OR OLD.published_at IS NOT NULL THEN RAISE EXCEPTION 'Published editions are immutable'; END IF; IF TG_OP='UPDATE' AND NEW.status='published' THEN PERFORM pg_advisory_xact_lock(6310,1115); END IF;
  IF TG_OP='DELETE' AND OLD.status='draft' AND OLD.published_at IS NULL
   AND EXISTS(SELECT 1 FROM cms_private.deleting WHERE version_id=OLD.version_id) THEN
-   PERFORM cms_private.require_staff(); RETURN OLD;
+   PERFORM cms_private.require_content_actor(CASE WHEN TG_OP='DELETE' THEN OLD.version_id ELSE NEW.version_id END); RETURN OLD;
  END IF;
  IF OLD.cms_managed OR (TG_OP='UPDATE' AND NEW.cms_managed) THEN
-  PERFORM cms_private.require_staff();
+  PERFORM cms_private.require_content_actor(CASE WHEN TG_OP='DELETE' THEN OLD.version_id ELSE NEW.version_id END);
   IF TG_OP='UPDATE' AND OLD.cms_managed AND NEW.cms_managed AND OLD.status='draft' AND OLD.published_at IS NULL
    AND NEW.status='published' AND NEW.published_at IS NOT NULL
    AND (to_jsonb(NEW)-ARRAY['status','published_at'])=(to_jsonb(OLD)-ARRAY['status','published_at'])
    AND EXISTS(SELECT 1 FROM cms_private.publication_permits permit JOIN cms_private.workspaces w USING(version_id)
      WHERE permit.version_id=OLD.version_id AND permit.transaction_id=pg_current_xact_id()
-     AND permit.actor=auth.uid() AND permit.revision=w.revision AND permit.request_id IS NOT NULL)
+     AND permit.actor IS NOT DISTINCT FROM auth.uid() AND permit.revision=w.revision AND permit.request_id IS NOT NULL)
   THEN RETURN NEW; END IF;
   RAISE EXCEPTION 'CMS editions cannot be published, reassigned or deleted';
  END IF;
@@ -1161,8 +1267,8 @@ BEGIN
  CASE WHEN TG_OP<>'DELETE' THEN NEW.version_id END]) x WHERE x IS NOT NULL LOOP
   IF EXISTS(SELECT 1 FROM public.content_versions WHERE version_id=v AND status='published' AND published_at IS NOT NULL) THEN
    RAISE EXCEPTION 'Published edition content is immutable'; END IF;
-  IF EXISTS(SELECT 1 FROM public.content_versions WHERE version_id=v AND cms_managed) THEN
-   PERFORM cms_private.require_staff();
+  IF EXISTS(SELECT 1 FROM public.content_versions WHERE version_id=v AND (status='published' OR published_at IS NOT NULL)) THEN RAISE EXCEPTION 'Published content is immutable'; END IF; IF EXISTS(SELECT 1 FROM public.content_versions WHERE version_id=v AND cms_managed) THEN
+   PERFORM cms_private.require_content_actor(v);
    IF NOT EXISTS(SELECT 1 FROM public.content_versions WHERE version_id=v AND status='draft' AND published_at IS NULL)
    THEN RAISE EXCEPTION 'Editable CMS draft required'; END IF;
   END IF;
@@ -1223,7 +1329,7 @@ FROM (VALUES
 ('PUB-HISTORY','blocker','Draft already has gameplay/historical dependencies, including inbound run/session/response/financial references. It must remain an isolated authoring workspace, not alter already-used content.','P and protected deletion/save dependencies; V, E: historical isolation.'),
 ('REL-EDITION','blocker','Across all twelve copied tables, reject orphaned or cross-edition owned links and incorrect owner versions, including choice destination metadata, fact/statistic/support/bill links and persona job references. Shared category/CAC registries are shared, not mismatches.','P, B, F, J; V, E. Single-column historical FKs do not enforce every version pairing.'),
 ('REL-CONSTRAINT','blocker','Stored content must satisfy actual required schema constraints and a valid transition must not fail existing guards. Apply real null/legacy allowances, not invented stricter rules.','P, B, F, J; V.'),
-('PER-CATALOG','blocker','At least one persona can be offered; every offered persona must be valid. No enabled flag exists to hide an incomplete persona, and one bad row breaks the setup loader.','H; V.'),
+('PER-CATALOG','blocker','At least two personas must be offered; every offered persona must be valid. No enabled flag exists to hide an incomplete persona, and one bad row breaks the setup loader.','H; V.'),
 ('PER-DETAILS','blocker','Offered personas need nonblank name/description and usable finite exact starting balance compatible with the existing authoring/financial contract. Missing description or money fails loading; negative balance is outside the approved CMS monetary contract.','H, E; V, E.'),
 ('PER-EMPLOYMENT','blocker','Explicit English/computer booleans, null starting job and zero coalesced starting weekly income. Null weekly income is accepted as zero, as the current loader does. Do not edit these values automatically.','H, E; V, E: all households start unemployed.'),
 ('JOB-STARTABLE-CATALOG','blocker','At least two active, approved jobs explicitly require neither English nor computer skills, permitting initialization and fallback. This count comes from the actual initialize RPC.','E; V.'),
@@ -1399,66 +1505,6 @@ GRANT EXECUTE ON FUNCTION public.cms_read_draft(uuid) TO authenticated;
 
 -- Reference: 20261117020650_cms_scenario_workspace.sql; final definition (see adaptation audit).
 
-CREATE FUNCTION public.cms_create_draft(p_source uuid,p_name text,p_request uuid) RETURNS uuid
-LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
-DECLARE v uuid; prior cms_private.workspaces; tables text[]:=ARRAY['jobs','personas','scenarios','choices','persona_expenses','statistics','cac_support_effects','scenario_statistics','scenario_library_metadata','scenario_fact_copy','scenario_bill_links','scenario_edition_prices'];
- t text; key text; snapshot jsonb; item jsonb; field record; mapped uuid; cols text; q text;
-BEGIN
- PERFORM cms_private.require_staff();
- IF p_request IS NULL OR p_name IS NULL OR length(btrim(p_name)) NOT BETWEEN 1 AND 120 THEN RAISE EXCEPTION 'Draft name and request required'; END IF;
- PERFORM pg_advisory_xact_lock(6310,1115);
- SELECT * INTO prior FROM cms_private.workspaces WHERE created_by=auth.uid() AND request_id=p_request;
- IF FOUND THEN
-  IF prior.source_version<>p_source OR prior.name<>btrim(p_name) THEN RAISE EXCEPTION 'Request reused with different input'; END IF;
-  RETURN prior.version_id;
- END IF;
- IF NOT EXISTS(SELECT 1 FROM public.content_versions WHERE version_id=p_source AND status='published' AND published_at IS NOT NULL)
- THEN RAISE EXCEPTION 'Published source edition required'; END IF;
- -- One statement captures all source content in one MVCC snapshot.
- SELECT string_agg(format('SELECT %L AS name, coalesce(jsonb_agg(to_jsonb(r)),''[]''::jsonb) AS rows FROM public.%I r WHERE version_id=$1',x,x),' UNION ALL ') INTO q FROM unnest(tables) x;
- EXECUTE 'SELECT jsonb_object_agg(name,rows) FROM ('||q||') captured' INTO snapshot USING p_source;
- INSERT INTO public.content_versions(version_id,version_number,status,created_by,created_at,published_at,change_summary,cms_managed)
- VALUES(gen_random_uuid(),1,'draft',auth.uid(),now(),NULL,btrim(p_name),true) RETURNING version_id INTO v;
- INSERT INTO cms_private.workspaces(version_id,source_version,name,created_by,request_id) VALUES(v,p_source,btrim(p_name),auth.uid(),p_request);
- FOREACH t IN ARRAY ARRAY['jobs','personas','scenarios','choices','persona_expenses','statistics','cac_support_effects'] LOOP
-  key:=CASE t WHEN 'jobs' THEN 'job_id' WHEN 'personas' THEN 'persona_id' WHEN 'scenarios' THEN 'scenario_id' WHEN 'choices' THEN 'choice_id' WHEN 'persona_expenses' THEN 'expense_id' WHEN 'statistics' THEN 'statistic_id' ELSE 'support_effect_id' END;
-  INSERT INTO cms_private.lineage SELECT v,t,(r->>key)::uuid,gen_random_uuid() FROM jsonb_array_elements(snapshot->t) r;
- END LOOP;
- FOREACH t IN ARRAY tables LOOP
-  SELECT string_agg(quote_ident(attname),',' ORDER BY attnum) INTO cols FROM pg_attribute WHERE attrelid=('public.'||t)::regclass AND attnum>0 AND NOT attisdropped AND attgenerated='';
-  FOR item IN SELECT value FROM jsonb_array_elements(snapshot->t) LOOP
-   item:=jsonb_set(item,'{version_id}',to_jsonb(v));
-   -- Remap owned primary IDs and every FK into copied content, retaining shared references.
-   FOR field IN SELECT a.attname AS column_name, rt.relname AS target
-    FROM pg_constraint c JOIN pg_class rt ON rt.oid=c.confrelid
-    JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=c.conkey[1]
-    WHERE c.conrelid=('public.'||t)::regclass AND c.contype='f' AND cardinality(c.conkey)=1
-      AND rt.relname=ANY(ARRAY['jobs','personas','scenarios','choices','persona_expenses','statistics','cac_support_effects'])
-    UNION SELECT CASE t WHEN 'jobs' THEN 'job_id' WHEN 'personas' THEN 'persona_id' WHEN 'scenarios' THEN 'scenario_id' WHEN 'choices' THEN 'choice_id' WHEN 'persona_expenses' THEN 'expense_id' WHEN 'statistics' THEN 'statistic_id' WHEN 'cac_support_effects' THEN 'support_effect_id' END,t
-    WHERE t=ANY(ARRAY['jobs','personas','scenarios','choices','persona_expenses','statistics','cac_support_effects']) LOOP
-     IF item->>field.column_name IS NOT NULL THEN
-      SELECT draft_id INTO mapped FROM cms_private.lineage WHERE version_id=v AND table_name=field.target AND source_id=(item->>field.column_name)::uuid;
-      IF NOT FOUND THEN RAISE EXCEPTION 'Cross-edition dependency in %.%',t,field.column_name; END IF;
-      item:=jsonb_set(item,ARRAY[field.column_name],to_jsonb(mapped));
-     END IF;
-   END LOOP;
-   EXECUTE format('INSERT INTO public.%I (%s) SELECT %s FROM jsonb_populate_record(NULL::public.%I,$1)',t,cols,cols,t) USING item;
-  END LOOP;
- END LOOP;
- INSERT INTO cms_private.choice_order(version_id,choice_id,position)
- SELECT v,l.draft_id,o.position FROM source_refresh_private.choice_positions(p_source) o
- JOIN cms_private.lineage l ON l.version_id=v AND l.table_name='choices' AND l.source_id=o.choice_id
- ;
- PERFORM source_refresh_private.ensure_snapshot(v,p_source);
- RETURN v;
-END $$;
-
-REVOKE ALL ON FUNCTION public.cms_create_draft(uuid,text,uuid) FROM PUBLIC,anon,authenticated,service_role;
-
-GRANT EXECUTE ON FUNCTION public.cms_create_draft(uuid,text,uuid) TO authenticated;
-
--- Reference: 20261117020650_cms_scenario_workspace.sql; final definition (see adaptation audit).
-
 CREATE FUNCTION public.cms_save_scenario(p_version uuid,p_revision integer,p_request uuid,p_scenario uuid,p_title text,p_description text,p_category uuid,p_persona uuid)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE w cms_private.workspaces; receipt cms_private.receipts; payload jsonb:=jsonb_build_array(p_revision,p_scenario,p_title,p_description,p_category,p_persona); sid uuid:=p_scenario; result jsonb; k integer;
@@ -1540,7 +1586,7 @@ GRANT EXECUTE ON FUNCTION public.cms_save_scenario_bundle(uuid,integer,uuid,uuid
 CREATE FUNCTION public.cms_delete_draft(p_version uuid,p_revision integer) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE w cms_private.workspaces; x record; join_sql text; found_ref boolean; t text;
- owned oid[]:=ARRAY['public.content_versions'::regclass,'public.jobs'::regclass,'public.personas'::regclass,'public.scenarios'::regclass,'public.choices'::regclass,'public.persona_expenses'::regclass,'public.statistics'::regclass,'public.scenario_statistics'::regclass,'public.cac_support_effects'::regclass,'public.scenario_library_metadata'::regclass,'public.scenario_fact_copy'::regclass,'public.scenario_bill_links'::regclass,'public.scenario_edition_prices'::regclass,'cms_private.workspaces'::regclass,'cms_private.lineage'::regclass,'cms_private.receipts'::regclass,'cms_private.choice_order'::regclass,to_regclass('source_refresh_private.bindings')];
+ owned oid[]:=ARRAY['public.content_versions'::regclass,'public.jobs'::regclass,'public.personas'::regclass,'public.scenarios'::regclass,'public.choices'::regclass,'public.persona_expenses'::regclass,'public.statistics'::regclass,'public.scenario_statistics'::regclass,'public.cac_support_effects'::regclass,'public.scenario_library_metadata'::regclass,'public.scenario_fact_copy'::regclass,'public.scenario_bill_links'::regclass,'public.scenario_edition_prices'::regclass,'cms_private.workspaces'::regclass,'cms_private.lineage'::regclass,'cms_private.receipts'::regclass,'cms_private.choice_order'::regclass,'cms_private.numerical_associations'::regclass,'cms_private.association_revisions'::regclass];
 BEGIN
  PERFORM cms_private.require_staff();
  -- Serialize with edition creation and workspace saves. Fail rather than wait indefinitely.
@@ -1568,7 +1614,7 @@ BEGIN
   IF found_ref THEN RAISE EXCEPTION 'Draft has external dependencies; nothing was deleted'; END IF;
  END LOOP;
  -- Explicit reverse dependency order; no gameplay cascades are relied on.
- FOREACH t IN ARRAY ARRAY['source_refresh_private.bindings','cms_private.choice_order','cms_private.receipts','cms_private.lineage','public.scenario_bill_links','public.scenario_fact_copy','public.scenario_library_metadata','public.scenario_statistics','public.cac_support_effects','public.choices','public.persona_expenses','public.scenarios','public.personas','public.jobs','public.statistics','public.scenario_edition_prices'] LOOP
+ FOREACH t IN ARRAY ARRAY['cms_private.numerical_associations','cms_private.association_revisions','cms_private.choice_order','cms_private.receipts','cms_private.lineage','public.scenario_bill_links','public.scenario_fact_copy','public.scenario_library_metadata','public.scenario_statistics','public.cac_support_effects','public.choices','public.persona_expenses','public.scenarios','public.personas','public.jobs','public.statistics','public.scenario_edition_prices'] LOOP
   EXECUTE format('DELETE FROM %s WHERE version_id=$1',t) USING p_version;
  END LOOP;
  DELETE FROM cms_private.workspaces WHERE version_id=p_version;
@@ -2069,9 +2115,150 @@ REVOKE ALL ON FUNCTION public.cms_delete_job(uuid,integer,uuid,uuid) FROM PUBLIC
 
 GRANT EXECUTE ON FUNCTION public.cms_delete_job(uuid,integer,uuid,uuid) TO authenticated;
 
--- Reference: docs/sql/fix_individual_cms_publication_routing.sql; final definition (see adaptation audit).
+-- Reference: 20261118131554_cms_atomic_publication.sql; final definition (see adaptation audit).
 
-CREATE FUNCTION public.cms_publication_preflight(p_version uuid) RETURNS jsonb
+CREATE FUNCTION public.cms_recover_draft(p_version uuid,p_revision integer,p_source uuid,p_name text,p_request uuid)
+RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE w cms_private.workspaces; receipt cms_private.receipts; created uuid;
+ payload jsonb:=jsonb_build_array('recover',p_revision,p_source,p_name);
+BEGIN
+ PERFORM cms_private.require_staff();
+ PERFORM set_config('lock_timeout','5s',true);
+ PERFORM pg_advisory_xact_lock(6310,1115);
+ SELECT * INTO STRICT w FROM cms_private.workspaces WHERE version_id=p_version FOR UPDATE;
+ SELECT * INTO receipt FROM cms_private.receipts WHERE version_id=p_version AND request_id=p_request;
+ IF FOUND THEN
+  IF receipt.actor IS DISTINCT FROM auth.uid() OR receipt.payload IS DISTINCT FROM payload THEN RAISE EXCEPTION 'Recovery request reused with different input or actor'; END IF;
+  RETURN (receipt.result->>'version_id')::uuid;
+ END IF;
+ IF p_request IS NULL OR w.revision IS DISTINCT FROM p_revision THEN RAISE EXCEPTION 'Draft changed. Review recovery again.' USING ERRCODE='40001'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.content_versions WHERE version_id=p_version AND cms_managed AND status='draft' AND published_at IS NULL) THEN
+  RAISE EXCEPTION 'Unpublished CMS draft required'; END IF;
+ IF p_source IS NULL OR p_source::text IS DISTINCT FROM cms_private.publication_heads()->>'individual' THEN
+  RAISE EXCEPTION 'Latest canonical published source changed. Review recovery again.' USING ERRCODE='40001'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.content_versions d JOIN public.content_versions latest ON latest.version_id=p_source WHERE d.version_id=p_version AND d.version_number<=latest.version_number) THEN
+  RAISE EXCEPTION 'This draft is not overtaken. Create a normal new draft if needed.'; END IF;
+ created:=public.cms_create_draft(p_source,p_name,p_request);
+ INSERT INTO cms_private.receipts VALUES(p_version,p_request,auth.uid(),payload,jsonb_build_object('version_id',created),now());
+ RETURN created;
+END $$;
+
+REVOKE ALL ON FUNCTION public.cms_recover_draft(uuid,integer,uuid,text,uuid) FROM PUBLIC,anon,authenticated,service_role;
+
+GRANT EXECUTE ON FUNCTION public.cms_recover_draft(uuid,integer,uuid,text,uuid) TO authenticated;
+
+-- Reference: 20261118131554_cms_atomic_publication.sql; final definition (see adaptation audit).
+
+CREATE FUNCTION public.cms_list_publications() RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+ PERFORM cms_private.require_staff();
+ RETURN coalesce((SELECT jsonb_agg(p.result||jsonb_build_object('name',w.name,'source_version',w.source_version) ORDER BY p.published_at DESC,p.version_id)
+ FROM cms_private.publications p JOIN cms_private.workspaces w USING(version_id)),'[]');
+END $$;
+
+REVOKE ALL ON FUNCTION public.cms_list_publications() FROM PUBLIC,anon,authenticated,service_role;
+
+GRANT EXECUTE ON FUNCTION public.cms_list_publications() TO authenticated;
+
+-- Reference: 20261126051857_numerical_maintenance_publication.sql; final definition (see adaptation audit).
+
+CREATE FUNCTION cms_private.copy_content_graph(p_source uuid,p_target uuid,p_snapshot jsonb)
+RETURNS void LANGUAGE plpgsql SET search_path='' AS $copy$
+DECLARE v uuid:=p_target;
+ tables text[]:=ARRAY['jobs','personas','scenarios','choices','persona_expenses','statistics','cac_support_effects','scenario_statistics','scenario_library_metadata','scenario_fact_copy','scenario_bill_links','scenario_edition_prices'];
+ t text; key text; snapshot jsonb:=p_snapshot; item jsonb; field record; mapped uuid; cols text; occupied boolean;
+BEGIN
+ PERFORM cms_private.require_content_actor(p_target);
+ IF p_source IS NOT DISTINCT FROM p_target OR NOT EXISTS(
+ SELECT 1 FROM cms_private.workspaces w JOIN public.content_versions c USING(version_id)
+ WHERE w.version_id=p_target AND w.source_version=p_source AND c.cms_managed AND c.status='draft' AND c.published_at IS NULL)
+ THEN RAISE EXCEPTION 'COPY-TARGET: isolated CMS draft and source required'; END IF;
+ IF EXISTS(SELECT 1 FROM cms_private.lineage WHERE version_id=p_target) THEN
+ RAISE EXCEPTION 'COPY-TARGET: destination already copied'; END IF;
+ -- Refuse uncatalogued FK relationships instead of silently losing extensions.
+ IF EXISTS(SELECT 1 FROM pg_constraint c JOIN pg_class r ON r.oid=c.conrelid
+ JOIN pg_namespace n ON n.oid=r.relnamespace
+ WHERE c.contype='f' AND c.confrelid=ANY(
+ ARRAY['public.content_versions'::regclass] || ARRAY(SELECT ('public.'||x)::regclass FROM unnest(tables) x))
+ AND NOT (n.nspname='cms_private' AND r.relname IN ('workspaces','lineage','receipts','choice_order','publications','publication_permits','numerical_associations','association_revisions','numerical_operations','numerical_effects','maintenance_capabilities'))
+ AND NOT (n.nspname='public' AND r.relname=ANY(tables||ARRAY[
+ 'playthroughs','player_responses','playthrough_expenses','group_sessions','game_data_refresh_runs',
+ 'group_participants','group_session_questions','group_votes','group_job_votes','group_employment_votes']))
+ AND NOT (n.nspname='group_private' AND r.relname IN ('bill_occurrences','bill_votes'))) THEN
+ RAISE EXCEPTION 'COPY-EXTENSION: unreviewed content relationship'; END IF;
+ FOREACH t IN ARRAY tables LOOP
+  IF jsonb_typeof(snapshot->t) IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'COPY-SNAPSHOT: missing table %',t; END IF;
+  EXECUTE format('SELECT EXISTS(SELECT 1 FROM public.%I WHERE version_id=$1)',t) INTO occupied USING p_target;
+  IF occupied THEN RAISE EXCEPTION 'COPY-TARGET: destination is not empty'; END IF;
+ END LOOP;
+ FOREACH t IN ARRAY ARRAY['jobs','personas','scenarios','choices','persona_expenses','statistics','cac_support_effects'] LOOP
+  key:=CASE t WHEN 'jobs' THEN 'job_id' WHEN 'personas' THEN 'persona_id' WHEN 'scenarios' THEN 'scenario_id' WHEN 'choices' THEN 'choice_id' WHEN 'persona_expenses' THEN 'expense_id' WHEN 'statistics' THEN 'statistic_id' ELSE 'support_effect_id' END;
+  INSERT INTO cms_private.lineage SELECT v,t,(r->>key)::uuid,gen_random_uuid() FROM jsonb_array_elements(snapshot->t) r;
+ END LOOP;
+ FOREACH t IN ARRAY tables LOOP
+  SELECT string_agg(quote_ident(attname),',' ORDER BY attnum) INTO cols FROM pg_attribute WHERE attrelid=('public.'||t)::regclass AND attnum>0 AND NOT attisdropped AND attgenerated='';
+  FOR item IN SELECT value FROM jsonb_array_elements(snapshot->t) LOOP
+   item:=jsonb_set(item,'{version_id}',to_jsonb(v));
+   -- Remap owned primary IDs and every FK into copied content, retaining shared references.
+   FOR field IN SELECT a.attname AS column_name, rt.relname AS target
+    FROM pg_constraint c JOIN pg_class rt ON rt.oid=c.confrelid
+    JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=c.conkey[1]
+    WHERE c.conrelid=('public.'||t)::regclass AND c.contype='f' AND cardinality(c.conkey)=1
+      AND rt.relname=ANY(ARRAY['jobs','personas','scenarios','choices','persona_expenses','statistics','cac_support_effects'])
+    UNION SELECT CASE t WHEN 'jobs' THEN 'job_id' WHEN 'personas' THEN 'persona_id' WHEN 'scenarios' THEN 'scenario_id' WHEN 'choices' THEN 'choice_id' WHEN 'persona_expenses' THEN 'expense_id' WHEN 'statistics' THEN 'statistic_id' WHEN 'cac_support_effects' THEN 'support_effect_id' END,t
+    WHERE t=ANY(ARRAY['jobs','personas','scenarios','choices','persona_expenses','statistics','cac_support_effects']) LOOP
+     IF item->>field.column_name IS NOT NULL THEN
+      SELECT draft_id INTO mapped FROM cms_private.lineage WHERE version_id=v AND table_name=field.target AND source_id=(item->>field.column_name)::uuid;
+      IF NOT FOUND THEN RAISE EXCEPTION 'Cross-edition dependency in %.%',t,field.column_name; END IF;
+      item:=jsonb_set(item,ARRAY[field.column_name],to_jsonb(mapped));
+     END IF;
+   END LOOP;
+   EXECUTE format('INSERT INTO public.%I (%s) SELECT %s FROM jsonb_populate_record(NULL::public.%I,$1)',t,cols,cols,t) USING item;
+  END LOOP;
+ END LOOP;
+END $copy$;
+
+REVOKE ALL ON FUNCTION cms_private.copy_content_graph(uuid,uuid,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+
+-- Reference: 20261126051857_numerical_maintenance_publication.sql; final definition (see adaptation audit).
+
+CREATE FUNCTION cms_private.create_content_draft(p_source uuid,p_name text,p_request uuid) RETURNS uuid
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE v uuid; prior cms_private.workspaces; tables text[]:=ARRAY['jobs','personas','scenarios','choices','persona_expenses','statistics','cac_support_effects','scenario_statistics','scenario_library_metadata','scenario_fact_copy','scenario_bill_links','scenario_edition_prices'];
+ t text; key text; snapshot jsonb; item jsonb; field record; mapped uuid; cols text; q text;
+BEGIN
+ IF auth.role()='service_role' THEN
+  SELECT version_id INTO STRICT v FROM cms_private.maintenance_capabilities WHERE source_version=p_source AND transaction_id=pg_current_xact_id();
+  PERFORM cms_private.require_content_actor(v);
+ ELSE PERFORM cms_private.require_staff(); v:=gen_random_uuid(); END IF;
+ IF p_request IS NULL OR p_name IS NULL OR length(btrim(p_name)) NOT BETWEEN 1 AND 120 THEN RAISE EXCEPTION 'Draft name and request required'; END IF;
+ PERFORM pg_advisory_xact_lock(6310,1115);
+ SELECT * INTO prior FROM cms_private.workspaces WHERE created_by=auth.uid() AND request_id=p_request;
+ IF FOUND THEN
+  IF prior.source_version<>p_source OR prior.name<>btrim(p_name) THEN RAISE EXCEPTION 'Request reused with different input'; END IF;
+  RETURN prior.version_id;
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.content_versions WHERE version_id=p_source AND status='published' AND published_at IS NOT NULL)
+ THEN RAISE EXCEPTION 'Published source edition required'; END IF;
+ -- One statement captures all source content in one MVCC snapshot.
+ SELECT string_agg(format('SELECT %L AS name, coalesce(jsonb_agg(to_jsonb(r)),''[]''::jsonb) AS rows FROM public.%I r WHERE version_id=$1',x,x),' UNION ALL ') INTO q FROM unnest(tables) x;
+ EXECUTE 'SELECT jsonb_object_agg(name,rows) FROM ('||q||') captured' INTO snapshot USING p_source;
+ INSERT INTO public.content_versions(version_id,version_number,status,created_by,created_at,published_at,change_summary,cms_managed)
+ VALUES(v,1,'draft',auth.uid(),now(),NULL,btrim(p_name),true) RETURNING version_id INTO v;
+ INSERT INTO cms_private.workspaces(version_id,source_version,name,created_by,request_id,maintenance) VALUES(v,p_source,btrim(p_name),auth.uid(),p_request,auth.role()='service_role');
+ PERFORM cms_private.copy_content_graph(p_source,v,snapshot); INSERT INTO cms_private.choice_order(version_id,choice_id,position)
+ SELECT v,l.draft_id,o.position FROM cms_private.choice_order o
+ JOIN cms_private.lineage l ON l.version_id=v AND l.table_name='choices' AND l.source_id=o.choice_id
+ WHERE o.version_id=p_source;
+ PERFORM cms_private.copy_associations(p_source,v); RETURN v;
+END $$;
+
+REVOKE ALL ON FUNCTION cms_private.create_content_draft(uuid,text,uuid) FROM PUBLIC,anon,authenticated,service_role;
+
+-- Reference: 20261126051857_numerical_maintenance_publication.sql; final definition (see adaptation audit).
+
+CREATE FUNCTION cms_private.content_preflight(p_version uuid) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
 DECLARE
  w cms_private.workspaces; v public.content_versions; f jsonb:='[]'; heads jsonb; active uuid[]; ordinary uuid[];
@@ -2080,7 +2267,7 @@ DECLARE
 
  t text; pk text; joins text; violations jsonb; rows_count integer; own_pred text; field record; bad boolean;
 BEGIN
- PERFORM cms_private.require_staff();
+ PERFORM cms_private.require_content_actor(p_version);
  IF EXISTS(SELECT 1 FROM public.scenario_library_metadata WHERE version_id=p_version AND library_key='D019' AND enabled) THEN
   f:=f||jsonb_build_array(cms_private.publication_finding('REL-CONSTRAINT',jsonb_build_array(jsonb_build_object('version_id',p_version,'library_key','D019')),'D019 is retired. Do not reactivate it in a new publication.','database')); END IF;
  SELECT * INTO STRICT w FROM cms_private.workspaces WHERE version_id=p_version;
@@ -2112,11 +2299,11 @@ BEGIN
     EXECUTE format('SELECT coalesce(jsonb_agg(to_jsonb(c)),''[]''::jsonb) FROM %s c LEFT JOIN %s r ON %s WHERE c.version_id=$1 AND (%s) AND (r.version_id IS DISTINCT FROM $1)',x.conrelid::regclass,x.confrelid::regclass,joins,own_pred) INTO violations USING p_version;
     IF jsonb_array_length(violations)>0 THEN f:=f||jsonb_build_array(cms_private.publication_finding('REL-EDITION',violations,'Owned relationship mismatch: '||x.conname,'database')); END IF;
    END IF;
-  ELSIF x.conrelid::regclass::text NOT LIKE 'cms_private.%' AND x.conrelid IS DISTINCT FROM to_regclass('source_refresh_private.bindings') THEN
+  ELSIF x.conrelid::regclass::text NOT LIKE 'cms_private.%' THEN
    -- Any external FK into this edition's content is historical/non-authoring use.
    EXECUTE format('SELECT coalesce(jsonb_agg(to_jsonb(c)),''[]''::jsonb) FROM %s c JOIN %s r ON %s WHERE r.version_id=$1',x.conrelid::regclass,x.confrelid::regclass,joins) INTO violations USING p_version;
    IF jsonb_array_length(violations)>0 THEN
-    f:=f||jsonb_build_array(cms_private.publication_finding('PUB-HISTORY',violations,'External dependency: '||x.conrelid::regclass::text,'database')); END IF;
+    f:=f||jsonb_build_array(cms_private.publication_finding('PUB-HISTORY',jsonb_build_array(jsonb_build_object('dependent_table',x.conrelid::regclass::text,'dependent_count',jsonb_array_length(violations))),'External dependency: '||x.conrelid::regclass::text,'database')); END IF;
   END IF;
  END LOOP;
  -- Validate all stored CHECK constraints, respecting real nullable/legacy semantics.
@@ -2126,7 +2313,7 @@ BEGIN
    IF jsonb_array_length(violations)>0 THEN f:=f||jsonb_build_array(cms_private.publication_finding('REL-CONSTRAINT',violations,t||'.'||x.conname,'database')); END IF;
   END LOOP;
  END LOOP;
- IF NOT EXISTS(SELECT 1 FROM public.personas WHERE version_id=p_version) THEN
+ IF (SELECT count(*) FROM public.personas WHERE version_id=p_version)<2 THEN
   f:=f||jsonb_build_array(cms_private.publication_finding('PER-CATALOG',jsonb_build_array(jsonb_build_object('version_id',p_version)))); END IF;
  FOR p IN SELECT * FROM public.personas WHERE version_id=p_version ORDER BY persona_id LOOP
   IF nullif(btrim(p.name),'') IS NULL OR nullif(btrim(p.description),'') IS NULL OR NOT cms_private.publication_money(p.general_starting_balance) OR p.general_starting_balance<0 THEN
@@ -2250,22 +2437,20 @@ BEGIN
  f:=f||jsonb_build_array(cms_private.publication_finding('PLATFORM-FACT-HISTORY','[]',NULL,'platform'));
  -- Stable ordering and deduplication; no query-order or current-time fields in the report.
  SELECT coalesce(jsonb_agg(item ORDER BY item->>'severity',item->>'code',(item->'affected')::text),'[]') INTO f FROM (SELECT DISTINCT value item FROM jsonb_array_elements(f) WHERE value->>'severity' IN ('blocker','warning')) ordered;
- RETURN jsonb_build_object('version_id',p_version,'version_number',v.version_number,'revision',w.revision,'validator','cms-hosted-publication-v1','heads',heads,'findings',f,'can_publish',NOT EXISTS(SELECT 1 FROM jsonb_array_elements(f) finding WHERE finding->>'severity'='blocker'));
+ RETURN jsonb_build_object('version_id',p_version,'version_number',v.version_number,'revision',w.revision,'validator','cms-shared-publication-v1','heads',heads,'findings',f,'can_publish',NOT EXISTS(SELECT 1 FROM jsonb_array_elements(f) finding WHERE finding->>'severity'='blocker'));
 END $$;
 
-REVOKE ALL ON FUNCTION public.cms_publication_preflight(uuid) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION cms_private.content_preflight(uuid) FROM PUBLIC,anon,authenticated,service_role;
 
-GRANT EXECUTE ON FUNCTION public.cms_publication_preflight(uuid) TO authenticated;
+-- Reference: 20261126051857_numerical_maintenance_publication.sql; final definition (see adaptation audit).
 
--- Reference: 20261118185602_cms_minimum_publication.sql; final definition (see adaptation audit).
-
-CREATE FUNCTION public.cms_publish_draft(p_version uuid,p_revision integer,p_request uuid,p_validator text,p_heads jsonb)
+CREATE FUNCTION cms_private.publish_content_draft(p_version uuid,p_revision integer,p_request uuid,p_validator text,p_heads jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE w cms_private.workspaces; v public.content_versions; prior cms_private.publications; report jsonb; result jsonb; instant timestamptz; x record;
  payload jsonb:=jsonb_build_array('publish',p_version,p_revision,p_validator,p_heads);
  owned oid[]:=ARRAY['public.content_versions'::regclass,'public.jobs'::regclass,'public.personas'::regclass,'public.scenarios'::regclass,'public.choices'::regclass,'public.persona_expenses'::regclass,'public.statistics'::regclass,'public.scenario_statistics'::regclass,'public.cac_support_effects'::regclass,'public.scenario_library_metadata'::regclass,'public.scenario_fact_copy'::regclass,'public.scenario_bill_links'::regclass,'public.scenario_edition_prices'::regclass];
 BEGIN
- PERFORM cms_private.require_staff();
+ PERFORM cms_private.require_content_actor(p_version);
  IF current_setting('transaction_isolation')<>'read committed' THEN RAISE EXCEPTION 'Retry publication in READ COMMITTED' USING ERRCODE='40001'; END IF;
  PERFORM set_config('lock_timeout','5s',true);
  PERFORM pg_advisory_xact_lock(6310,1115);
@@ -2276,7 +2461,7 @@ BEGIN
   THEN RAISE EXCEPTION 'Publication request reused with different input or actor'; END IF;
   RETURN prior.result;
  END IF;
- IF p_request IS NULL OR p_revision IS DISTINCT FROM w.revision OR p_validator IS DISTINCT FROM 'cms-hosted-publication-v1' OR p_heads IS DISTINCT FROM cms_private.publication_heads() THEN
+ IF p_request IS NULL OR p_revision IS DISTINCT FROM w.revision OR p_validator IS DISTINCT FROM 'cms-shared-publication-v1' OR p_heads IS DISTINCT FROM cms_private.publication_heads() THEN
   RAISE EXCEPTION 'PUB-STALE-REVIEW: saved revision, validator or published edition changed. Run publication review again.' USING ERRCODE='40001'; END IF;
  -- Freeze content and dependency insertion before taking the edition row lock.
  -- This avoids bill-insertion (table then version-share) lock inversion.
@@ -2285,7 +2470,7 @@ BEGIN
  END LOOP;
  SELECT * INTO STRICT v FROM public.content_versions WHERE version_id=p_version FOR UPDATE;
  IF NOT v.cms_managed OR v.status IS DISTINCT FROM 'draft' OR v.published_at IS NOT NULL THEN RAISE EXCEPTION 'PUB-STATE: unpublished CMS draft required'; END IF;
- report:=public.cms_publication_preflight(p_version);
+ report:=cms_private.content_preflight(p_version);
  IF (report->>'can_publish') IS DISTINCT FROM 'true' THEN
   RAISE EXCEPTION 'Publication blocked. Review the affected content.' USING DETAIL=report::text; END IF;
  INSERT INTO cms_private.publication_permits VALUES(p_version,pg_current_xact_id(),auth.uid(),w.revision,p_request);
@@ -2294,61 +2479,419 @@ BEGIN
  IF cms_private.publication_heads() IS DISTINCT FROM jsonb_build_object('individual',p_version,'group',p_version) THEN
   RAISE EXCEPTION 'PUB-ORDER: selectors would not agree on the new canonical edition'; END IF;
  UPDATE cms_private.workspaces SET revision=revision+1,updated_at=instant WHERE version_id=p_version;
- result:=jsonb_build_object('version_id',p_version,'version_number',v.version_number,'revision',w.revision+1,'published_at',instant,'published_by',auth.uid(),'validator',p_validator);
- INSERT INTO cms_private.publications VALUES(p_version,p_request,auth.uid(),w.revision,p_validator,p_heads,instant,report,payload,result);
+ result:=jsonb_build_object('version_id',p_version,'version_number',v.version_number,'revision',w.revision+1,'published_at',instant,'published_by',auth.uid(),'validator',p_validator,'principal',CASE WHEN w.maintenance THEN 'maintenance' ELSE 'staff' END);
+ INSERT INTO cms_private.publications(version_id,request_id,actor,saved_revision,validator,heads,published_at,report,payload,result,principal) VALUES(p_version,p_request,auth.uid(),w.revision,p_validator,p_heads,instant,report,payload,result,CASE WHEN w.maintenance THEN 'maintenance' ELSE 'staff' END);
  DELETE FROM cms_private.publication_permits WHERE version_id=p_version;
  RETURN result;
 END $$;
+
+REVOKE ALL ON FUNCTION cms_private.publish_content_draft(uuid,integer,uuid,text,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+
+-- Reference: 20261126051857_numerical_maintenance_publication.sql; final definition (see adaptation audit).
+
+CREATE FUNCTION cms_private.require_content_actor(p_version uuid) RETURNS void
+LANGUAGE plpgsql STABLE SET search_path='' AS $$
+BEGIN
+ IF auth.role()='service_role' AND EXISTS(SELECT 1 FROM cms_private.maintenance_capabilities
+ WHERE version_id=p_version AND transaction_id=pg_current_xact_id()) THEN RETURN; END IF;
+ PERFORM cms_private.require_staff();
+END $$;
+
+REVOKE ALL ON FUNCTION cms_private.require_content_actor(uuid) FROM PUBLIC,anon,authenticated,service_role;
+
+-- Reference: 20261117020650_cms_scenario_workspace.sql; final definition (see adaptation audit).
+
+CREATE FUNCTION public.cms_create_draft(p_source uuid,p_name text,p_request uuid) RETURNS uuid
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+BEGIN PERFORM cms_private.require_staff(); RETURN cms_private.create_content_draft(p_source,p_name,p_request); END $$;
+
+REVOKE ALL ON FUNCTION public.cms_create_draft(uuid,text,uuid) FROM PUBLIC,anon,authenticated,service_role;
+
+GRANT EXECUTE ON FUNCTION public.cms_create_draft(uuid,text,uuid) TO authenticated;
+
+-- Reference: docs/sql/fix_individual_cms_publication_routing.sql; final definition (see adaptation audit).
+
+CREATE FUNCTION public.cms_publication_preflight(p_version uuid) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+ PERFORM cms_private.require_staff();
+ IF NOT EXISTS(SELECT 1 FROM public.content_versions WHERE version_id=p_version AND status='draft' AND published_at IS NULL) THEN
+ RAISE EXCEPTION 'Unpublished CMS draft required'; END IF;
+ RETURN cms_private.content_preflight(p_version);
+END $$;
+
+REVOKE ALL ON FUNCTION public.cms_publication_preflight(uuid) FROM PUBLIC,anon,authenticated,service_role;
+
+GRANT EXECUTE ON FUNCTION public.cms_publication_preflight(uuid) TO authenticated;
+
+-- Reference: 20261118185602_cms_minimum_publication.sql; final definition (see adaptation audit).
+
+CREATE FUNCTION public.cms_publish_draft(p_version uuid,p_revision integer,p_request uuid,p_validator text,p_heads jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+BEGIN PERFORM cms_private.require_staff(); RETURN cms_private.publish_content_draft(p_version,p_revision,p_request,p_validator,p_heads); END $$;
 
 REVOKE ALL ON FUNCTION public.cms_publish_draft(uuid,integer,uuid,text,jsonb) FROM PUBLIC,anon,authenticated,service_role;
 
 GRANT EXECUTE ON FUNCTION public.cms_publish_draft(uuid,integer,uuid,text,jsonb) TO authenticated;
 
--- Reference: 20261118131554_cms_atomic_publication.sql; final definition (see adaptation audit).
+-- Reference: 20261126051857_numerical_maintenance_publication.sql; final definition (see adaptation audit).
 
-CREATE FUNCTION public.cms_recover_draft(p_version uuid,p_revision integer,p_source uuid,p_name text,p_request uuid)
-RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
-DECLARE w cms_private.workspaces; receipt cms_private.receipts; created uuid;
- payload jsonb:=jsonb_build_array('recover',p_revision,p_source,p_name);
+CREATE FUNCTION cms_private.content_snapshot(p_version uuid) RETURNS jsonb
+LANGUAGE plpgsql STABLE SET search_path='' AS $$
+DECLARE q text; result jsonb;
 BEGIN
- PERFORM cms_private.require_staff();
- PERFORM set_config('lock_timeout','5s',true);
- PERFORM pg_advisory_xact_lock(6310,1115);
- SELECT * INTO STRICT w FROM cms_private.workspaces WHERE version_id=p_version FOR UPDATE;
- SELECT * INTO receipt FROM cms_private.receipts WHERE version_id=p_version AND request_id=p_request;
- IF FOUND THEN
-  IF receipt.actor IS DISTINCT FROM auth.uid() OR receipt.payload IS DISTINCT FROM payload THEN RAISE EXCEPTION 'Recovery request reused with different input or actor'; END IF;
-  RETURN (receipt.result->>'version_id')::uuid;
- END IF;
- IF p_request IS NULL OR w.revision IS DISTINCT FROM p_revision THEN RAISE EXCEPTION 'Draft changed. Review recovery again.' USING ERRCODE='40001'; END IF;
- IF NOT EXISTS(SELECT 1 FROM public.content_versions WHERE version_id=p_version AND cms_managed AND status='draft' AND published_at IS NULL) THEN
-  RAISE EXCEPTION 'Unpublished CMS draft required'; END IF;
- IF p_source IS NULL OR p_source::text IS DISTINCT FROM cms_private.publication_heads()->>'individual' THEN
-  RAISE EXCEPTION 'Latest canonical published source changed. Review recovery again.' USING ERRCODE='40001'; END IF;
- IF NOT EXISTS(SELECT 1 FROM public.content_versions d JOIN public.content_versions latest ON latest.version_id=p_source WHERE d.version_id=p_version AND d.version_number<=latest.version_number) THEN
-  RAISE EXCEPTION 'This draft is not overtaken. Create a normal new draft if needed.'; END IF;
- created:=public.cms_create_draft(p_source,p_name,p_request);
- INSERT INTO cms_private.receipts VALUES(p_version,p_request,auth.uid(),payload,jsonb_build_object('version_id',created),now());
- RETURN created;
+ SELECT string_agg(format('SELECT %L name,coalesce(jsonb_agg(to_jsonb(r) ORDER BY to_jsonb(r)::text),''[]''::jsonb) rows FROM public.%I r WHERE version_id=$1',t,t),' UNION ALL ')
+ INTO q FROM unnest(ARRAY['jobs','personas','scenarios','choices','persona_expenses','statistics','cac_support_effects','scenario_statistics','scenario_library_metadata','scenario_fact_copy','scenario_bill_links','scenario_edition_prices']) t;
+ EXECUTE 'SELECT jsonb_object_agg(name,rows) FROM ('||q||') s' INTO result USING p_version;
+ RETURN result;
 END $$;
 
-REVOKE ALL ON FUNCTION public.cms_recover_draft(uuid,integer,uuid,text,uuid) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION cms_private.content_snapshot(uuid) FROM PUBLIC,anon,authenticated,service_role;
 
-GRANT EXECUTE ON FUNCTION public.cms_recover_draft(uuid,integer,uuid,text,uuid) TO authenticated;
+-- Reference: 20261126051857_numerical_maintenance_publication.sql; final definition (see adaptation audit).
 
--- Reference: 20261118131554_cms_atomic_publication.sql; final definition (see adaptation audit).
+CREATE FUNCTION cms_private.content_row(p_version uuid,p_table text,p_row uuid) RETURNS jsonb
+LANGUAGE plpgsql STABLE SET search_path='' AS $$
+DECLARE key text; result jsonb;
+BEGIN
+ key:=CASE p_table WHEN 'jobs' THEN 'job_id' WHEN 'personas' THEN 'persona_id' WHEN 'scenarios' THEN 'scenario_id'
+ WHEN 'choices' THEN 'choice_id' WHEN 'persona_expenses' THEN 'expense_id' WHEN 'scenario_edition_prices' THEN 'version_id' END;
+ IF key IS NULL THEN RAISE EXCEPTION 'Unsupported numerical destination'; END IF;
+ EXECUTE format('SELECT to_jsonb(r) FROM public.%I r WHERE version_id=$1 AND %I=$2',p_table,key) INTO STRICT result USING p_version,p_row;
+ RETURN result;
+END $$;
 
-CREATE FUNCTION public.cms_list_publications() RETURNS jsonb
+REVOKE ALL ON FUNCTION cms_private.content_row(uuid,text,uuid) FROM PUBLIC,anon,authenticated,service_role;
+
+-- Reference: 20261126051857_numerical_maintenance_publication.sql; final definition (see adaptation audit).
+
+CREATE FUNCTION public.cms_confirm_numerical_association(p_version uuid,p_revision integer,p_association uuid,p_table text,p_row uuid,p_column text,p_source uuid,p_definition jsonb,p_tax_copy_approved boolean DEFAULT false)
+RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE r jsonb; revision bigint;
+BEGIN
+ PERFORM cms_private.require_staff();
+ PERFORM 1 FROM cms_private.workspaces w JOIN public.content_versions v USING(version_id)
+ WHERE w.version_id=p_version AND w.revision=p_revision AND v.status='draft' AND v.published_at IS NULL FOR UPDATE OF w;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Stale or unavailable CMS draft' USING ERRCODE='40001'; END IF;
+ IF p_source IS NULL OR p_association IS NULL OR jsonb_typeof(p_definition) IS DISTINCT FROM 'object' THEN RAISE EXCEPTION 'Explicit source association required'; END IF;
+ IF EXISTS(SELECT 1 FROM cms_private.numerical_associations WHERE version_id=p_version AND source_id=p_source AND association_id<>p_association AND definition IS DISTINCT FROM p_definition) THEN RAISE EXCEPTION 'Source identity has inconsistent definitions'; END IF;
+ r:=cms_private.content_row(p_version,p_table,p_row);
+ IF p_tax_copy_approved AND p_table='choices' AND r->>'response_text' ~ '\$[[:space:]]*[0-9]' THEN RAISE EXCEPTION 'Amount-neutral approved response required'; END IF;
+ IF p_definition->>'kind'='tax' AND p_definition->>'formula'='refund' AND (r->>'upfront_cost')::numeric>0 THEN RAISE EXCEPTION 'Paid tax choice requires the approved net-refund formula'; END IF;
+ IF p_definition->>'contract' IS DISTINCT FROM 'numerical-provider-v1'
+ OR (p_definition->>'kind'<>'wage' AND jsonb_typeof(p_definition->'calculation') IS DISTINCT FROM 'object')
+ OR p_definition->>'kind' NOT IN ('wage','rent','slot','tax') OR p_definition->>'kind' IS NULL
+ OR (p_definition ? 'sign' AND p_definition->>'sign' NOT IN ('1','-1'))
+ OR (p_table='jobs' AND p_definition->>'kind'<>'wage')
+ OR (p_table='scenario_edition_prices' AND (p_definition->>'kind'<>'slot' OR p_definition->>'key' IS DISTINCT FROM 'clothing'))
+ OR (p_column='late_fee_amount' AND (p_definition->>'kind'<>'slot' OR p_definition->>'key' NOT LIKE '%:fee'))
+ OR (p_definition->>'kind'='tax' AND (p_table<>'choices' OR coalesce(p_definition->>'sign','1')<>'1'
+ OR coalesce(p_definition->>'formula','') NOT IN ('refund','refund-minus-fee','preparation-fee')
+ OR (p_definition->>'formula' IN ('refund','refund-minus-fee') AND (p_column<>'balance_change' OR p_definition->>'key' NOT LIKE 'tax:%'))
+ OR (p_definition->>'formula'='preparation-fee' AND (p_column<>'upfront_cost' OR p_definition->>'key' IS DISTINCT FROM 'tax-fee'))))
+ OR (p_definition->>'kind'='wage' AND (p_table<>'jobs' OR p_column<>'median_hourly_wage' OR p_definition->>'soc' IS DISTINCT FROM r->>'soc_code' OR p_definition->>'area' IS DISTINCT FROM r->>'area_code'))
+ OR (p_definition->>'kind'='rent' AND (p_table<>'persona_expenses' OR p_column<>'amount' OR nullif(p_definition->>'profile','') IS NULL))
+ OR (p_definition->>'kind' IN ('slot','tax') AND nullif(p_definition->>'key','') IS NULL)
+ OR (p_definition->>'key' LIKE 'tax%' AND p_definition->>'kind'<>'tax')
+ THEN RAISE EXCEPTION 'Invalid explicit calculation coordinates'; END IF;
+ INSERT INTO cms_private.numerical_associations VALUES(p_version,p_association,p_table,p_row,p_column,p_source,p_definition,r-'created_at','confirmed',false,p_tax_copy_approved)
+ ON CONFLICT(version_id,association_id) DO UPDATE SET table_name=excluded.table_name,row_id=excluded.row_id,column_name=excluded.column_name,source_id=excluded.source_id,
+ definition=excluded.definition,context=excluded.context,status='confirmed',overridden=false,tax_copy_approved=excluded.tax_copy_approved;
+ INSERT INTO cms_private.association_revisions VALUES(p_version,1) ON CONFLICT(version_id) DO UPDATE SET revision=association_revisions.revision+1 RETURNING association_revisions.revision INTO revision;
+ UPDATE cms_private.workspaces SET revision=workspaces.revision+1 WHERE version_id=p_version;
+ RETURN revision;
+END $$;
+
+REVOKE ALL ON FUNCTION public.cms_confirm_numerical_association(uuid,integer,uuid,text,uuid,text,uuid,jsonb,boolean) FROM PUBLIC,anon,authenticated,service_role;
+
+GRANT EXECUTE ON FUNCTION public.cms_confirm_numerical_association(uuid,integer,uuid,text,uuid,text,uuid,jsonb,boolean) TO authenticated;
+
+-- Reference: 20261126051857_numerical_maintenance_publication.sql; final definition (see adaptation audit).
+
+CREATE FUNCTION cms_private.track_numerical_override() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE a cms_private.numerical_associations; old_row jsonb:=to_jsonb(OLD); new_row jsonb:=to_jsonb(NEW);
+BEGIN
+ IF EXISTS(SELECT 1 FROM cms_private.maintenance_capabilities WHERE version_id=NEW.version_id AND transaction_id=pg_current_xact_id()) THEN RETURN NEW; END IF;
+ FOR a IN SELECT * FROM cms_private.numerical_associations WHERE version_id=NEW.version_id AND table_name=TG_TABLE_NAME LOOP
+ IF cms_private.content_row(NEW.version_id,TG_TABLE_NAME,a.row_id) IS NOT DISTINCT FROM new_row THEN
+  IF old_row->a.column_name IS DISTINCT FROM new_row->a.column_name THEN UPDATE cms_private.numerical_associations SET overridden=true WHERE version_id=a.version_id AND association_id=a.association_id; END IF;
+  IF (old_row->>'persona_id') IS DISTINCT FROM (new_row->>'persona_id') OR (old_row->>'soc_code') IS DISTINCT FROM (new_row->>'soc_code') OR (old_row->>'area_code') IS DISTINCT FROM (new_row->>'area_code') OR (old_row->>'scenario_id') IS DISTINCT FROM (new_row->>'scenario_id') THEN
+   UPDATE cms_private.numerical_associations SET status='ambiguous' WHERE version_id=a.version_id AND association_id=a.association_id; END IF;
+  IF old_row->>'response_text' IS DISTINCT FROM new_row->>'response_text' THEN
+   UPDATE cms_private.numerical_associations SET tax_copy_approved=false WHERE version_id=a.version_id AND association_id=a.association_id;
+  END IF;
+ END IF;
+ END LOOP;
+ IF old_row IS DISTINCT FROM new_row THEN
+ INSERT INTO cms_private.association_revisions VALUES(NEW.version_id,1) ON CONFLICT(version_id) DO UPDATE SET revision=association_revisions.revision+1;
+ END IF;
+ RETURN NEW;
+END $$;
+
+REVOKE ALL ON FUNCTION cms_private.track_numerical_override() FROM PUBLIC,anon,authenticated,service_role;
+
+-- Reference: 20261126051857_numerical_maintenance_publication.sql; final definition (see adaptation audit).
+
+CREATE FUNCTION cms_private.copy_associations(p_source uuid,p_target uuid) RETURNS void
+LANGUAGE plpgsql SET search_path='' AS $$
+BEGIN
+ PERFORM cms_private.require_content_actor(p_target);
+ INSERT INTO cms_private.numerical_associations
+ SELECT p_target,a.association_id,a.table_name,CASE WHEN a.table_name='scenario_edition_prices' THEN p_target ELSE l.draft_id END,
+ a.column_name,a.source_id,a.definition,a.context,a.status,a.overridden,a.tax_copy_approved
+ FROM cms_private.numerical_associations a LEFT JOIN cms_private.lineage l
+ ON l.version_id=p_target AND l.table_name=a.table_name AND l.source_id=a.row_id
+ WHERE a.version_id=p_source AND (l.draft_id IS NOT NULL OR a.table_name='scenario_edition_prices');
+ INSERT INTO cms_private.association_revisions VALUES(p_target,coalesce((SELECT revision FROM cms_private.association_revisions WHERE version_id=p_source),0));
+END $$;
+
+REVOKE ALL ON FUNCTION cms_private.copy_associations(uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+
+-- Reference: 20261126051857_numerical_maintenance_publication.sql; final definition (see adaptation audit).
+
+CREATE FUNCTION cms_private.require_maintenance() RETURNS void LANGUAGE plpgsql STABLE SET search_path='' AS $$
+BEGIN
+ IF current_setting('transaction_isolation')<>'read committed' THEN RAISE EXCEPTION 'Maintenance requires READ COMMITTED' USING ERRCODE='40001'; END IF;
+ IF auth.role() IS DISTINCT FROM 'service_role' OR auth.uid() IS NOT NULL THEN
+ RAISE EXCEPTION 'Dedicated maintenance principal required' USING ERRCODE='42501'; END IF;
+END $$;
+
+REVOKE ALL ON FUNCTION cms_private.require_maintenance() FROM PUBLIC,anon,authenticated,service_role;
+
+-- Reference: 20261126051857_numerical_maintenance_publication.sql; final definition (see adaptation audit).
+
+CREATE FUNCTION cms_private.minimum_wage_year(p_version uuid,p_source uuid,p_definition jsonb) RETURNS integer
+LANGUAGE sql STABLE SET search_path='' AS $$
+ WITH RECURSIVE ancestry(version_id) AS (
+ SELECT p_version UNION SELECT w.source_version FROM ancestry a JOIN cms_private.workspaces w USING(version_id)
+ ) SELECT max((o->'provenance'->>'period')::integer)
+ FROM ancestry a JOIN cms_private.numerical_operations op ON op.source_version=a.version_id
+ CROSS JOIN LATERAL jsonb_array_elements(op.payload->'observations') o
+ WHERE o->>'source_id'=p_source::text AND o->'provenance'->'association_definition'=p_definition
+ AND o->'provenance'->>'period' ~ '^[0-9]{4}$'
+$$;
+
+REVOKE ALL ON FUNCTION cms_private.minimum_wage_year(uuid,uuid,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+
+-- Reference: 20261126051857_numerical_maintenance_publication.sql; final definition (see adaptation audit).
+
+CREATE FUNCTION public.numerical_refresh_state() RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
+DECLARE v uuid; heads jsonb;
+BEGIN
+ PERFORM cms_private.require_maintenance(); heads:=cms_private.publication_heads();
+ IF heads->>'individual' IS DISTINCT FROM heads->>'group' OR heads->>'individual' IS NULL THEN RAISE EXCEPTION 'Publication heads disagree'; END IF;
+ v:=(heads->>'individual')::uuid;
+ RETURN jsonb_build_object('contract','cms-numerical-v1','source_version',v,
+ 'association_revision',coalesce((SELECT revision FROM cms_private.association_revisions WHERE version_id=v),0),
+ 'associations',coalesce((SELECT jsonb_agg(to_jsonb(a)||jsonb_build_object('minimum_wage_year',CASE WHEN a.definition->>'kind'='wage' THEN cms_private.minimum_wage_year(v,a.source_id,a.definition) END,'effective_cents',CASE WHEN a.status='confirmed' THEN ((cms_private.content_row(v,a.table_name,a.row_id)->>a.column_name)::numeric*100)::bigint END,'requires_tax_copy_approval',CASE WHEN a.status='confirmed' THEN NOT a.tax_copy_approved AND (a.definition->>'kind'='tax' OR (a.table_name='choices' AND cms_private.content_row(v,a.table_name,a.row_id)->>'response_text' ~ '\$[[:space:]]*[0-9]')) ELSE false END)) FROM cms_private.numerical_associations a WHERE version_id=v),'[]'));
+END $$;
+
+REVOKE ALL ON FUNCTION public.numerical_refresh_state() FROM PUBLIC,anon,authenticated,service_role;
+
+GRANT EXECUTE ON FUNCTION public.numerical_refresh_state() TO service_role;
+
+-- Reference: 20261126051857_numerical_maintenance_publication.sql; final definition (see adaptation audit).
+
+CREATE FUNCTION cms_private.verify_numerical_graph(p_source jsonb,p_target uuid) RETURNS void
+LANGUAGE plpgsql SET search_path='' AS $$
+DECLARE t text; item jsonb; field record; mapped uuid; expected jsonb; actual jsonb; generated text[]; effect record;
+BEGIN
+ IF EXISTS(
+ (SELECT l.draft_id,o.position FROM cms_private.choice_order o JOIN cms_private.lineage l ON l.version_id=p_target AND l.table_name='choices' AND l.source_id=o.choice_id WHERE o.version_id=(SELECT source_version FROM cms_private.workspaces WHERE version_id=p_target)
+ EXCEPT ALL SELECT choice_id,position FROM cms_private.choice_order WHERE version_id=p_target)
+ UNION ALL
+ (SELECT choice_id,position FROM cms_private.choice_order WHERE version_id=p_target EXCEPT ALL
+ SELECT l.draft_id,o.position FROM cms_private.choice_order o JOIN cms_private.lineage l ON l.version_id=p_target AND l.table_name='choices' AND l.source_id=o.choice_id WHERE o.version_id=(SELECT source_version FROM cms_private.workspaces WHERE version_id=p_target))) THEN RAISE EXCEPTION 'PRESERVATION: choice order mismatch'; END IF;
+ FOREACH t IN ARRAY ARRAY['jobs','personas','scenarios','choices','persona_expenses','statistics','cac_support_effects','scenario_statistics','scenario_library_metadata','scenario_fact_copy','scenario_bill_links','scenario_edition_prices'] LOOP
+ expected:='[]';
+ SELECT coalesce(array_agg(attname::text),'{}') INTO generated FROM pg_attribute WHERE attrelid=('public.'||t)::regclass AND attgenerated<>'' AND NOT attisdropped;
+ FOR item IN SELECT value FROM jsonb_array_elements(p_source->t) LOOP
+ item:=jsonb_set(item,'{version_id}',to_jsonb(p_target));
+ FOR field IN SELECT a.attname column_name,rt.relname target FROM pg_constraint c JOIN pg_class rt ON rt.oid=c.confrelid
+ JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=c.conkey[1]
+ WHERE c.conrelid=('public.'||t)::regclass AND c.contype='f' AND cardinality(c.conkey)=1
+ AND rt.relname=ANY(ARRAY['jobs','personas','scenarios','choices','persona_expenses','statistics','cac_support_effects'])
+ UNION SELECT CASE t WHEN 'jobs' THEN 'job_id' WHEN 'personas' THEN 'persona_id' WHEN 'scenarios' THEN 'scenario_id' WHEN 'choices' THEN 'choice_id' WHEN 'persona_expenses' THEN 'expense_id' WHEN 'statistics' THEN 'statistic_id' WHEN 'cac_support_effects' THEN 'support_effect_id' END,t
+ WHERE t=ANY(ARRAY['jobs','personas','scenarios','choices','persona_expenses','statistics','cac_support_effects']) LOOP
+ IF item->>field.column_name IS NOT NULL THEN
+ SELECT draft_id INTO STRICT mapped FROM cms_private.lineage WHERE version_id=p_target AND table_name=field.target AND source_id=(item->>field.column_name)::uuid;
+ item:=jsonb_set(item,ARRAY[field.column_name],to_jsonb(mapped)); END IF;
+ END LOOP;
+ FOR effect IN SELECT a.row_id,a.column_name,e.after_cents FROM cms_private.numerical_effects e JOIN cms_private.numerical_associations a USING(version_id,association_id) WHERE e.version_id=p_target AND a.table_name=t LOOP
+ IF cms_private.content_row(p_target,t,effect.row_id) @> jsonb_build_object(CASE t WHEN 'jobs' THEN 'job_id' WHEN 'choices' THEN 'choice_id' WHEN 'persona_expenses' THEN 'expense_id' ELSE 'version_id' END,
+ item->(CASE t WHEN 'jobs' THEN 'job_id' WHEN 'choices' THEN 'choice_id' WHEN 'persona_expenses' THEN 'expense_id' ELSE 'version_id' END)) THEN
+ item:=jsonb_set(item,ARRAY[effect.column_name],to_jsonb(effect.after_cents/100.0)); END IF;
+ END LOOP;
+ expected:=expected||jsonb_build_array(item-generated);
+ END LOOP;
+ EXECUTE format('SELECT coalesce(jsonb_agg(to_jsonb(r)-$2),''[]'') FROM public.%I r WHERE version_id=$1',t) INTO actual USING p_target,generated;
+ -- JSONB numeric equality ignores harmless numeric scale; text sorting would
+ -- mispair equal-valued rows whose numeric columns have different scales.
+ IF EXISTS((SELECT value FROM jsonb_array_elements(expected) EXCEPT ALL SELECT value FROM jsonb_array_elements(actual))
+ UNION ALL (SELECT value FROM jsonb_array_elements(actual) EXCEPT ALL SELECT value FROM jsonb_array_elements(expected)))
+ THEN RAISE EXCEPTION 'PRESERVATION: graph mismatch in %',t; END IF;
+ END LOOP;
+END $$;
+
+REVOKE ALL ON FUNCTION cms_private.verify_numerical_graph(jsonb,uuid) FROM PUBLIC,anon,authenticated,service_role;
+
+-- Reference: 20261126051857_numerical_maintenance_publication.sql; final definition (see adaptation audit).
+
+CREATE OR REPLACE FUNCTION public.publish_scenario_source_edition(p_catalog jsonb) RETURNS uuid
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE source uuid; target uuid; operation uuid; prior cms_private.numerical_operations; a cms_private.numerical_associations;
+ o jsonb; snapshot jsonb; changes jsonb:='[]'; change jsonb; before_value numeric; cents bigint; mapped uuid; key text; affected integer; report jsonb; result jsonb; heads jsonb;
+BEGIN
+ PERFORM cms_private.require_maintenance();
+ IF p_catalog->>'contract' IS DISTINCT FROM 'cms-numerical-v1' OR jsonb_typeof(p_catalog->'observations') IS DISTINCT FROM 'array'
+ OR p_catalog-ARRAY['contract','request_id','source_version','association_revision','observations']<>'{}' THEN RAISE EXCEPTION 'Numerical refresh contract required; catalog publication retired'; END IF;
+ operation:=(p_catalog->>'request_id')::uuid; source:=(p_catalog->>'source_version')::uuid;
+ IF operation IS NULL OR source IS NULL THEN RAISE EXCEPTION 'Operation and source identity required'; END IF;
+ PERFORM set_config('lock_timeout','5s',true); PERFORM pg_advisory_xact_lock(6310,1115);
+ SELECT * INTO prior FROM cms_private.numerical_operations WHERE operation_id=operation;
+ IF FOUND THEN
+ IF prior.payload IS DISTINCT FROM p_catalog THEN RAISE EXCEPTION 'Operation identity reused with different input'; END IF;
+ RETURN prior.result_version; END IF;
+ heads:=cms_private.publication_heads();
+ IF heads IS DISTINCT FROM jsonb_build_object('individual',source,'group',source)
+ OR (p_catalog->>'association_revision')::bigint IS DISTINCT FROM coalesce((SELECT revision FROM cms_private.association_revisions WHERE version_id=source),0)
+ THEN RAISE EXCEPTION 'Stale numerical refresh plan' USING ERRCODE='40001'; END IF;
+ FOR o IN SELECT value FROM jsonb_array_elements(p_catalog->'observations') LOOP
+ IF o->>'observation_id' IS NULL OR o->>'source_id' IS NULL OR jsonb_typeof(o->'provenance') IS DISTINCT FROM 'object'
+ OR ((o->>'value_cents') ~ '^-?[0-9]+$') IS NOT TRUE THEN RAISE EXCEPTION 'Invalid observation'; END IF;
+ INSERT INTO cms_private.numerical_observations VALUES((o->>'observation_id')::uuid,(o->>'source_id')::uuid,(o->>'value_cents')::bigint,o->'provenance',clock_timestamp()) ON CONFLICT DO NOTHING;
+ IF NOT EXISTS(SELECT 1 FROM cms_private.numerical_observations WHERE observation_id=(o->>'observation_id')::uuid AND source_id=(o->>'source_id')::uuid AND value_cents=(o->>'value_cents')::bigint AND provenance=o->'provenance') THEN RAISE EXCEPTION 'Observation identity reused'; END IF;
+ END LOOP;
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(p_catalog->'observations') entry GROUP BY entry->>'source_id' HAVING count(*)>1) THEN RAISE EXCEPTION 'Duplicate source observation'; END IF;
+ FOR a IN SELECT * FROM cms_private.numerical_associations WHERE version_id=source AND status='confirmed' AND NOT overridden ORDER BY association_id LOOP
+ SELECT value INTO o FROM jsonb_array_elements(p_catalog->'observations') WHERE value->>'source_id'=a.source_id::text;
+ IF NOT FOUND THEN CONTINUE; END IF;
+ IF o->'provenance'->'association_definition' IS DISTINCT FROM a.definition THEN RAISE EXCEPTION 'Observation calculation contract differs from association'; END IF;
+ IF a.definition->>'kind'='wage' AND ((o->'provenance'->>'period') ~ '^[0-9]{4}$') IS NOT TRUE THEN RAISE EXCEPTION 'Wage observation year required'; END IF;
+ IF a.definition->>'kind'='wage' AND ((o->'provenance'->>'period')::integer>extract(year FROM clock_timestamp()) OR (o->'provenance'->>'period')::integer<coalesce((cms_private.content_row(source,a.table_name,a.row_id)->>'wage_year')::integer,0)) THEN RAISE EXCEPTION 'Invalid wage observation year'; END IF;
+ IF a.definition->>'kind'='wage' AND (o->'provenance'->>'period')::integer < cms_private.minimum_wage_year(source,a.source_id,a.definition) THEN RAISE EXCEPTION 'Wage observation predates accepted source history'; END IF;
+ -- Tax calculations are mixed ownership until the associated response copy has
+ -- explicit staff approval. No refresh ever rewrites the response text.
+ IF NOT a.tax_copy_approved AND (a.definition->>'kind'='tax' OR (a.table_name='choices' AND cms_private.content_row(source,a.table_name,a.row_id)->>'response_text' ~ '\$[[:space:]]*[0-9]')) THEN CONTINUE; END IF;
+ -- Paid tax projection needs both explicitly approved net/fee associations
+ -- and observations. A missing/overridden side disables the pair, not the run.
+ IF a.definition->>'kind'='tax' AND a.definition->>'formula' IN ('refund-minus-fee','preparation-fee') AND NOT EXISTS(
+ SELECT 1 FROM cms_private.numerical_associations paired JOIN jsonb_array_elements(p_catalog->'observations') observed
+ ON observed->>'source_id'=paired.source_id::text AND observed->'provenance'->'association_definition'=paired.definition
+ WHERE paired.version_id=source AND paired.table_name='choices' AND paired.row_id=a.row_id
+ AND paired.status='confirmed' AND NOT paired.overridden AND paired.tax_copy_approved
+ AND paired.definition->>'formula'=CASE a.definition->>'formula' WHEN 'refund-minus-fee' THEN 'preparation-fee' ELSE 'refund-minus-fee' END
+ AND CASE a.definition->>'formula' WHEN 'refund-minus-fee' THEN a.definition->'calculation'->'fee'=paired.definition->'calculation'
+ ELSE paired.definition->'calculation'->'fee'=a.definition->'calculation' END) THEN CONTINUE; END IF;
+ cents:=(o->>'value_cents')::bigint;
+ IF abs(cents)>=1000000000000 OR (a.column_name<>'balance_change' AND cents<0) OR (a.column_name='clothing_cost' AND cents=0) THEN RAISE EXCEPTION 'Invalid numerical projection'; END IF;
+ before_value:=(cms_private.content_row(source,a.table_name,a.row_id)->>a.column_name)::numeric;
+ IF before_value IS NULL OR NOT cms_private.publication_money(before_value) THEN RAISE EXCEPTION 'Invalid effective value'; END IF;
+ IF before_value*100<>cents THEN changes:=changes||jsonb_build_array(jsonb_build_object('association_id',a.association_id,'before',(before_value*100)::bigint,'after',cents,'observation',o->>'observation_id')); END IF;
+ END LOOP;
+ IF jsonb_array_length(changes)=0 THEN
+ result:=jsonb_build_object('status','unchanged','version_id',source);
+ INSERT INTO cms_private.numerical_operations(operation_id,source_version,result_version,payload,result) VALUES(operation,source,source,p_catalog,result);
+ RETURN source; END IF;
+ snapshot:=cms_private.content_snapshot(source); target:=gen_random_uuid();
+ INSERT INTO cms_private.maintenance_capabilities VALUES(target,source,operation,pg_current_xact_id());
+ target:=cms_private.create_content_draft(source,'Automatic numerical refresh',operation);
+ FOR change IN SELECT value FROM jsonb_array_elements(changes) LOOP
+ SELECT * INTO STRICT a FROM cms_private.numerical_associations WHERE version_id=target AND association_id=(change->>'association_id')::uuid;
+ key:=CASE a.table_name WHEN 'jobs' THEN 'job_id' WHEN 'choices' THEN 'choice_id' WHEN 'persona_expenses' THEN 'expense_id' ELSE 'version_id' END;
+ EXECUTE format('UPDATE public.%I SET %I=$1 WHERE version_id=$2 AND %I=$3',a.table_name,a.column_name,key) USING round((change->>'after')::numeric/100,2),target,a.row_id;
+ GET DIAGNOSTICS affected=ROW_COUNT; IF affected<>1 THEN RAISE EXCEPTION 'Missing projection destination'; END IF;
+ INSERT INTO cms_private.numerical_effects VALUES(target,a.association_id,(change->>'observation')::uuid,(change->>'before')::bigint,(change->>'after')::bigint);
+ END LOOP;
+ PERFORM cms_private.verify_numerical_graph(snapshot,target);
+ report:=cms_private.content_preflight(target);
+ result:=cms_private.publish_content_draft(target,(report->>'revision')::integer,operation,report->>'validator',report->'heads');
+ PERFORM cms_private.verify_numerical_graph(snapshot,target);
+ IF cms_private.content_snapshot(source) IS DISTINCT FROM snapshot THEN RAISE EXCEPTION 'PRESERVATION: source graph changed'; END IF;
+ DELETE FROM cms_private.maintenance_capabilities WHERE version_id=target;
+ INSERT INTO cms_private.numerical_operations(operation_id,source_version,result_version,payload,result) VALUES(operation,source,target,p_catalog,result||jsonb_build_object('principal','maintenance'));
+ RETURN target;
+END $$;
+
+REVOKE ALL ON FUNCTION public.publish_scenario_source_edition(jsonb) FROM PUBLIC,anon,authenticated,service_role;
+
+-- Reference: 20261126051857_numerical_maintenance_publication.sql; final definition (see adaptation audit).
+
+CREATE FUNCTION public.record_provider_observation(p_request uuid,p_provider text,p_observation jsonb) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+ PERFORM cms_private.require_maintenance();
+ IF p_request IS NULL OR p_provider NOT IN ('census-acs','simulation-numerical-v1') OR jsonb_typeof(p_observation) IS DISTINCT FROM 'object' THEN RAISE EXCEPTION 'Invalid provider observation'; END IF;
+ INSERT INTO cms_private.provider_observations(request_id,provider,observation) VALUES(p_request,p_provider,p_observation) ON CONFLICT DO NOTHING;
+ IF NOT EXISTS(SELECT 1 FROM cms_private.provider_observations WHERE request_id=p_request AND provider=p_provider AND observation=p_observation) THEN RAISE EXCEPTION 'Provider request identity reused'; END IF;
+END $$;
+
+REVOKE ALL ON FUNCTION public.record_provider_observation(uuid,text,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+
+GRANT EXECUTE ON FUNCTION public.record_provider_observation(uuid,text,jsonb) TO service_role;
+
+-- Reference: 20261126051857_numerical_maintenance_publication.sql; final definition (see adaptation audit).
+
+CREATE FUNCTION cms_private.invalidate_household_associations() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+ IF (TG_TABLE_NAME='scenarios' AND to_jsonb(OLD)->'persona_intent' IS DISTINCT FROM to_jsonb(NEW)->'persona_intent')
+ OR (TG_TABLE_NAME='personas' AND (to_jsonb(OLD)-ARRAY['name','persona_id','version_id']) IS DISTINCT FROM (to_jsonb(NEW)-ARRAY['name','persona_id','version_id'])) THEN
+ UPDATE cms_private.numerical_associations a SET status='ambiguous',tax_copy_approved=false
+ WHERE a.version_id=NEW.version_id AND (
+ (a.table_name='choices' AND EXISTS(SELECT 1 FROM public.choices c JOIN public.scenarios s USING(scenario_id,version_id)
+ WHERE c.choice_id=a.row_id AND (CASE WHEN TG_TABLE_NAME='scenarios' THEN s.scenario_id=(to_jsonb(NEW)->>'scenario_id')::uuid ELSE s.persona_intent=(to_jsonb(NEW)->>'persona_id')::uuid END)))
+ OR (TG_TABLE_NAME='personas' AND a.table_name='persona_expenses' AND EXISTS(SELECT 1 FROM public.persona_expenses e WHERE e.expense_id=a.row_id AND e.persona_id=(to_jsonb(NEW)->>'persona_id')::uuid)));
+ INSERT INTO cms_private.association_revisions VALUES(NEW.version_id,1) ON CONFLICT(version_id) DO UPDATE SET revision=association_revisions.revision+1;
+ END IF;
+ RETURN NEW;
+END $$;
+
+REVOKE ALL ON FUNCTION cms_private.invalidate_household_associations() FROM PUBLIC,anon,authenticated,service_role;
+
+-- Reference: 20261126051857_numerical_maintenance_publication.sql; final definition (see adaptation audit).
+
+CREATE FUNCTION cms_private.mark_numerical_destination_missing() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE key text:=CASE TG_TABLE_NAME WHEN 'jobs' THEN 'job_id' WHEN 'choices' THEN 'choice_id' WHEN 'persona_expenses' THEN 'expense_id' ELSE 'version_id' END;
+BEGIN
+ UPDATE cms_private.numerical_associations SET status='missing' WHERE version_id=OLD.version_id AND table_name=TG_TABLE_NAME AND row_id=(to_jsonb(OLD)->>key)::uuid;
+ IF FOUND THEN INSERT INTO cms_private.association_revisions VALUES(OLD.version_id,1) ON CONFLICT(version_id) DO UPDATE SET revision=association_revisions.revision+1; END IF;
+ RETURN OLD;
+END $$;
+
+REVOKE ALL ON FUNCTION cms_private.mark_numerical_destination_missing() FROM PUBLIC,anon,authenticated,service_role;
+
+-- Reference: 20261126051857_numerical_maintenance_publication.sql; final definition (see adaptation audit).
+
+CREATE FUNCTION cms_private.audit_numerical_association() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+ IF EXISTS(SELECT 1 FROM cms_private.maintenance_capabilities WHERE version_id=NEW.version_id AND transaction_id=pg_current_xact_id()) THEN RETURN NEW; END IF;
+ PERFORM cms_private.require_staff();
+ IF TG_OP='INSERT' OR OLD IS DISTINCT FROM NEW THEN
+ INSERT INTO cms_private.association_events(version_id,association_id,actor,before_state,after_state)
+ VALUES(NEW.version_id,NEW.association_id,auth.uid(),CASE WHEN TG_OP='UPDATE' THEN to_jsonb(OLD) END,to_jsonb(NEW)); END IF;
+ RETURN NEW;
+END $$;
+
+REVOKE ALL ON FUNCTION cms_private.audit_numerical_association() FROM PUBLIC,anon,authenticated,service_role;
+
+-- Reference: 20261126051857_numerical_maintenance_publication.sql; final definition (see adaptation audit).
+
+CREATE FUNCTION public.cms_numerical_associations(p_version uuid) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
 BEGIN
  PERFORM cms_private.require_staff();
- RETURN coalesce((SELECT jsonb_agg(p.result||jsonb_build_object('name',w.name,'source_version',w.source_version) ORDER BY p.published_at DESC,p.version_id)
- FROM cms_private.publications p JOIN cms_private.workspaces w USING(version_id)),'[]');
+ RETURN jsonb_build_object('version_id',p_version,'revision',coalesce((SELECT revision FROM cms_private.association_revisions WHERE version_id=p_version),0),
+ 'associations',coalesce((SELECT jsonb_agg(to_jsonb(a) ORDER BY association_id) FROM cms_private.numerical_associations a WHERE version_id=p_version),'[]'));
 END $$;
 
-REVOKE ALL ON FUNCTION public.cms_list_publications() FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.cms_numerical_associations(uuid) FROM PUBLIC,anon,authenticated,service_role;
 
-GRANT EXECUTE ON FUNCTION public.cms_list_publications() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.cms_numerical_associations(uuid) TO authenticated;
 
 -- Observed unchanged runtime identities plus literal corrected-definition predictions.
 -- Never capture/bless arbitrary installed bodies. Canonical formatting needs rehearsal.
@@ -2376,7 +2919,7 @@ INSERT INTO cms_private.publication_runtime_contract(signature,definition_hash) 
 
 INSERT INTO cms_private.publication_runtime_contract VALUES('public.individual_scenario_candidates(uuid,uuid,integer,boolean)','0bbcd309b2278b09c94386c01f2ef60a');
 
-INSERT INTO cms_private.publication_runtime_contract VALUES('public.publish_scenario_source_edition(jsonb)','5f4c677a5eb48b0156e69b4b83d501a3');
+INSERT INTO cms_private.publication_runtime_contract VALUES('public.publish_scenario_source_edition(jsonb)','5d2a2fe3c5252c7457f31856d327d31b');
 
 
 -- 6. Additive guards only. Existing triggers, policies and grants remain intact.
@@ -2395,524 +2938,90 @@ CREATE TRIGGER installation_audit_immutable BEFORE UPDATE OR DELETE ON cms_priva
 FOR EACH ROW EXECUTE FUNCTION cms_private.immutable_publication();
 
 
--- Proposed compatibility patch; still unreachable behind the installation gate.
-SELECT pg_advisory_xact_lock(6310,1115);
+CREATE TRIGGER cms_numerical_override AFTER UPDATE ON public.jobs FOR EACH ROW EXECUTE FUNCTION cms_private.track_numerical_override();
 
-DO $source_compatibility_preconditions$
-BEGIN
- IF current_user<>'postgres' OR current_setting('server_version_num')::integer<>170011 THEN
-  RAISE EXCEPTION 'SOURCE-COMPAT-TARGET: reviewed postgres/17.11 target required'; END IF;
- IF to_regnamespace('source_refresh_private') IS NOT NULL THEN
-  RAISE EXCEPTION 'SOURCE-COMPAT-PARTIAL: existing compatibility state requires reconciliation'; END IF;
- IF to_regclass('cms_private.lineage') IS NULL OR to_regclass('cms_private.workspaces') IS NULL
-  OR to_regprocedure('cms_private.publication_heads()') IS NULL THEN
-  RAISE EXCEPTION 'SOURCE-COMPAT-CMS: install final CMS definitions in the same transaction first'; END IF;
- IF md5(pg_get_functiondef('public.publish_scenario_source_edition(jsonb)'::regprocedure))
-   IS DISTINCT FROM '50aca7c8a1fc0f11ef05891c200d0373'
-  OR (SELECT pg_get_userbyid(proowner) FROM pg_proc WHERE oid='public.publish_scenario_source_edition(jsonb)'::regprocedure)<>'postgres'
-  OR (SELECT proacl::text FROM pg_proc WHERE oid='public.publish_scenario_source_edition(jsonb)'::regprocedure)
-   IS DISTINCT FROM '{postgres=X/postgres,service_role=X/postgres}' THEN
-  RAISE EXCEPTION 'SOURCE-COMPAT-PUBLISHER: captured hosted D019 publisher/ACL changed; compare, never overwrite blindly'; END IF;
-END $source_compatibility_preconditions$;
+CREATE TRIGGER cms_numerical_override AFTER UPDATE ON public.choices FOR EACH ROW EXECUTE FUNCTION cms_private.track_numerical_override();
 
-CREATE SCHEMA source_refresh_private AUTHORIZATION postgres;
+CREATE TRIGGER cms_numerical_override AFTER UPDATE ON public.persona_expenses FOR EACH ROW EXECUTE FUNCTION cms_private.track_numerical_override();
 
-REVOKE ALL ON SCHEMA source_refresh_private FROM PUBLIC,anon,authenticated,service_role;
+CREATE TRIGGER cms_numerical_override AFTER UPDATE ON public.scenario_edition_prices FOR EACH ROW EXECUTE FUNCTION cms_private.track_numerical_override();
 
-CREATE TABLE source_refresh_private.receipts (
- request_hash text PRIMARY KEY,
- source_version uuid NOT NULL REFERENCES public.content_versions(version_id),
- result_version uuid NOT NULL REFERENCES public.content_versions(version_id),
- changed boolean NOT NULL,
- operation text NOT NULL,
- catalog jsonb NOT NULL,
- report jsonb NOT NULL,
- committed_at timestamptz NOT NULL DEFAULT clock_timestamp()
-);
+CREATE TRIGGER observations_immutable BEFORE UPDATE OR DELETE ON cms_private.numerical_observations FOR EACH ROW EXECUTE FUNCTION cms_private.immutable_publication();
 
-CREATE UNIQUE INDEX source_refresh_one_parent ON source_refresh_private.receipts(result_version) WHERE changed;
+CREATE TRIGGER operations_immutable BEFORE UPDATE OR DELETE ON cms_private.numerical_operations FOR EACH ROW EXECUTE FUNCTION cms_private.immutable_publication();
 
-CREATE TABLE source_refresh_private.lineage (
- version_id uuid NOT NULL REFERENCES public.content_versions(version_id),
- table_name text NOT NULL,
- source_id uuid NOT NULL,
- draft_id uuid NOT NULL,
- PRIMARY KEY(version_id,table_name,source_id),
- UNIQUE(version_id,table_name,draft_id)
-);
+CREATE TRIGGER effects_immutable BEFORE UPDATE OR DELETE ON cms_private.numerical_effects FOR EACH ROW EXECUTE FUNCTION cms_private.immutable_publication();
 
-CREATE TABLE source_refresh_private.bindings (
- version_id uuid NOT NULL REFERENCES public.content_versions(version_id),
- binding_id uuid NOT NULL,
- table_name text NOT NULL CHECK(table_name IN('jobs','personas','choices','persona_expenses','scenario_fact_copy','scenario_edition_prices')),
- row_id uuid NOT NULL,
- locator jsonb NOT NULL,
- expected jsonb NOT NULL,
- guard jsonb NOT NULL,
- PRIMARY KEY(version_id,binding_id)
-);
+CREATE TRIGGER provider_observations_immutable BEFORE UPDATE OR DELETE ON cms_private.provider_observations FOR EACH ROW EXECUTE FUNCTION cms_private.immutable_publication();
 
-CREATE TABLE source_refresh_private.observations (
- binding_id uuid PRIMARY KEY,
- clock jsonb NOT NULL,
- value jsonb NOT NULL,
- overridden boolean NOT NULL DEFAULT false
-);
+CREATE TRIGGER cms_numerical_household_context AFTER UPDATE ON public.personas FOR EACH ROW EXECUTE FUNCTION cms_private.invalidate_household_associations();
 
-ALTER TABLE source_refresh_private.receipts ENABLE ROW LEVEL SECURITY;
+CREATE TRIGGER cms_numerical_household_context AFTER UPDATE ON public.scenarios FOR EACH ROW EXECUTE FUNCTION cms_private.invalidate_household_associations();
 
-ALTER TABLE source_refresh_private.lineage ENABLE ROW LEVEL SECURITY;
+CREATE TRIGGER cms_numerical_missing AFTER DELETE ON public.jobs FOR EACH ROW EXECUTE FUNCTION cms_private.mark_numerical_destination_missing();
 
-ALTER TABLE source_refresh_private.bindings ENABLE ROW LEVEL SECURITY;
+CREATE TRIGGER cms_numerical_missing AFTER DELETE ON public.choices FOR EACH ROW EXECUTE FUNCTION cms_private.mark_numerical_destination_missing();
 
-ALTER TABLE source_refresh_private.observations ENABLE ROW LEVEL SECURITY;
+CREATE TRIGGER cms_numerical_missing AFTER DELETE ON public.persona_expenses FOR EACH ROW EXECUTE FUNCTION cms_private.mark_numerical_destination_missing();
 
-REVOKE ALL ON ALL TABLES IN SCHEMA source_refresh_private FROM PUBLIC,anon,authenticated,service_role;
+CREATE TRIGGER cms_numerical_missing AFTER DELETE ON public.scenario_edition_prices FOR EACH ROW EXECUTE FUNCTION cms_private.mark_numerical_destination_missing();
 
-CREATE FUNCTION source_refresh_private.capture(p_row jsonb,p_locator jsonb) RETURNS jsonb
-LANGUAGE plpgsql IMMUTABLE SET search_path='' AS $$
-DECLARE v jsonb; g jsonb:='{}'; k text:=p_locator->>'kind';
-BEGIN
- CASE k
- WHEN 'choice' THEN
-  v:=jsonb_build_object('balance_change',p_row->'balance_change','upfront_cost',p_row->'upfront_cost');
-  g:=jsonb_build_object('choice_text',p_row->'choice_text','requires_cac',p_row->'requires_cac','has_destination',p_row->>'next_scenario_id' IS NOT NULL);
- WHEN 'tax_choice' THEN
-  v:=jsonb_build_object('balance_change',p_row->'balance_change','upfront_cost',p_row->'upfront_cost','response_text',p_row->'response_text');
-  g:=jsonb_build_object('choice_text',p_row->'choice_text','requires_cac',p_row->'requires_cac','has_destination',p_row->>'next_scenario_id' IS NOT NULL);
- WHEN 'expense_amount' THEN v:=jsonb_build_object('amount',p_row->'amount'); g:=jsonb_build_object('name',p_row->'name');
- WHEN 'expense_fee' THEN v:=jsonb_build_object('late_fee_amount',p_row->'late_fee_amount'); g:=jsonb_build_object('name',p_row->'name');
- WHEN 'fact' THEN v:=jsonb_build_object('display_text',p_row->'display_text','copy_kind',p_row->'copy_kind','source_url',p_row->'source_url'); g:=jsonb_build_object('semantic_key',p_row->'semantic_key');
- WHEN 'wage' THEN v:=jsonb_build_object('median_hourly_wage',p_row->'median_hourly_wage','wage_year',p_row->'wage_year','wage_source_url',p_row->'wage_source_url'); g:=jsonb_build_object('soc_code',p_row->'soc_code','area_code',p_row->'area_code');
- WHEN 'starting_balance' THEN v:=jsonb_build_object('general_starting_balance',p_row->'general_starting_balance');
- WHEN 'clothing' THEN v:=jsonb_build_object('clothing_cost',p_row->'clothing_cost');
- ELSE RAISE EXCEPTION 'SOURCE-COMPAT-BINDING: unknown slot %',k;
- END CASE;
- RETURN jsonb_build_object('value',v,'guard',g);
-END $$;
+CREATE TRIGGER association_events_immutable BEFORE UPDATE OR DELETE ON cms_private.association_events FOR EACH ROW EXECUTE FUNCTION cms_private.immutable_publication();
 
-REVOKE ALL ON FUNCTION source_refresh_private.capture(jsonb,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+CREATE TRIGGER association_audit AFTER INSERT OR UPDATE ON cms_private.numerical_associations FOR EACH ROW EXECUTE FUNCTION cms_private.audit_numerical_association();
 
-CREATE FUNCTION source_refresh_private.project(p_catalog jsonb,p_locator jsonb) RETURNS jsonb
-LANGUAGE plpgsql IMMUTABLE SET search_path='' AS $$
-DECLARE k text:=p_locator->>'kind'; card jsonb; ch jsonb; fact jsonb; wage jsonb;
- v jsonb; keys text[]; key text; clocks jsonb:='{}'; stamp text; amount numeric; fee numeric; refund numeric;
-BEGIN
- IF p_locator->>'card'='D019' THEN RAISE EXCEPTION 'SOURCE-COMPAT-D019: retired identifier cannot be bound'; END IF;
- SELECT value INTO card FROM jsonb_array_elements(p_catalog->'cards') WHERE value->>'key'=p_locator->>'card';
- CASE k
- WHEN 'clothing' THEN v:=jsonb_build_object('clothing_cost',(p_catalog->>'clothing')::numeric); keys:=ARRAY['clothing'];
- WHEN 'starting_balance' THEN
-  IF NOT (p_catalog->'startingBalances' ? (p_locator->>'household')) THEN RETURN NULL; END IF;
-  v:=jsonb_build_object('general_starting_balance',(p_catalog->'startingBalances'->>(p_locator->>'household'))::numeric); keys:=ARRAY['starting-balance'];
- WHEN 'wage' THEN
-  SELECT value INTO wage FROM jsonb_array_elements(coalesce(p_catalog->'wages','[]')) WHERE value->>'socCode'=p_locator->>'soc';
-  IF wage IS NULL THEN RETURN NULL; END IF;
-  IF wage->>'sourceUrl' IS DISTINCT FROM 'https://data.bls.gov/timeseries/OEUM'||lpad(p_locator->>'area',7,'0')||'000000'||replace(p_locator->>'soc','-','')||'08'
-   AND NOT coalesce((p_catalog->'freshness'->('wage:'||(p_locator->>'soc'))->>'status'='carried_forward'
-    AND wage->>'sourceUrl'=p_locator->>'declared_source_url'),false) THEN
-   RAISE EXCEPTION 'SOURCE-COMPAT-WAGE-IDENTITY: provider SOC/area series does not match binding'; END IF;
-  v:=jsonb_build_object('median_hourly_wage',(wage->>'hourly')::numeric,'wage_year',(wage->>'year')::integer,'wage_source_url',wage->>'sourceUrl'); keys:=ARRAY['wage:'||(p_locator->>'soc')];
- WHEN 'choice','tax_choice' THEN
-  SELECT value INTO ch FROM jsonb_array_elements(card->'choices') WHERE value->>'key'=p_locator->>'choice';
-  IF ch IS NULL THEN RETURN NULL; END IF;
-  IF k='tax_choice' THEN
-   refund:=coalesce((p_catalog->'refunds'->>(p_locator->>'household'))::numeric,(p_catalog->>'taxRefund')::numeric);
-   fee:=CASE WHEN ch->>'key'='PAID' THEN (p_catalog->>'taxFee')::numeric ELSE 0 END;
-   v:=jsonb_build_object('balance_change',refund-fee,'upfront_cost',fee,'response_text',
-    'Your tax credit was $'||to_char(refund,'FM999999990.00')||'. Preparation fee: $'||to_char(fee,'FM999999990.00')||'.');
-   keys:=ARRAY['tax:'||(p_locator->>'household'),'tax-fee'];
-  ELSE
-   v:=jsonb_build_object('balance_change',(ch->>'amount')::numeric,'upfront_cost',(ch->>'upfront_cost')::numeric); keys:=ARRAY[p_locator->>'choice'];
-  END IF;
- WHEN 'expense_amount' THEN
-  amount:=CASE WHEN p_locator->>'card'='D006' THEN coalesce((p_catalog->'rents'->>(p_locator->>'household'))::numeric,(p_catalog->'provisionalRents'->>(p_locator->>'household'))::numeric) ELSE (card->'bill'->>'amount')::numeric END;
-  IF amount IS NULL THEN RETURN NULL; END IF;
-  v:=jsonb_build_object('amount',amount); keys:=ARRAY[(p_locator->>'card')||':bill'];
- WHEN 'expense_fee' THEN
-  IF card->'bill'->>'fee' IS NULL THEN RETURN NULL; END IF;
-  v:=jsonb_build_object('late_fee_amount',(card->'bill'->>'fee')::numeric); keys:=ARRAY[(p_locator->>'card')||':fee'];
- WHEN 'fact' THEN
-  SELECT value INTO fact FROM jsonb_array_elements(card->'facts') WHERE value->>'role'='general' AND value->>'semantic_key'=p_locator->>'semantic_key';
-  IF fact IS NULL THEN RETURN NULL; END IF;
-  v:=jsonb_build_object('display_text',fact->>'text','copy_kind',fact->>'copy_kind','source_url',fact->>'source_url'); keys:=ARRAY['fact:'||(p_locator->>'card')];
- ELSE RAISE EXCEPTION 'SOURCE-COMPAT-BINDING: unknown incoming slot';
- END CASE;
- IF EXISTS(SELECT 1 FROM jsonb_each(v) x WHERE x.value='null'::jsonb) THEN RAISE EXCEPTION 'SOURCE-COMPAT-VALUE: incomplete bound value'; END IF;
- FOR key IN SELECT unnest(keys) LOOP
-  stamp:=CASE WHEN k='fact' AND p_catalog->'_source_request'->>'operation'='source-fact-repair'
-   THEN p_catalog->'_source_request'->>'checked_at'
-   ELSE coalesce(p_catalog->'freshness'->key->>'lastSuccessfulAt',p_catalog->'freshness'->key->>'checkedAt',p_catalog->>'checkedAt') END;
-  -- Missing clocks fail closed for changed slots; never substitute server now().
-  clocks:=clocks||jsonb_build_object(key,stamp);
- END LOOP;
- IF k='wage' AND ((v->>'median_hourly_wage')::numeric NOT BETWEEN 5 AND 200 OR v->>'wage_source_url' !~ '^https://') THEN RAISE EXCEPTION 'SOURCE-COMPAT-WAGE: invalid provider value'; END IF;
- IF k IN('choice','tax_choice','expense_amount','expense_fee','starting_balance','clothing','wage') AND EXISTS(
-  SELECT 1 FROM jsonb_each(v) x WHERE x.key NOT IN('response_text','wage_source_url') AND jsonb_typeof(x.value)<>'number') THEN
-  RAISE EXCEPTION 'SOURCE-COMPAT-NUMBER: non-finite or non-numeric provider value'; END IF;
- IF k IN('choice','tax_choice','expense_amount','expense_fee','starting_balance','clothing') AND EXISTS(
-  SELECT 1 FROM jsonb_each(v) x WHERE jsonb_typeof(x.value)='number' AND
-   (abs((x.value#>>'{}')::numeric)>=10000000000 OR (x.value#>>'{}')::numeric<>round((x.value#>>'{}')::numeric,2))) THEN
-  RAISE EXCEPTION 'SOURCE-COMPAT-MONEY: finite exact cents required'; END IF;
- IF k IN('expense_amount','expense_fee','starting_balance','clothing') AND EXISTS(SELECT 1 FROM jsonb_each(v) x WHERE (x.value#>>'{}')::numeric<0) THEN RAISE EXCEPTION 'SOURCE-COMPAT-MONEY: negative amount'; END IF;
- IF k='fact' AND (v->>'display_text' ~ '[{}]' OR nullif(btrim(v->>'display_text'),'') IS NULL OR v->>'copy_kind' NOT IN('fact','context') OR v->>'source_url' !~ '^https://[^[:space:]]+$') THEN RAISE EXCEPTION 'SOURCE-COMPAT-FACT: invalid bound rendering'; END IF;
- RETURN jsonb_build_object('value',v,'clock',clocks);
-END $$;
+REVOKE ALL ON FUNCTION cms_private.require_content_actor(uuid) FROM PUBLIC,anon,authenticated,service_role;
 
-REVOKE ALL ON FUNCTION source_refresh_private.project(jsonb,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION cms_private.create_content_draft(uuid,text,uuid),cms_private.content_preflight(uuid),
+ cms_private.publish_content_draft(uuid,integer,uuid,text,jsonb) FROM PUBLIC,anon,authenticated,service_role;
 
-CREATE FUNCTION source_refresh_private.ancestors(p_version uuid,p_family text,p_id uuid)
-RETURNS TABLE(version_id uuid,row_id uuid,depth integer)
-LANGUAGE sql STABLE SET search_path='' AS $$
- WITH RECURSIVE walk(v,id,d,path) AS (
-  SELECT p_version,p_id,0,ARRAY[p_version]
-  UNION ALL
-  SELECT parent.v,CASE WHEN p_family='scenario_edition_prices' THEN parent.v ELSE link.source_id END,w.d+1,w.path||parent.v
-  FROM walk w
-  JOIN LATERAL (
-   SELECT source_version AS v FROM cms_private.workspaces WHERE version_id=w.v
-   UNION ALL SELECT source_version FROM source_refresh_private.receipts WHERE result_version=w.v AND changed
-  ) parent ON NOT parent.v=ANY(w.path)
-  LEFT JOIN LATERAL (
-   SELECT source_id FROM cms_private.lineage WHERE version_id=w.v AND table_name=p_family AND draft_id=w.id
-   UNION ALL SELECT source_id FROM source_refresh_private.lineage WHERE version_id=w.v AND table_name=p_family AND draft_id=w.id
-  ) link ON true
-  WHERE p_family='scenario_edition_prices' OR link.source_id IS NOT NULL
- ) SELECT v,id,d FROM walk
-$$;
+REVOKE ALL ON FUNCTION cms_private.content_snapshot(uuid) FROM PUBLIC,anon,authenticated,service_role;
 
-REVOKE ALL ON FUNCTION source_refresh_private.ancestors(uuid,text,uuid) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION cms_private.content_row(uuid,text,uuid) FROM PUBLIC,anon,authenticated,service_role;
 
-CREATE FUNCTION source_refresh_private.choice_positions(p_version uuid)
-RETURNS TABLE(choice_id uuid,position integer)
-LANGUAGE sql STABLE SET search_path='' AS $$
- SELECT c.choice_id,nearest.position FROM public.choices c
- CROSS JOIN LATERAL (
-  SELECT o.position FROM source_refresh_private.ancestors(p_version,'choices',c.choice_id) a
-  JOIN cms_private.choice_order o ON o.version_id=a.version_id AND o.choice_id=a.row_id ORDER BY a.depth LIMIT 1
- ) nearest WHERE c.version_id=p_version
-$$;
+REVOKE ALL ON FUNCTION public.cms_confirm_numerical_association(uuid,integer,uuid,text,uuid,text,uuid,jsonb,boolean) FROM PUBLIC,anon,service_role;
 
-REVOKE ALL ON FUNCTION source_refresh_private.choice_positions(uuid) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.cms_confirm_numerical_association(uuid,integer,uuid,text,uuid,text,uuid,jsonb,boolean) TO authenticated;
 
-CREATE FUNCTION source_refresh_private.ensure_snapshot(p_version uuid,p_source uuid) RETURNS void
-LANGUAGE plpgsql SET search_path='' AS $$
-DECLARE seed source_refresh_private.bindings; catalog jsonb; price numeric;
-BEGIN
- IF NOT EXISTS(SELECT 1 FROM public.content_versions WHERE version_id=p_version AND status='draft' AND published_at IS NULL) THEN RAISE EXCEPTION 'SOURCE-COMPAT-SNAPSHOT: new unpublished edition required'; END IF;
- SELECT * INTO STRICT seed FROM source_refresh_private.bindings WHERE locator->>'kind'='clothing' ORDER BY version_id LIMIT 1;
- SELECT p.source_snapshot INTO catalog FROM source_refresh_private.receipts r JOIN public.scenario_edition_prices p ON p.version_id=r.result_version
-  JOIN public.content_versions v ON v.version_id=p.version_id WHERE r.changed ORDER BY v.version_number DESC LIMIT 1;
- IF catalog IS NULL THEN SELECT source_snapshot INTO STRICT catalog FROM public.scenario_edition_prices WHERE version_id=seed.version_id; END IF;
- IF EXISTS(SELECT 1 FROM public.scenario_edition_prices WHERE version_id=p_version) THEN
-  UPDATE public.scenario_edition_prices SET source_snapshot=catalog WHERE version_id=p_version;
-  RETURN;
- END IF;
- price:=public.edition_clothing_cost(p_source);
- INSERT INTO public.scenario_edition_prices VALUES(p_version,price,catalog);
- INSERT INTO source_refresh_private.bindings VALUES(p_version,seed.binding_id,'scenario_edition_prices',p_version,seed.locator,jsonb_build_object('clothing_cost',price),'{}');
-END $$;
+REVOKE ALL ON FUNCTION cms_private.track_numerical_override() FROM PUBLIC,anon,authenticated,service_role;
 
-REVOKE ALL ON FUNCTION source_refresh_private.ensure_snapshot(uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION cms_private.copy_associations(uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
 
-CREATE FUNCTION source_refresh_private.resolve_bindings(p_version uuid)
-RETURNS TABLE(binding_id uuid,table_name text,row_id uuid,locator jsonb,expected jsonb,guard jsonb)
-LANGUAGE plpgsql STABLE SET search_path='' AS $$
-DECLARE t text; id_column text; r record;
-BEGIN
- FOREACH t IN ARRAY ARRAY['jobs','personas','choices','persona_expenses','scenario_fact_copy','scenario_edition_prices'] LOOP
-  id_column:=CASE t WHEN 'jobs' THEN 'job_id' WHEN 'personas' THEN 'persona_id' WHEN 'choices' THEN 'choice_id' WHEN 'persona_expenses' THEN 'expense_id' WHEN 'scenario_fact_copy' THEN 'scenario_id' ELSE 'version_id' END;
-  FOR r IN EXECUTE format('SELECT DISTINCT %I AS id FROM public.%I WHERE version_id=$1 %s',id_column,t,
-   CASE WHEN t='scenario_fact_copy' THEN 'AND fact_role=''general''' ELSE '' END) USING p_version LOOP
-   RETURN QUERY SELECT DISTINCT ON(b.binding_id) b.binding_id,t,r.id,b.locator,b.expected,b.guard
-   FROM source_refresh_private.ancestors(p_version,CASE WHEN t='scenario_fact_copy' THEN 'scenarios' ELSE t END,r.id) a
-   JOIN source_refresh_private.bindings b ON b.version_id=a.version_id AND b.table_name=t AND b.row_id=a.row_id
-   ORDER BY b.binding_id,a.depth;
-  END LOOP;
- END LOOP;
-END $$;
+REVOKE ALL ON cms_private.numerical_observations,cms_private.numerical_effects FROM PUBLIC,anon,authenticated,service_role;
 
-REVOKE ALL ON FUNCTION source_refresh_private.resolve_bindings(uuid) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION cms_private.require_maintenance() FROM PUBLIC,anon,authenticated,service_role;
 
-CREATE FUNCTION source_refresh_private.register_wages(p_version uuid,p_catalog jsonb) RETURNS void
-LANGUAGE plpgsql SET search_path='' AS $$
-DECLARE r record; locator jsonb; captured jsonb; bid uuid;
-BEGIN
- FOR r IN SELECT j.* FROM public.jobs j WHERE version_id=p_version
-  AND wage_source_url ~ '^https://(data[.]bls[.]gov|www[.]bls[.]gov|api[.]bls[.]gov)/'
-  AND NOT EXISTS(SELECT 1 FROM source_refresh_private.resolve_bindings(p_version) b WHERE b.table_name='jobs' AND b.row_id=j.job_id
-   AND b.guard->>'soc_code'=j.soc_code AND b.guard->>'area_code'=j.area_code) LOOP
-  locator:=jsonb_build_object('kind','wage','soc',r.soc_code,'area',r.area_code,'declared_source_url',r.wage_source_url);
-  IF source_refresh_private.project(p_catalog,locator) IS NULL THEN CONTINUE; END IF;
-  captured:=source_refresh_private.capture(to_jsonb(r),locator); bid:=gen_random_uuid();
-  INSERT INTO source_refresh_private.bindings VALUES(p_version,bid,'jobs',r.job_id,locator,captured->'value',captured->'guard');
-  INSERT INTO source_refresh_private.observations VALUES(bid,'{}',captured->'value',false);
- END LOOP;
-END $$;
+REVOKE ALL ON FUNCTION cms_private.minimum_wage_year(uuid,uuid,jsonb) FROM PUBLIC,anon,authenticated,service_role;
 
-REVOKE ALL ON FUNCTION source_refresh_private.register_wages(uuid,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.numerical_refresh_state() FROM PUBLIC,anon,authenticated,service_role;
 
-DO $source_seed_bindings$
-DECLARE v uuid; catalog jsonb; r record; card jsonb; ch jsonb; locator jsonb; candidates jsonb:='[]'; item jsonb; captured jsonb; projected jsonb; kind text; bid uuid;
-BEGIN
- SELECT version_id INTO STRICT v FROM public.content_versions WHERE status='published' AND published_at IS NOT NULL ORDER BY version_number DESC LIMIT 1;
- SELECT source_snapshot INTO STRICT catalog FROM public.scenario_edition_prices WHERE version_id=v;
- IF catalog->>'revision' IS DISTINCT FROM 'facts-fixes-20261116' OR jsonb_typeof(catalog->'cards') IS DISTINCT FROM 'array'
-  OR EXISTS(SELECT 1 FROM public.scenario_library_metadata WHERE version_id=v AND library_key='D019' AND enabled) THEN RAISE EXCEPTION 'SOURCE-COMPAT-SEED: latest legacy snapshot/D019 retirement not reconciled'; END IF;
- FOR r IN SELECT to_jsonb(c) AS data,c.choice_id AS id,m.library_key,p.name FROM public.choices c JOIN public.scenarios s USING(scenario_id,version_id)
-  JOIN public.scenario_library_metadata m USING(scenario_id,version_id) JOIN public.personas p ON p.persona_id=s.persona_intent AND p.version_id=s.version_id
-  WHERE c.version_id=v AND m.library_key<>'D019' AND s.scenario_id=md5(v::text||p.persona_id::text||m.library_key)::uuid LOOP
-  SELECT value INTO card FROM jsonb_array_elements(catalog->'cards') WHERE value->>'key'=r.library_key;
-  FOR ch IN SELECT value FROM jsonb_array_elements(card->'choices') WHERE md5((r.data->>'scenario_id')||(value->>'key'))::uuid=r.id LOOP
-   IF r.library_key='D005' AND ch->>'key' NOT IN('PAID','CAC') THEN CONTINUE; END IF;
-   locator:=jsonb_build_object('kind',CASE WHEN r.library_key='D005' THEN 'tax_choice' ELSE 'choice' END,'card',r.library_key,'choice',ch->>'key','household',r.name);
-   candidates:=candidates||jsonb_build_array(jsonb_build_object('table','choices','id',r.id,'row',r.data,'locator',locator));
-  END LOOP;
- END LOOP;
- FOR r IN SELECT to_jsonb(e) AS data,e.expense_id AS id,m.library_key,p.name FROM public.persona_expenses e
-  JOIN public.scenario_bill_links l USING(expense_id,version_id) JOIN public.scenario_library_metadata m USING(scenario_id,version_id)
-  JOIN public.personas p USING(persona_id,version_id) WHERE e.version_id=v AND m.library_key<>'D019' AND e.expense_id=md5(l.scenario_id::text||'bill')::uuid LOOP
-  FOREACH kind IN ARRAY ARRAY['expense_amount','expense_fee'] LOOP
-   candidates:=candidates||jsonb_build_array(jsonb_build_object('table','persona_expenses','id',r.id,'row',r.data,'locator',jsonb_build_object('kind',kind,'card',r.library_key,'household',r.name)));
-  END LOOP;
- END LOOP;
- FOR r IN SELECT to_jsonb(f) AS data,f.scenario_id AS id,m.library_key FROM public.scenario_fact_copy f JOIN public.scenario_library_metadata m USING(scenario_id,version_id)
-  WHERE f.version_id=v AND f.fact_role='general' AND m.library_key<>'D019' AND (f.semantic_key LIKE 'cpi:%' OR f.semantic_key LIKE 'acs:%' OR f.semantic_key LIKE 'eia:%') LOOP
-  candidates:=candidates||jsonb_build_array(jsonb_build_object('table','scenario_fact_copy','id',r.id,'row',r.data,'locator',jsonb_build_object('kind','fact','card',r.library_key,'semantic_key',r.data->>'semantic_key')));
- END LOOP;
- FOR r IN SELECT to_jsonb(j) AS data,j.job_id AS id FROM public.jobs j WHERE version_id=v LOOP
-  candidates:=candidates||jsonb_build_array(jsonb_build_object('table','jobs','id',r.id,'row',r.data,'locator',jsonb_build_object('kind','wage','soc',r.data->>'soc_code','area',r.data->>'area_code,'declared_source_url',r.data->>'wage_source_url')));
- END LOOP;
- FOR r IN SELECT to_jsonb(p) AS data,p.persona_id AS id,p.name FROM public.personas p WHERE version_id=v AND catalog->'startingBalances' ? name LOOP
-  candidates:=candidates||jsonb_build_array(jsonb_build_object('table','personas','id',r.id,'row',r.data,'locator',jsonb_build_object('kind','starting_balance','household',r.name)));
- END LOOP;
- SELECT to_jsonb(p) INTO item FROM public.scenario_edition_prices p WHERE version_id=v;
- candidates:=candidates||jsonb_build_array(jsonb_build_object('table','scenario_edition_prices','id',v,'row',item,'locator',jsonb_build_object('kind','clothing')));
- FOR item IN SELECT value FROM jsonb_array_elements(candidates) LOOP
-  captured:=source_refresh_private.capture(item->'row',item->'locator'); projected:=source_refresh_private.project(catalog,item->'locator');
-  -- Unreconciled data is a seed blocker, not an excuse to guess/disable a binding.
-  IF projected IS NULL OR captured->'value' IS DISTINCT FROM projected->'value' THEN
-   RAISE EXCEPTION 'SOURCE-COMPAT-SEED: value mapping requires review for %/%',item->>'table',item->'locator'; END IF;
-  bid:=gen_random_uuid();
-  INSERT INTO source_refresh_private.bindings VALUES(v,bid,item->>'table',(item->>'id')::uuid,item->'locator',captured->'value',captured->'guard');
-  INSERT INTO source_refresh_private.observations VALUES(bid,projected->'clock',projected->'value',false);
- END LOOP;
- IF NOT EXISTS(SELECT 1 FROM source_refresh_private.bindings WHERE locator->>'kind'='clothing') THEN RAISE EXCEPTION 'SOURCE-COMPAT-SEED: no clothing binding'; END IF;
-END $source_seed_bindings$;
+GRANT EXECUTE ON FUNCTION public.numerical_refresh_state() TO service_role;
 
-CREATE OR REPLACE FUNCTION public.publish_scenario_source_edition(p_catalog jsonb) RETURNS uuid
-LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $source_publisher$
-DECLARE source_version uuid; new_version uuid; previous source_refresh_private.receipts; binding record; state source_refresh_private.observations;
- row_data jsonb; captured jsonb; projected jsonb; changes jsonb:='[]'; report jsonb:='[]'; all_bindings jsonb:='[]'; item jsonb; mapped uuid;
- effective_catalog jsonb; source_changed boolean:=false; candidate_card jsonb; prior_card jsonb; cards jsonb; facts jsonb; fact_bindings jsonb:='[]';
- request_hash text; operation text:=coalesce(p_catalog->'_source_request'->>'operation','refresh');
- t text; id_column text; columns_sql text; q text; snapshot jsonb; field record; write_columns text; instant timestamptz; summary text;
- tables text[]:=ARRAY['jobs','personas','scenarios','choices','persona_expenses','statistics','cac_support_effects','scenario_statistics','scenario_library_metadata','scenario_fact_copy','scenario_bill_links','scenario_edition_prices'];
-BEGIN
- IF auth.role() IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Maintenance access required' USING ERRCODE='42501'; END IF;
- IF current_setting('transaction_isolation')<>'read committed' THEN RAISE EXCEPTION 'Retry publication in READ COMMITTED' USING ERRCODE='40001'; END IF;
- IF jsonb_typeof(p_catalog) IS DISTINCT FROM 'object' OR jsonb_typeof(p_catalog->'cards') IS DISTINCT FROM 'array'
-  OR p_catalog->>'revision' IS DISTINCT FROM 'facts-fixes-20261116' OR operation NOT IN('refresh','census-facts','source-fact-repair')
-  OR EXISTS(SELECT 1 FROM jsonb_array_elements(p_catalog->'cards') c WHERE coalesce(c->>'key','') !~ '^D[0-9]{3}$')
-  OR EXISTS(SELECT 1 FROM jsonb_array_elements(p_catalog->'cards') c WHERE
-   (SELECT count(*) FROM jsonb_array_elements(c->'choices'))<>(SELECT count(DISTINCT ch->>'key') FROM jsonb_array_elements(c->'choices') ch)
-   OR (SELECT count(*) FROM jsonb_array_elements(c->'facts'))<>(SELECT count(DISTINCT f->>'role') FROM jsonb_array_elements(c->'facts') f))
-  OR (SELECT count(*) FROM jsonb_array_elements(coalesce(p_catalog->'wages','[]')))<>(SELECT count(DISTINCT w->>'socCode') FROM jsonb_array_elements(coalesce(p_catalog->'wages','[]')) w)
-  OR (SELECT count(*) FROM jsonb_array_elements(p_catalog->'cards'))<>(SELECT count(DISTINCT c->>'key') FROM jsonb_array_elements(p_catalog->'cards') c) THEN
-  RAISE EXCEPTION 'SOURCE-COMPAT-INPUT: unsupported or ambiguous source catalog'; END IF;
- request_hash:=encode(extensions.digest(p_catalog::text,'sha256'),'hex');
- PERFORM pg_advisory_xact_lock(6310,1115);
- SELECT * INTO previous FROM source_refresh_private.receipts WHERE source_refresh_private.receipts.request_hash=publish_scenario_source_edition.request_hash;
- IF FOUND THEN
-  IF previous.catalog IS DISTINCT FROM p_catalog THEN RAISE EXCEPTION 'SOURCE-COMPAT-REQUEST: conflicting request hash'; END IF;
-  RETURN previous.result_version;
- END IF;
- SELECT version_id INTO STRICT source_version FROM public.content_versions WHERE status='published' AND published_at IS NOT NULL ORDER BY version_number DESC LIMIT 1;
- SELECT source_snapshot INTO STRICT effective_catalog FROM public.scenario_edition_prices WHERE version_id=source_version;
- IF p_catalog#>>'{censusFacts,year}' IS NOT NULL AND effective_catalog#>>'{censusFacts,year}' IS NOT NULL
-  AND (p_catalog#>>'{censusFacts,year}')::integer<(effective_catalog#>>'{censusFacts,year}')::integer THEN
-  RAISE EXCEPTION 'SOURCE-COMPAT-PERIOD: Census release regressed' USING ERRCODE='40001'; END IF;
- IF cms_private.publication_heads() IS DISTINCT FROM jsonb_build_object('individual',source_version,'group',source_version) THEN RAISE EXCEPTION 'SOURCE-COMPAT-HEADS: existing selectors disagree'; END IF;
- IF EXISTS(SELECT 1 FROM public.scenario_library_metadata WHERE version_id=source_version AND library_key='D019' AND enabled) THEN RAISE EXCEPTION 'SOURCE-COMPAT-D019: canonical edition reintroduced retired content'; END IF;
- PERFORM source_refresh_private.register_wages(source_version,p_catalog);
- FOR binding IN
-  WITH active AS MATERIALIZED(SELECT * FROM source_refresh_private.resolve_bindings(source_version)),
-  inactive AS (
-   SELECT DISTINCT ON(b.binding_id) b.binding_id,b.table_name,NULL::uuid AS row_id,b.locator,b.expected,b.guard
-   FROM source_refresh_private.bindings b JOIN public.content_versions v ON v.version_id=b.version_id
-   WHERE v.status='published' AND NOT EXISTS(SELECT 1 FROM active a WHERE a.binding_id=b.binding_id)
-   ORDER BY b.binding_id,v.version_number DESC
-  ) SELECT * FROM active UNION ALL SELECT * FROM inactive
- LOOP
-  IF binding.row_id IS NOT NULL THEN all_bindings:=all_bindings||jsonb_build_array(to_jsonb(binding)); END IF;
-  IF operation IN('census-facts','source-fact-repair') AND binding.locator->>'kind'<>'fact' THEN CONTINUE; END IF;
-  IF operation='census-facts' AND binding.locator->>'semantic_key' NOT LIKE 'acs:%' THEN CONTINUE; END IF;
-  IF binding.locator->>'kind'='fact' THEN fact_bindings:=fact_bindings||jsonb_build_array(to_jsonb(binding)); END IF;
-  id_column:=CASE binding.table_name WHEN 'jobs' THEN 'job_id' WHEN 'personas' THEN 'persona_id' WHEN 'choices' THEN 'choice_id' WHEN 'persona_expenses' THEN 'expense_id' WHEN 'scenario_fact_copy' THEN 'scenario_id' ELSE 'version_id' END;
-  IF binding.row_id IS NOT NULL THEN
-   EXECUTE format('SELECT to_jsonb(r) FROM public.%I r WHERE version_id=$1 AND %I=$2 %s',binding.table_name,id_column,
-    CASE WHEN binding.table_name='scenario_fact_copy' THEN 'AND fact_role=''general''' ELSE '' END) INTO STRICT row_data USING source_version,binding.row_id;
-   captured:=source_refresh_private.capture(row_data,binding.locator);
-  ELSE captured:=jsonb_build_object('value',binding.expected,'guard',binding.guard); END IF;
-  SELECT * INTO STRICT state FROM source_refresh_private.observations WHERE binding_id=binding.binding_id;
-  IF binding.locator->>'kind'='wage' AND binding.row_id IS NOT NULL AND captured->'guard' IS DISTINCT FROM binding.guard THEN
-   UPDATE source_refresh_private.observations SET overridden=true WHERE binding_id=binding.binding_id;
-   report:=report||jsonb_build_array(jsonb_build_object('binding',binding.binding_id,'outcome','old_wage_coordinates_retired'));
-   CONTINUE;
-  END IF;
-  IF binding.locator->>'kind'='wage' AND binding.row_id IS NULL AND NOT EXISTS(
-   SELECT 1 FROM jsonb_array_elements(coalesce(p_catalog->'wages','[]')) w WHERE w->>'socCode'=binding.locator->>'soc'
-    AND (w->>'sourceUrl'='https://data.bls.gov/timeseries/OEUM'||lpad(binding.locator->>'area',7,'0')||'000000'||replace(binding.locator->>'soc','-','')||'08'
-     OR w->>'sourceUrl'=binding.locator->>'declared_source_url')) THEN CONTINUE; END IF;
-  projected:=source_refresh_private.project(p_catalog,binding.locator);
-  IF projected IS NULL THEN
-   IF binding.row_id IS NULL AND binding.locator->>'kind'='wage' THEN CONTINUE; END IF;
-   IF state.overridden OR captured->'value' IS DISTINCT FROM binding.expected OR captured->'guard' IS DISTINCT FROM binding.guard THEN
-    UPDATE source_refresh_private.observations SET overridden=true WHERE binding_id=binding.binding_id;
-    report:=report||jsonb_build_array(jsonb_build_object('binding',binding.binding_id,'outcome','authored_override_source_absent'));
-    CONTINUE;
-   END IF;
-   RAISE EXCEPTION 'SOURCE-COMPAT-BINDING-MISSING: bound provider slot absent; fetch a complete compatible catalog';
-  END IF;
-  -- Reject stale/ambiguous changed inputs atomically; do not save a stale raw
-  -- source_snapshot that would poison the worker's next carry-forward baseline.
-  -- Census/repair scope is merged into the current financial snapshot below.
-  IF projected->'value' IS DISTINCT FROM state.value AND (EXISTS(SELECT 1 FROM jsonb_each(projected->'clock') c WHERE c.value='null'::jsonb)
-   OR EXISTS(SELECT 1 FROM jsonb_each(state.clock) c WHERE projected->'clock'->>c.key IS NULL
-    OR (projected->'clock'->>c.key)::timestamptz<(c.value#>>'{}')::timestamptz)
-   OR (projected->'clock'=state.clock AND projected->'value' IS DISTINCT FROM state.value)
-   OR EXISTS(SELECT 1 FROM jsonb_object_keys(projected->'clock') k
-    WHERE p_catalog->'freshness'->k->>'observationPeriod' ~ '^[0-9]{4}(-[0-9]{2})?$'
-     AND effective_catalog->'freshness'->k->>'observationPeriod' ~ '^[0-9]{4}(-[0-9]{2})?$'
-     AND p_catalog->'freshness'->k->>'observationPeriod'<effective_catalog->'freshness'->k->>'observationPeriod')
-   OR (binding.locator->>'kind'='wage' AND (projected->'value'->>'wage_year')::integer<(state.value->>'wage_year')::integer)) THEN
-   RAISE EXCEPTION 'SOURCE-COMPAT-STALE: source clock/value ordering is ambiguous; fetch current sources again' USING ERRCODE='40001';
-  END IF;
-  source_changed:=source_changed OR projected->'value' IS DISTINCT FROM state.value;
-  FOR field IN SELECT key,value FROM jsonb_each(projected->'clock') LOOP
-   IF field.value<>'null'::jsonb AND (state.clock->>field.key IS NULL OR (field.value#>>'{}')::timestamptz>=(state.clock->>field.key)::timestamptz) THEN
-    state.clock:=jsonb_set(state.clock,ARRAY[field.key],field.value); END IF;
-  END LOOP;
-  UPDATE source_refresh_private.observations SET clock=state.clock,value=projected->'value' WHERE binding_id=binding.binding_id;
-  IF binding.row_id IS NULL THEN
-   report:=report||jsonb_build_array(jsonb_build_object('binding',binding.binding_id,'outcome','source_only_observation'));
-   CONTINUE;
-  END IF;
-  IF state.overridden OR captured->'value' IS DISTINCT FROM binding.expected OR captured->'guard' IS DISTINCT FROM binding.guard THEN
-   UPDATE source_refresh_private.observations SET overridden=true WHERE binding_id=binding.binding_id;
-   report:=report||jsonb_build_array(jsonb_build_object('binding',binding.binding_id,'outcome','authored_override_preserved'));
-   CONTINUE;
-  END IF;
-  IF projected->'value' IS DISTINCT FROM binding.expected THEN changes:=changes||jsonb_build_array(to_jsonb(binding)||jsonb_build_object('next',projected->'value')); END IF;
- END LOOP;
- IF jsonb_array_length(all_bindings)=0 THEN RAISE EXCEPTION 'SOURCE-COMPAT-ANCESTRY: no reviewed binding ancestry for canonical edition'; END IF;
- IF jsonb_array_length(changes)=0 AND NOT source_changed THEN
-  INSERT INTO source_refresh_private.receipts VALUES(request_hash,source_version,source_version,false,operation,p_catalog,report,clock_timestamp());
-  RETURN source_version;
- END IF;
- IF operation='refresh' THEN effective_catalog:=p_catalog;
- ELSE
-  -- A fact-only request cannot carry stale finances back into the provider
-  -- snapshot. Preserve current cards/choices/bills and splice matched facts only.
-  cards:='[]';
-  FOR prior_card IN SELECT value FROM jsonb_array_elements(effective_catalog->'cards') LOOP
-   SELECT value INTO candidate_card FROM jsonb_array_elements(p_catalog->'cards') WHERE value->>'key'=prior_card->>'key';
-   facts:='[]';
-   FOR item IN SELECT value FROM jsonb_array_elements(prior_card->'facts') LOOP
-    IF item->>'role'='general' AND EXISTS(SELECT 1 FROM jsonb_array_elements(fact_bindings) b WHERE b->'locator'->>'card'=prior_card->>'key' AND b->'locator'->>'semantic_key'=item->>'semantic_key') THEN
-     SELECT value INTO item FROM jsonb_array_elements(candidate_card->'facts') WHERE value->>'role'='general' AND value->>'semantic_key'=item->>'semantic_key';
-    END IF;
-    facts:=facts||jsonb_build_array(item);
-   END LOOP;
-   cards:=cards||jsonb_build_array(prior_card||jsonb_build_object('facts',facts));
-  END LOOP;
-  effective_catalog:=effective_catalog||jsonb_build_object('cards',cards,'censusFacts',coalesce(p_catalog->'censusFacts',effective_catalog->'censusFacts'));
-  FOR item IN SELECT value FROM jsonb_array_elements(fact_bindings) LOOP
-   effective_catalog:=jsonb_set(effective_catalog,ARRAY['freshness','fact:'||(item->'locator'->>'card')],coalesce(p_catalog->'freshness'->('fact:'||(item->'locator'->>'card')),'{}'));
-  END LOOP;
- END IF;
- new_version:=gen_random_uuid();
- -- Capture all content in one statement; published source rows are never edited.
- SELECT string_agg(format('SELECT %L AS name,coalesce(jsonb_agg(to_jsonb(r)),''[]''::jsonb) AS rows FROM public.%I r WHERE version_id=$1',x,x),' UNION ALL ') INTO q FROM unnest(tables) x;
- EXECUTE 'SELECT jsonb_object_agg(name,rows) FROM ('||q||') s' INTO snapshot USING source_version;
- summary:=coalesce(p_catalog->'_source_request'->>'change_summary','Automatic source updates preserving authored content');
- IF length(summary)>2000 THEN RAISE EXCEPTION 'SOURCE-COMPAT-SUMMARY: too long'; END IF;
- INSERT INTO public.content_versions(version_id,version_number,status,created_by,created_at,published_at,change_summary,cms_managed)
- SELECT new_version,coalesce(max(version_number),0)+1,'draft',NULL,clock_timestamp(),NULL,summary,false FROM public.content_versions;
- FOREACH t IN ARRAY ARRAY['jobs','personas','scenarios','choices','persona_expenses','statistics','cac_support_effects'] LOOP
-  id_column:=CASE t WHEN 'jobs' THEN 'job_id' WHEN 'personas' THEN 'persona_id' WHEN 'scenarios' THEN 'scenario_id' WHEN 'choices' THEN 'choice_id' WHEN 'persona_expenses' THEN 'expense_id' WHEN 'statistics' THEN 'statistic_id' ELSE 'support_effect_id' END;
-  INSERT INTO source_refresh_private.lineage SELECT new_version,t,(r->>id_column)::uuid,gen_random_uuid() FROM jsonb_array_elements(snapshot->t) r;
- END LOOP;
- FOREACH t IN ARRAY tables LOOP
-  SELECT string_agg(quote_ident(attname),',' ORDER BY attnum) INTO columns_sql FROM pg_attribute WHERE attrelid=('public.'||t)::regclass AND attnum>0 AND NOT attisdropped AND attgenerated='';
-  FOR item IN SELECT value FROM jsonb_array_elements(snapshot->t) LOOP
-   item:=jsonb_set(item,'{version_id}',to_jsonb(new_version));
-   FOR field IN SELECT a.attname AS column_name,rt.relname AS target FROM pg_constraint c JOIN pg_class rt ON rt.oid=c.confrelid
-    JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=c.conkey[1]
-    WHERE c.conrelid=('public.'||t)::regclass AND c.contype='f' AND cardinality(c.conkey)=1 AND rt.relname=ANY(ARRAY['jobs','personas','scenarios','choices','persona_expenses','statistics','cac_support_effects'])
-    UNION SELECT CASE t WHEN 'jobs' THEN 'job_id' WHEN 'personas' THEN 'persona_id' WHEN 'scenarios' THEN 'scenario_id' WHEN 'choices' THEN 'choice_id' WHEN 'persona_expenses' THEN 'expense_id' WHEN 'statistics' THEN 'statistic_id' WHEN 'cac_support_effects' THEN 'support_effect_id' END,t
-    WHERE t=ANY(ARRAY['jobs','personas','scenarios','choices','persona_expenses','statistics','cac_support_effects']) LOOP
-    IF item->>field.column_name IS NOT NULL THEN
-     SELECT draft_id INTO STRICT mapped FROM source_refresh_private.lineage WHERE version_id=new_version AND table_name=field.target AND source_id=(item->>field.column_name)::uuid;
-     item:=jsonb_set(item,ARRAY[field.column_name],to_jsonb(mapped));
-    END IF;
-   END LOOP;
-   EXECUTE format('INSERT INTO public.%I (%s) SELECT %s FROM jsonb_populate_record(NULL::public.%I,$1)',t,columns_sql,columns_sql,t) USING item;
-  END LOOP;
- END LOOP;
- FOR item IN SELECT value FROM jsonb_array_elements(changes) LOOP
-  t:=item->>'table_name';
-  IF t='scenario_edition_prices' THEN mapped:=new_version;
-  ELSE SELECT draft_id INTO STRICT mapped FROM source_refresh_private.lineage WHERE version_id=new_version AND table_name=CASE WHEN t='scenario_fact_copy' THEN 'scenarios' ELSE t END AND source_id=(item->>'row_id')::uuid; END IF;
-  id_column:=CASE t WHEN 'jobs' THEN 'job_id' WHEN 'personas' THEN 'persona_id' WHEN 'choices' THEN 'choice_id' WHEN 'persona_expenses' THEN 'expense_id' WHEN 'scenario_fact_copy' THEN 'scenario_id' ELSE 'version_id' END;
-  SELECT string_agg(format('%I=(jsonb_populate_record(NULL::public.%I,$3)).%I',key,t,key),',') INTO write_columns FROM jsonb_object_keys(item->'next') key;
-  EXECUTE format('UPDATE public.%I SET %s WHERE version_id=$1 AND %I=$2 %s',t,write_columns,id_column,CASE WHEN t='scenario_fact_copy' THEN 'AND fact_role=''general''' ELSE '' END) USING new_version,mapped,item->'next';
- END LOOP;
- -- Observation snapshot stays a provider catalog for legacy workers, not an
- -- alternative authored-content catalog. Never render scenarios back from it.
- UPDATE public.scenario_edition_prices SET source_snapshot=effective_catalog WHERE version_id=new_version;
- FOR item IN SELECT value FROM jsonb_array_elements(all_bindings) LOOP
-  t:=item->>'table_name';
-  IF t='scenario_edition_prices' THEN mapped:=new_version;
-  ELSE SELECT draft_id INTO STRICT mapped FROM source_refresh_private.lineage WHERE version_id=new_version AND table_name=CASE WHEN t='scenario_fact_copy' THEN 'scenarios' ELSE t END AND source_id=(item->>'row_id')::uuid; END IF;
-  id_column:=CASE t WHEN 'jobs' THEN 'job_id' WHEN 'personas' THEN 'persona_id' WHEN 'choices' THEN 'choice_id' WHEN 'persona_expenses' THEN 'expense_id' WHEN 'scenario_fact_copy' THEN 'scenario_id' ELSE 'version_id' END;
-  EXECUTE format('SELECT to_jsonb(r) FROM public.%I r WHERE version_id=$1 AND %I=$2 %s',t,id_column,CASE WHEN t='scenario_fact_copy' THEN 'AND fact_role=''general''' ELSE '' END) INTO STRICT row_data USING new_version,mapped;
-  captured:=source_refresh_private.capture(row_data,item->'locator');
-  INSERT INTO source_refresh_private.bindings VALUES(new_version,(item->>'binding_id')::uuid,t,mapped,item->'locator',captured->'value',captured->'guard');
- END LOOP;
- -- No four-persona/card-count requirement. The source already passed its own
- -- publication contract; copy its structure and enforce the installed database
- -- constraints on typed source changes. Do not impersonate staff/use CMS permits.
- instant:=greatest(clock_timestamp(),(SELECT max(published_at)+interval '1 microsecond' FROM public.content_versions WHERE status='published'));
- UPDATE public.content_versions SET status='published',published_at=instant WHERE version_id=new_version;
- IF cms_private.publication_heads() IS DISTINCT FROM jsonb_build_object('individual',new_version,'group',new_version) THEN RAISE EXCEPTION 'SOURCE-COMPAT-HEADS: publication selectors disagree'; END IF;
- INSERT INTO source_refresh_private.receipts VALUES(request_hash,source_version,new_version,true,operation,p_catalog,jsonb_build_object('changes',changes,'retained',report),clock_timestamp());
- RETURN new_version;
-END $source_publisher$;
+REVOKE ALL ON FUNCTION cms_private.verify_numerical_graph(jsonb,uuid) FROM PUBLIC,anon,authenticated,service_role;
 
-DO $source_publisher_acl$
-BEGIN
- IF (SELECT pg_get_userbyid(proowner) FROM pg_proc WHERE oid='public.publish_scenario_source_edition(jsonb)'::regprocedure)<>'postgres'
-  OR (SELECT proacl::text FROM pg_proc WHERE oid='public.publish_scenario_source_edition(jsonb)'::regprocedure)
-    IS DISTINCT FROM '{postgres=X/postgres,service_role=X/postgres}' THEN RAISE EXCEPTION 'SOURCE-COMPAT-ACL: unexpected publisher ownership/permission'; END IF;
-END $source_publisher_acl$;
+REVOKE ALL ON FUNCTION public.publish_scenario_source_edition(jsonb) FROM PUBLIC,anon,authenticated,service_role;
 
-CREATE FUNCTION source_refresh_private.freeze_published_version() RETURNS trigger
-LANGUAGE plpgsql SET search_path='' AS $$
-BEGIN
- IF OLD.status='published' AND OLD.published_at IS NOT NULL THEN
-  IF TG_OP='DELETE' OR to_jsonb(NEW) IS DISTINCT FROM to_jsonb(OLD) THEN RAISE EXCEPTION 'Published edition metadata is immutable; provide summary before publication'; END IF;
- END IF;
- IF TG_OP='DELETE' THEN RETURN OLD; END IF; RETURN NEW;
-END $$;
+GRANT EXECUTE ON FUNCTION public.publish_scenario_source_edition(jsonb) TO service_role;
 
-REVOKE ALL ON FUNCTION source_refresh_private.freeze_published_version() FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON cms_private.provider_observations FROM PUBLIC,anon,authenticated,service_role;
 
-CREATE TRIGGER source_refresh_freeze_version BEFORE UPDATE OR DELETE ON public.content_versions
-FOR EACH ROW EXECUTE FUNCTION source_refresh_private.freeze_published_version();
+REVOKE ALL ON FUNCTION public.record_provider_observation(uuid,text,jsonb) FROM PUBLIC,anon,authenticated,service_role;
 
-CREATE TRIGGER source_refresh_receipt_immutable BEFORE UPDATE OR DELETE ON source_refresh_private.receipts
-FOR EACH ROW EXECUTE FUNCTION cms_private.immutable_publication();
+GRANT EXECUTE ON FUNCTION public.record_provider_observation(uuid,text,jsonb) TO service_role;
+
+REVOKE ALL ON FUNCTION cms_private.invalidate_household_associations() FROM PUBLIC,anon,authenticated,service_role;
+
+REVOKE ALL ON FUNCTION cms_private.mark_numerical_destination_missing() FROM PUBLIC,anon,authenticated,service_role;
+
+REVOKE ALL ON cms_private.association_events FROM PUBLIC,anon,authenticated,service_role;
+
+REVOKE ALL ON SEQUENCE cms_private.association_events_event_id_seq FROM PUBLIC,anon,authenticated,service_role;
+
+REVOKE ALL ON FUNCTION cms_private.audit_numerical_association() FROM PUBLIC,anon,authenticated,service_role;
+
+REVOKE ALL ON FUNCTION public.cms_numerical_associations(uuid) FROM PUBLIC,anon,authenticated,service_role;
+
+GRANT EXECUTE ON FUNCTION public.cms_numerical_associations(uuid) TO authenticated;
 
 
 -- 7. Verify before COMMIT. This routine never submits a CMS or gameplay action.
@@ -2922,14 +3031,14 @@ DECLARE entry record; installed cms_private.installations; observed jsonb; t tex
 BEGIN
  SELECT * INTO STRICT installed FROM cms_private.installations WHERE installation_id='cms-hosted-install-v1';
  FOR entry IN SELECT p.oid,p.proname,p.proowner,n.nspname FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
-  WHERE n.nspname IN('cms_private','source_refresh_private') OR (n.nspname='public' AND (p.proname LIKE 'cms_%' OR p.proname='individual_scenario_candidates')) LOOP
+  WHERE n.nspname='cms_private' OR (n.nspname='public' AND (p.proname LIKE 'cms_%' OR p.proname IN('individual_scenario_candidates','numerical_refresh_state','record_provider_observation'))) LOOP
   IF pg_get_userbyid(entry.proowner)<>'postgres' OR has_function_privilege('anon',entry.oid,'EXECUTE')
-    OR has_function_privilege('service_role',entry.oid,'EXECUTE')
+    OR has_function_privilege('service_role',entry.oid,'EXECUTE') IS DISTINCT FROM (entry.nspname='public' AND entry.proname IN('numerical_refresh_state','record_provider_observation'))
     OR has_function_privilege('authenticated',entry.oid,'EXECUTE') IS DISTINCT FROM (entry.nspname='public' AND entry.proname LIKE 'cms_%') THEN
    RAISE EXCEPTION 'CMS-VERIFY-FUNCTION-ACCESS: %',entry.oid::regprocedure; END IF;
  END LOOP;
  FOR entry IN SELECT c.oid,c.relowner,c.relrowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-  WHERE n.nspname IN('cms_private','source_refresh_private') AND c.relkind='r' LOOP
+  WHERE n.nspname='cms_private' AND c.relkind='r' LOOP
   IF pg_get_userbyid(entry.relowner)<>'postgres' OR NOT entry.relrowsecurity
    OR has_table_privilege('anon',entry.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
    OR has_table_privilege('authenticated',entry.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
@@ -2938,8 +3047,7 @@ BEGIN
  END LOOP;
  IF has_schema_privilege('anon','cms_private','USAGE') OR has_schema_privilege('authenticated','cms_private','USAGE')
   OR has_schema_privilege('service_role','cms_private','USAGE')
-  OR has_schema_privilege('anon','source_refresh_private','USAGE') OR has_schema_privilege('authenticated','source_refresh_private','USAGE')
-  OR has_schema_privilege('service_role','source_refresh_private','USAGE') OR EXISTS(SELECT 1 FROM pg_policies WHERE schemaname IN('cms_private','source_refresh_private')) THEN
+  OR EXISTS(SELECT 1 FROM pg_policies WHERE schemaname='cms_private') THEN
   RAISE EXCEPTION 'CMS-VERIFY-PRIVATE-SCHEMA: unexpected access or policy'; END IF;
  IF EXISTS(SELECT 1 FROM cms_private.publication_permits) OR EXISTS(SELECT 1 FROM cms_private.deleting) THEN
   RAISE EXCEPTION 'CMS-VERIFY-CAPABILITY: transient authorization rows are not empty'; END IF;
@@ -2959,17 +3067,13 @@ BEGIN
    AND tgfoid='cms_private.content_guard()'::regprocedure AND tgenabled='O') THEN
    RAISE EXCEPTION 'CMS-VERIFY-GUARDS: incorrect content guard for %',t; END IF;
  END LOOP;
- IF (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='cms_private' AND c.relkind='r')<>9
-  OR (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='source_refresh_private' AND c.relkind='r')<>4
+ IF (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='cms_private' AND c.relkind='r')<>17
   OR EXISTS(SELECT 1 FROM pg_constraint c JOIN pg_namespace n ON n.oid=c.connamespace WHERE n.nspname='cms_private' AND NOT convalidated)
   OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='cms_private.publications'::regclass AND tgname='publication_audit_immutable' AND tgenabled='O'
     AND tgfoid='cms_private.immutable_publication()'::regprocedure)
   OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='cms_private.installations'::regclass AND tgname='installation_audit_immutable' AND tgenabled='O'
     AND tgfoid='cms_private.immutable_publication()'::regprocedure)
-  OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='public.content_versions'::regclass AND tgname='source_refresh_freeze_version' AND tgenabled='O'
-    AND tgfoid='source_refresh_private.freeze_published_version()'::regprocedure)
-  OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='source_refresh_private.receipts'::regclass AND tgname='source_refresh_receipt_immutable' AND tgenabled='O'
-    AND tgfoid='cms_private.immutable_publication()'::regprocedure) THEN
+  OR EXISTS(SELECT 1 FROM cms_private.maintenance_capabilities) THEN
   RAISE EXCEPTION 'CMS-VERIFY-STRUCTURE: table, constraint or immutable audit guard mismatch'; END IF;
  observed:=cms_private.installation_snapshot();
  RETURN jsonb_build_object('installation',installed.installation_id,'runtime_hashes_match',true,
@@ -2982,11 +3086,8 @@ DO $cms_verify_before_commit$
 DECLARE before_state jsonb:=current_setting('cac.cms_installation_before')::jsonb; after_state jsonb; comparable jsonb; definitions jsonb; report jsonb;
 BEGIN
  after_state:=cms_private.installation_snapshot();
- IF md5(pg_get_functiondef('public.publish_scenario_source_edition(jsonb)'::regprocedure)) IS DISTINCT FROM '5f4c677a5eb48b0156e69b4b83d501a3' THEN
+ IF md5(pg_get_functiondef('public.publish_scenario_source_edition(jsonb)'::regprocedure)) IS DISTINCT FROM '5d2a2fe3c5252c7457f31856d327d31b' THEN
   RAISE EXCEPTION 'CMS-INSTALL-PUBLISHER: exact proposed replacement does not match'; END IF;
- IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='public.content_versions'::regclass AND tgname='source_refresh_freeze_version'
-  AND tgfoid='source_refresh_private.freeze_published_version()'::regprocedure AND tgenabled='O') THEN
-  RAISE EXCEPTION 'CMS-INSTALL-PUBLISHER: immutable publication guard missing'; END IF;
  comparable:=jsonb_set(after_state,ARRAY['routines','public.publish_scenario_source_edition(jsonb)','hash'],before_state#>ARRAY['routines','public.publish_scenario_source_edition(jsonb)','hash']);
  IF md5(pg_get_functiondef('public.manage_scheduled_scenario_progression()'::regprocedure)) IS DISTINCT FROM 'a22007c5fcae17ea92de82aab53eadfb'
  OR md5(pg_get_functiondef('public.individual_scenario_candidates(uuid,uuid,integer,boolean)'::regprocedure)) IS DISTINCT FROM '0bbcd309b2278b09c94386c01f2ef60a' THEN
@@ -2994,15 +3095,16 @@ BEGIN
  comparable:=jsonb_set(comparable,ARRAY['routines','public.manage_scheduled_scenario_progression()','hash'],before_state#>ARRAY['routines','public.manage_scheduled_scenario_progression()','hash']);
  -- Only the new helper is absent from the pre-install public-routine inventory.
  comparable:=comparable #- ARRAY['routines','public.individual_scenario_candidates(uuid,uuid,integer,boolean)'];
- comparable:=jsonb_set(comparable,'{triggers}',(SELECT jsonb_agg(value ORDER BY ord) FROM jsonb_array_elements(comparable->'triggers') WITH ORDINALITY a(value,ord) WHERE value->>'name'<>'source_refresh_freeze_version'));
+ comparable:=comparable #- ARRAY['routines','public.numerical_refresh_state()'];
+ comparable:=comparable #- ARRAY['routines','public.record_provider_observation(uuid,text,jsonb)'];
  IF comparable IS DISTINCT FROM before_state THEN
   RAISE EXCEPTION 'CMS-INSTALL-PRESERVATION: existing rows, functions, ACLs, policies, triggers, or schedules changed; transaction aborted'; END IF;
  SELECT jsonb_object_agg(CASE WHEN n.nspname='public' THEN 'public.'||p.oid::regprocedure::text ELSE p.oid::regprocedure::text END,md5(pg_get_functiondef(p.oid))) INTO definitions
  FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
- WHERE n.nspname IN('cms_private','source_refresh_private') OR (n.nspname='public' AND (p.proname LIKE 'cms_%' OR p.proname='individual_scenario_candidates'));
+ WHERE n.nspname='cms_private' OR (n.nspname='public' AND (p.proname LIKE 'cms_%' OR p.proname IN('individual_scenario_candidates','numerical_refresh_state','record_provider_observation')));
  INSERT INTO cms_private.installations VALUES('cms-hosted-install-v1',clock_timestamp(),current_user,
   'uucneyuspeqpygiucfvr',after_state,before_state,
-  jsonb_build_object('publisher_before','50aca7c8a1fc0f11ef05891c200d0373','publisher_after','5f4c677a5eb48b0156e69b4b83d501a3','routing_before','045c1c74b6d3cd9633129fd3f5f2821e','routing_after','a22007c5fcae17ea92de82aab53eadfb','eligibility_helper','0bbcd309b2278b09c94386c01f2ef60a','new_publication_guard','source_refresh_freeze_version'),definitions,'installed');
+  jsonb_build_object('publisher_before','50aca7c8a1fc0f11ef05891c200d0373','publisher_after','5d2a2fe3c5252c7457f31856d327d31b','routing_before','045c1c74b6d3cd9633129fd3f5f2821e','routing_after','a22007c5fcae17ea92de82aab53eadfb','eligibility_helper','0bbcd309b2278b09c94386c01f2ef60a','new_publication_guard','cms_version_guard'),definitions,'installed');
  report:=cms_private.verify_installation();
  IF (report->>'preservation_matches_install_time')::boolean IS NOT TRUE THEN
   RAISE EXCEPTION 'CMS-INSTALL-PRESERVATION: final check failed'; END IF;

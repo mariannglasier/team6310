@@ -142,7 +142,8 @@ export interface CmsPublicationResult {
   version_number: number
   revision: number
   published_at: string
-  published_by: string
+  published_by: string | null
+  principal?: 'staff' | 'maintenance'
   validator: string
 }
 export interface CmsPublishedEdition extends CmsPublicationResult {

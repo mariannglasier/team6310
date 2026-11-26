@@ -222,3 +222,29 @@ test('scenario help and asterisk legend use shared controls without changing req
     document.querySelector('form[aria-label="Scenario editor"]')!.textContent,
   ).not.toContain('(required)')
 })
+
+test('published maintenance editions show their separate audit identity', async () => {
+  vi.mocked(cms.readCmsDraft).mockResolvedValue({
+    ...content,
+    edition: {
+      version_id: 'draft',
+      version_number: 4,
+      status: 'published',
+      published_at: '2026-11-26T12:00:00Z',
+    },
+    publication: {
+      version_id: 'draft',
+      version_number: 4,
+      revision: 1,
+      published_at: '2026-11-26T12:00:00Z',
+      published_by: null,
+      principal: 'maintenance',
+      validator: 'cms-shared-publication-v1',
+    },
+  })
+  const user = userEvent.setup()
+  render(<ScenarioWorkspace editions={[edition]} />)
+  await user.click(await screen.findByRole('button', { name: 'Workshop' }))
+  expect(await screen.findByText(/Automatic refresh/)).toBeInTheDocument()
+  expect(screen.queryByText(/· Staff/)).not.toBeInTheDocument()
+})

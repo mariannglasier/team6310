@@ -1,10 +1,14 @@
-"""Synchronize BLS OEWS Atlanta median hourly wages into draft public.jobs rows.
+"""Read-only BLS diagnostics; live numerical publication uses refresh-game-data.
+
+The CLI rejects live staging, and the production store adapter permits GET only.
+Legacy staging calculations below remain historical/test fixtures, not a separate
+edition publication authority. Provider API and official-file parsers are retained.
 
 Run from the repository root:
 
     python -m integrations.bls_oews.bls_oews_sync --dry-run
 
-Safety rules enforced here (and covered by tests):
+Historical staging rules exercised with in-memory fixtures:
   * only median_hourly_wage, wage_year, wage_source_url and last_synced_at are written;
   * only draft content versions are written; published versions are cloned into a new
     draft (jobs only) and never modified;
@@ -320,6 +324,14 @@ def parse_args(argv: list[str] | None = None) -> Options:
 
 def main(argv: list[str] | None = None) -> int:
     opts = parse_args(argv)
+    if not opts.dry_run:
+        print(
+            "ERROR: Direct job-only draft staging is retired. Use the protected "
+            "refresh-game-data numerical publication path; --dry-run remains available "
+            "for source diagnostics and file validation.",
+            file=sys.stderr,
+        )
+        return EXIT_RUNTIME
     try:
         report = run(opts, os.environ)
     except ConfigError as exc:

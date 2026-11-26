@@ -393,7 +393,10 @@ export function ScenarioWorkspace({
                 <p>
                   Published{' '}
                   {new Date(content.publication.published_at).toLocaleString()}{' '}
-                  · Staff {content.publication.published_by}
+                  ·{' '}
+                  {content.publication.principal === 'maintenance'
+                    ? 'Automatic refresh'
+                    : `Staff ${content.publication.published_by ?? ''}`}
                 </p>
               )}
               <Button

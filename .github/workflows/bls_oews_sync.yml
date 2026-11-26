@@ -1,16 +1,9 @@
 name: BLS OEWS wage sync
 
-# Manual diagnostic importer. Automatic wage publication runs in Supabase refresh-game-data.
-# Stages Atlanta (12060) OEWS median hourly wages into DRAFT public.jobs rows.
-# It never approves, activates, or publishes anything. See README "BLS wage synchronization".
-
+# Read-only diagnostics. Automatic publication uses refresh-game-data and the
+# shared protected relational lifecycle; job-only staging is retired.
 on:
   workflow_dispatch:
-    inputs:
-      dry_run:
-        description: "Dry run: show proposed updates without modifying Supabase"
-        type: boolean
-        default: true
 
 permissions:
   contents: read
@@ -42,28 +35,10 @@ jobs:
       - name: Run importer tests
         run: python -m pytest integrations/bls_oews/tests -q
 
-      - name: Verify required secrets (live runs)
-        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: |
-          missing=0
-          for name in SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY; do
-            if [ -z "${!name}" ]; then
-              echo "::error::Required secret $name is not configured (Settings > Secrets and variables > Actions)."
-              missing=1
-            fi
-          done
-          exit $missing
-
-      - name: Sync wages
+      - name: Read-only wage diagnostics
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           BLS_API_KEY: ${{ secrets.BLS_API_KEY }}
-          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
         run: |
-          args=(--summary-file "$GITHUB_STEP_SUMMARY")
-          if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
-          python -m integrations.bls_oews.bls_oews_sync "${args[@]}"
+          python -m integrations.bls_oews.bls_oews_sync --dry-run --summary-file "$GITHUB_STEP_SUMMARY"

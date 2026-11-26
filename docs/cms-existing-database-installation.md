@@ -1,18 +1,25 @@
 # CMS installation on the existing database
 
-**Status: blocked review candidate, November 25, 2026. Do not deploy it.**
+**Status: blocked review candidate, November 26, 2026. Do not deploy it.**
 
 The primary artifact is [install_cms_on_existing_database.sql](sql/install_cms_on_existing_database.sql).
 It contains the resolved CMS implementation, target assertions, security setup,
 preservation comparisons, and verification in one SQL file. It intentionally raises
-`CMS-INSTALL-BLOCKED` **before installation DDL** because the proposed publisher
-compatibility patch has not been approved or proven in an isolated database. There is no
-acknowledgement switch. Deleting the gate does not resolve the incompatibility.
+`CMS-INSTALL-BLOCKED` **before installation DDL**. Its unconditional gate is
+byte-for-byte unchanged. The ownership policy is now approved; the gate's older
+explanatory text is deliberately retained, not an indication that approval is pending.
+A complete installation/recovery rehearsal and deployment authorization are still missing.
 
-No installation SQL was executed against hosted, existing local, or disposable
-databases. No database connection was made during artifact implementation. The
-existing staged `cms-migration-merge-audit.md` was left unchanged. No frontend,
-Edge Function, historical migration, or user-maintained startup guide was changed.
+The artifact now contains the CMS-authoritative numerical maintenance lifecycle from
+`20261126045554_shared_content_copy.sql` and
+`20261126051857_numerical_maintenance_publication.sql`. The old
+`automatic_publisher_cms_compatibility.sql` remains historical evidence and is **not
+embedded or an installation prerequisite**.
+
+No complete installer, hosted operation, or existing-local-database operation was
+executed. Individual resolved functions and the forward migrations were exercised
+in disposable PostgreSQL/WASM fixtures, with offline provider HTTP and explicit
+unrelated gameplay stubs. This is not a preservation-clone installation rehearsal.
 
 ## What the candidate contains
 
@@ -29,40 +36,35 @@ validator generations, and definition-string patches are absent. One draft reade
 returns the final frontend wire shape. The existing thirteen files remain intact
 as implementation references, not a deployment history to replay.
 
-The installed validator identifier would be `cms-hosted-publication-v1`, distinguishing
+The installed validator identifier would be `cms-shared-publication-v1`, distinguishing
 the hosted-schema adaptations from the old local `cms-publication-v2` contract.
 The frontend carries the server-returned validator string; it does not hard-code
 the old identifier. Browser verification of this candidate remains pending.
 
-## Exact release blocker
+## Remaining release blockers
 
-The observed hosted `public.publish_scenario_source_edition(jsonb)`:
+The captured hosted publisher rebuilt catalog content, required four personas and
+used transaction-start publication time. Those are repository/captured-reference
+facts, not a fresh deployment inspection. The new maintenance publisher replaces
+that construction path with a complete relational copy, six-field numerical
+projection, shared preflight/finalization, and an immutable operation receipt.
+Both publication selectors must agree. The approved minimum is two personas.
 
-- Selects the newest publication, potentially including a CMS edition.
-- Copies jobs/personas but regenerates scenarios, choices, facts, and expenses
-  from a compiled catalog rather than preserving arbitrary CMS authoring.
-- Can publish a higher-number non-CMS edition and displace the CMS edition for
-  new starts without changing the old edition's rows.
-- Requires exactly four personas; minimum CMS publication permits one.
-- Uses transaction-start `now()` for publication, while CMS uses completion-time
-  `clock_timestamp()`. Shared locking alone does not make number/time selectors agree.
-- Includes the hosted-only `D019` retirement, absent from current main.
+The implementation has no inferred or seeded source associations. Each field stays
+CMS-owned until staff explicitly confirms a stable edition/row/lineage association
+and its calculation contract. Staff edits create branch-local overrides; explicit
+reconfirmation is required to resume updates. Starting balances and authored
+narrative/facts remain outside automatic write authority. Tax responses containing
+fixed monetary claims remain blocked until explicit copy approval.
 
-Automatic routine refresh remains an approved requirement. Neither an exclusive
-staff-publication redesign nor disabling maintenance is authorized. This candidate
-does neither. The one-file, complete installation experience remains blocked until
-an approved compatibility implementation preserves authored structure, automatic
-validated updates, D019 retirement, edition ordering, and active-run pins.
+Automatic publication remains required when confirmed effective numerical values
+change. No-op checks record observations without allocating editions. The source
+snapshot is preserved; new observations/effective-value provenance are separate
+private records. See [the implementation record](architecture/numerical-refresh-implementation-progress.md).
 
-The conservative boundary is an all-or-nothing installation rejection. A drafting-only
-release would be a different scope and needs explicit approval; this candidate does
-not silently install one or expose a publication workflow that appears usable.
-
-A concrete [compatibility proposal and execution-path analysis](automatic-publisher-cms-compatibility.md)
-now accompanies the artifact. Its [forward patch](sql/automatic_publisher_cms_compatibility.sql)
-is embedded after the retained gate. It clones authored content, applies guarded source
-bindings, records receipts/lineage/observations, and keeps automatic publication.
-Authored-override/source-coverage policy, repair callers, and execution proof remain open.
+Native PostgreSQL concurrency, full Supabase API/RLS behavior, full-schema fixture
+coverage and preservation-clone installation/recovery remain unverified. No
+production installation, rollout or provider deployment is authorized.
 
 ## Target evidence and drift checks
 
@@ -141,9 +143,9 @@ CMS definitions and the explicitly approved individual routing trigger are adapt
 5. The runtime contract uses explicit observed hashes for existing routines and
    relevant price/scheduling helpers. It never snapshots arbitrary installed bodies
    as approved. Observed identity is not behavioral approval: the release gate remains.
-6. CMS copying carries editor order through automatic ancestors and ensures a provider
-   snapshot for historical sources without prices. Both publishers use strictly increasing
-   timestamps; enabled D019 remains retired. Minimum content rules stay unchanged.
+6. CMS copying preserves existing editor order and edition-price/source snapshot rows
+   when present. It does not synthesize missing price rows or snapshots. Both publishers use strictly increasing
+   timestamps; enabled D019 remains retired. The approved two-persona minimum and existing optional-content/checklist rules are retained.
 
 The existing bill-publication collision guard still validates authored expense
 definitions, including definitions beyond the cap. It is preserved, not weakened to
@@ -173,17 +175,18 @@ metadata restrictions, bill precedence and no-repeat checks remain as committed.
 
 The installer preserves its existing hosted adaptations: capped bill occurrence
 analysis (the sole difference from the standalone route helper), private-schema
-foreign-key inspection, source-binding exclusion, D019 retirement checks, hosted
-validator identity, price information and publisher timestamp protections. No
-source-refresh proposal or gameplay RPC other than the routing trigger is changed.
+foreign-key inspection, private-CMS configuration exclusion, D019 retirement checks, shared
+validator identity, price information and publisher timestamp protections. The old source-binding proposal is no longer installed. No gameplay RPC other
+than the routing trigger is replaced.
 
 The routing runtime hash changes from `045c1c74b6d3cd9633129fd3f5f2821e` to
 `a22007c5fcae17ea92de82aab53eadfb`; the new eligibility helper is pinned to
 `0bbcd309b2278b09c94386c01f2ef60a`. These are offline predictions of PostgreSQL's
 canonical function definitions from the literal committed bodies, not hashes
 captured from arbitrary installed functions. Execution must confirm that formatting
-assumption; a mismatch aborts installation. Other runtime hashes, including the
-proposed publisher hash, are unchanged. The old hosted trigger hash/owner/ACL
+assumption; a mismatch aborts installation. Other gameplay hashes are unchanged. The publisher hash is now predicted from
+the literal numerical publisher body; the fixture confirms that prediction against
+the compiled rendered definition. The old hosted trigger hash/owner/ACL
 assertion remains in the initial schema-drift check.
 
 Preservation comparison permits only the checked trigger definition hash to change;
@@ -192,8 +195,8 @@ verified for owner/access/runtime identity and recorded in installed definitions
 The receipt records old/new routing hashes as well as the publisher change.
 
 This integration was validated offline only. It does not repeat or supersede the
-standalone fix's prior local gameplay tests. No SQL was executed during installer
-integration. The unconditional release gate is unchanged: this remains blocked
+standalone fix's prior local gameplay tests. Resolved functions were executed only in the disposable fixture; the complete
+installer was not executed. The unconditional release gate is unchanged: this remains blocked
 from deployment, including until the complete combined installer has passed an
 authorized isolated rehearsal and the other release prerequisites.
 
@@ -206,15 +209,17 @@ The current gated candidate reaches none of these changes.
 | `public.content_versions` | Add `cms_managed boolean NOT NULL DEFAULT false`; existing rows remain non-CMS. No edition IDs/numbers/statuses/payloads are updated. |
 | `public.content_versions` | Add unique `content_versions_number_unique` index after duplicate/capacity checks; add `cms_version_guard` trigger for shared allocation and protected CMS lifecycle. |
 | Twelve edition-owned tables | Add `cms_content_guard` trigger. All published owned content is immutable, including automatic descendants. CMS drafts require active staff; automatic drafts retain maintenance writes. Existing guards and public RLS remain. |
-| `public.publish_scenario_source_edition(jsonb)` | Proposed publisher replacement: assert captured D019 body/owner/ACL, install the bound-update publisher, retain owner and grants. Still gated and untested. |
-| `public.content_versions` | Add `source_refresh_freeze_version` to reject published metadata changes. Replace old repair SQL's trailing UPDATE with the reviewed summary-before-publication call pattern. |
+| `public.publish_scenario_source_edition(jsonb)` | Assert captured D019 body/owner/ACL; install the relational numerical publisher, retaining owner and service-role-only grants. Gated; function behavior tested in an isolated fixture. |
+| `public.content_versions` | `cms_version_guard` rejects all published metadata changes and legacy direct edition creation/publication. Repair builders fail closed; historical repair SQL is not a supported publication path. |
+| Jobs, choices, expenses and prices | Add numerical override/missing-destination triggers; persona/scenario context triggers invalidate household-dependent associations. They do not alter financial gameplay state. |
 | `public.manage_scheduled_scenario_progression()` | Incorporate the committed individual routing correction exactly; retain ownership, ACLs and trigger binding. Its old hosted definition remains an installation precondition. |
 | PostgREST schema cache | Transactional `NOTIFY pgrst,'reload schema'` after successful verification. No refresh worker is invoked. |
 
 The new allocator serializes all edition INSERTs using the automatic publisher's
-existing advisory lock and allocates max+1. It never renumbers old rows. Non-CMS
-writers use the same allocator; CMS transitions additionally require an actor/revision/
-request/transaction-bound permit. This is necessary protection, not sufficient proof
+existing advisory lock and allocates max+1. It never renumbers old rows. Legacy non-CMS edition writers are rejected. Staff and maintenance transitions
+use the same actor/revision/request/transaction-bound permit. Maintenance has a
+separate null-Auth audit principal and an exact-transaction private capability; it
+never impersonates staff. This is necessary protection, not sufficient proof
 that automatic publication preserves authored content.
 
 Apart from the explicit publisher and routing-trigger replacements and additive guards, no existing
@@ -224,24 +229,34 @@ the group $60 code is unchanged. The receipt records both publisher and routing 
 
 ## New objects
 
-One `cms_private` schema and nine private RLS-enabled tables:
+One `cms_private` schema and seventeen private RLS-enabled tables:
 
 ```text
 workspaces                  lineage
 receipts                    choice_order
 deleting                    publications
 publication_permits         publication_runtime_contract
-installations
+installations               maintenance_capabilities
+numerical_associations      association_revisions
+numerical_operations        numerical_observations
+numerical_effects           provider_observations
+association_events
 ```
 
-The compatibility patch also creates `source_refresh_private`, four private RLS tables
-(`receipts`, `lineage`, `bindings`, `observations`), eight revoked private functions
-and two guards. See the compatibility guide for their inventory and review requirements.
+No `source_refresh_private` schema or global override state is installed.
+`association_events` has a new identity sequence; it never changes simulation IDs.
+Maintenance functions are `public.numerical_refresh_state()`,
+`public.record_provider_observation(uuid,text,jsonb)` and the existing
+`public.publish_scenario_source_edition(jsonb)` signature with a new strict
+`cms-numerical-v1` payload. Only service_role has execution. Private helpers remain
+revoked, including from service_role. Staff confirmation/read RPCs retain the
+unconditional staff check.
 
 No client table policies are added to these private tables: schema/table access is
-revoked from PUBLIC, anon, authenticated, and service_role. Security-definer RPCs owned
-by postgres recheck active staff. Every new function is explicitly revoked from all
-those roles; only public CMS RPCs receive authenticated execution. Authentication alone
+revoked from PUBLIC, anon, authenticated, and service_role. Staff security-definer RPCs owned by postgres recheck active staff; maintenance
+entry points require service_role with no staff Auth UID. Every new function is explicitly revoked from all
+those roles; only public CMS RPCs receive authenticated execution. The three explicitly
+listed maintenance endpoints receive service-role execution. Authentication alone
 does not pass `require_staff`. All identifiers/table references in protected code retain
 the existing safe qualification and empty search-path convention; owner-only verification
 uses the explicit `pg_catalog,public` path to keep catalog hash rendering consistent.
@@ -252,9 +267,9 @@ publication listing. Private helpers are staff checking, guards, money/history,
 finding/rule/head/route/event/group-question analysis, audit immutability, installation
 snapshot and owner verification. Exact signatures appear once each in the SQL.
 
-Other new objects are the edition-number index, thirteen public-table CMS guards,
-and two private audit-immutability triggers. No sequence, extension, view, procedure,
-seed content or public reader alias is created.
+Other new objects include the edition-number index, CMS lifecycle/content guards,
+override/context/deletion tracking, and immutable observation/effect/operation/audit
+triggers. No extension, view, procedure, seed content or public reader alias is created.
 
 `cms_private.installations` is a **new installation receipt**, not a historical
 migration ledger. It records only a successfully committed future execution, the
@@ -281,7 +296,7 @@ is excluded from both hashes. The new unique index and CMS triggers are checked
 separately rather than treated as unwanted changes.
 
 The SQL compares fingerprints before COMMIT and rejects differences outside the
-exact checked publisher and routing-trigger replacements, the new eligibility helper, and the added immutable-version guard. It does not
+exact checked publisher and routing-trigger replacements, the new eligibility helper, and the two new maintenance RPCs. Additive CMS triggers are checked separately. It does not
 hard-code the old gameplay counts as deployment prerequisites: active gameplay and
 automatic refresh can legitimately advance them before a future release. The observed
 14 editions, 2,208 scenarios, 56 personas, 112 jobs, 530 expenses and 3,665 facts remain
@@ -361,7 +376,7 @@ COMMIT;
 ```
 
 The owner verifier checks private RLS and lack of client access/policies, exact new
-routine hashes, authenticated-only public entry points, all runtime identities,
+routine hashes, staff and maintenance public entry-point grants, all runtime identities,
 empty transient permits, correct table guards, audit guards, and the valid unique
 allocation index. It returns whether preservation still matches install time; later
 gameplay/refresh changes require explanation, not a reset. Structural allocation
@@ -373,6 +388,10 @@ write tests, not production fixture inserts.
 Offline commands:
 
 ```bash
+npm ci --prefix supabase/tests
+npm --prefix supabase/tests test
+npm --prefix supabase/tests run test:rendered
+node --test integrations/game_data/*.test.mjs
 python3 tools/build_cms_installation.py --check
 python3 tools/test_cms_installation_artifact.py
 python3 tools/test_publisher_compatibility.py
@@ -380,7 +399,7 @@ git diff --check
 ```
 
 The renderer uses the existing Python `sqlparse` 0.4.4 package, resolves final source definitions, folds patches, and verifies pinned
-original source checksums and imports the committed routing correction. Ten lexical/static tests check deterministic rendering,
+original source checksums and imports the committed routing correction. Twelve lexical/static tests check deterministic rendering,
 the pre-DDL unconditional gate, only the exact approved routing-trigger and publisher replacements, no
 top-level destructive data writes, exactly one guarded publisher replacement and one committed routing-trigger replacement, the
 final RPC signatures/security and hosted CMS adaptations. Negative cases inject an
@@ -390,16 +409,26 @@ or insert an existing-data UPDATE and must fail validation.
 Six additional offline policy-model checks cover the proposed publisher behavior.
 They do not execute the SQL or prove real concurrency, trigger behavior or RLS.
 
-This is **not PostgreSQL compilation or an execution rehearsal**. sqlparse supplies
-lexical separation; a PostgreSQL grammar/PLpgSQL compiler was not available offline.
-No application code changed, so frontend checks do not establish additional artifact
-safety and were not substituted for database tests.
+The new disposable PostgreSQL/WASM tests execute the shared copy/publication SQL,
+complete-field graph comparisons under lineage, branch-local overrides/resumption,
+no-op copies, exact retries, stale plans, authorization denial, failure injection
+and the real Edge handler with offline BLS responses. A second run compiles the
+rendered function definitions and repeats the behavior tests. It also invokes the
+rendered preservation snapshot helper; this caught and corrected a Python quoting
+bug that had emitted malformed SQL near `ORDER BY`.
+
+These are function/fixture execution tests, not a full installer transaction,
+production-like schema, native concurrent sessions, live providers or API/RLS
+rehearsal. Unrelated individual/group RPC bodies are explicit stubs. Frontend
+checks and the exact current commands/results are recorded in the checkpoint.
+The old six policy-model tests concern the retired proposal and are historical
+checks, not evidence for the new publisher.
 
 A trustworthy isolated preservation clone is still missing: the repository has an
 empty initial migration and no approved restorable baseline. The existing local
 database contains manually installed CMS effects and is not an installation target.
 No new backup or restoration was authorized in this task, and the current authorization
-does not allow installation execution. Therefore no database rehearsal was attempted.
+does not allow installation execution. Therefore no full installation rehearsal was attempted; only the disposable function fixtures described above were executed.
 
 Before release, a separately authorized clone must prove:
 

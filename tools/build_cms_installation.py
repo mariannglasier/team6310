@@ -12,12 +12,12 @@ import re
 import sys
 
 import sqlparse
+from render_numerical_maintenance import fold, COPY_FILE, MAINTENANCE_FILE
 
 ROOT = Path(__file__).resolve().parents[1]
 TARGET = ROOT / 'docs/sql/install_cms_on_existing_database.sql'
 REFERENCE = ROOT / 'docs/sql/cms_hosted_reference_20261125.json'
 MIGRATIONS = sorted((ROOT / 'supabase/migrations').glob('*cms*.sql'))
-COMPATIBILITY = ROOT / 'docs/sql/automatic_publisher_cms_compatibility.sql'
 ROUTING_FIX = ROOT / 'docs/sql/fix_individual_cms_publication_routing.sql'
 HOSTED_PUBLISHER = ROOT / 'docs/sql/hosted_publisher_reference_20261125.json'
 
@@ -55,15 +55,6 @@ def build():
     hosted_publisher = json.loads(HOSTED_PUBLISHER.read_text())
     if hashlib.md5(hosted_publisher['definition'].encode()).hexdigest() != hosted_publisher['definition_hash']:
         raise ValueError('Captured hosted publisher evidence changed')
-    compatibility_statements = [strip_leading_comments(s) for s in sqlparse.split(COMPATIBILITY.read_text())]
-    compatibility_statements = [s for s in compatibility_statements if s and s.upper() not in ('BEGIN;', 'COMMIT;') and not s.upper().startswith('SET LOCAL ')]
-    replacement = next(s for s in compatibility_statements if s.startswith('CREATE OR REPLACE FUNCTION public.publish_scenario_source_edition'))
-    new_body = re.search(r'AS \$source_publisher\$(.*?)\$source_publisher\$', replacement, re.S)[1]
-    old_body = re.search(r'AS \$function\$(.*?)\$function\$', hosted_publisher['definition'], re.S)
-    canonical_new = hosted_publisher['definition'][:old_body.start(1)] + new_body + hosted_publisher['definition'][old_body.end(1):]
-    # Prediction from the captured formatter/signature and proposed literal body,
-    # never regeneration from arbitrary installed definitions. Execution must prove it.
-    publisher_hash = hashlib.md5(canonical_new.encode()).hexdigest()
     actual_sources = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in MIGRATIONS}
     if actual_sources != reference['cms_source_sha256']:
         raise ValueError('Original CMS reference migrations changed; review before rendering')
@@ -117,10 +108,9 @@ def build():
     # Fold the two definition-sensitive historical patches into final source.
     functions['public.cms_create_draft'] = replace_once(functions['public.cms_create_draft'], ' AND NOT cms_managed', '')
     functions['public.cms_create_draft'] = replace_once(functions['public.cms_create_draft'], ' RETURN v;', ''' INSERT INTO cms_private.choice_order(version_id,choice_id,position)
- SELECT v,l.draft_id,o.position FROM source_refresh_private.choice_positions(p_source) o
+ SELECT v,l.draft_id,o.position FROM cms_private.choice_order o
  JOIN cms_private.lineage l ON l.version_id=v AND l.table_name='choices' AND l.source_id=o.choice_id
- ;
- PERFORM source_refresh_private.ensure_snapshot(v,p_source);
+ WHERE o.version_id=p_source;
  RETURN v;''')
     functions['public.cms_save_persona_bundle'] = replace_once(
         functions['public.cms_save_persona_bundle'],
@@ -170,15 +160,6 @@ END $$;'''
  CROSS JOIN (VALUES(2),(3)) branches(h) WHERE p.version_id=v''')
     functions['public.cms_publication_preflight'] = replace_once(functions['public.cms_publication_preflight'],
         "c.contype='f' AND c.connamespace='public'::regnamespace", "c.contype='f'")
-    functions['public.cms_publication_preflight'] = replace_once(functions['public.cms_publication_preflight'],
-        "ELSIF x.conrelid::regclass::text NOT LIKE 'cms_private.%' THEN",
-        "ELSIF x.conrelid::regclass::text NOT LIKE 'cms_private.%' AND x.conrelid IS DISTINCT FROM to_regclass('source_refresh_private.bindings') THEN")
-    functions['public.cms_delete_draft'] = replace_once(functions['public.cms_delete_draft'],
-        "'cms_private.choice_order'::regclass];",
-        "'cms_private.choice_order'::regclass,to_regclass('source_refresh_private.bindings')];")
-    functions['public.cms_delete_draft'] = replace_once(functions['public.cms_delete_draft'],
-        "ARRAY['cms_private.choice_order','cms_private.receipts'",
-        "ARRAY['source_refresh_private.bindings','cms_private.choice_order','cms_private.receipts'")
     functions['cms_private.publication_rule'] = replace_once(functions['cms_private.publication_rule'],
         '`scenario_edition_prices` is copied compatibility data; inspected local employment uses its existing clothing constant. Do not invent a price binding or new preflight requirement.',
         'Edition prices are copied without changing the source snapshot. Individual clothing uses the pinned edition price; hosted group clothing still uses its existing $60 behavior. No gameplay change is installed.')
@@ -203,11 +184,22 @@ END $$;'''
    RAISE EXCEPTION 'Published edition content is immutable'; END IF;
   IF EXISTS(SELECT 1 FROM public.content_versions WHERE version_id=v AND cms_managed) THEN""")
 
-    inventory = '-- Routing correction SHA256 ' + hashlib.sha256(ROUTING_FIX.read_bytes()).hexdigest() + '\n' + '\n'.join('-- ' + p.name + ' SHA256 ' + hashlib.sha256(p.read_bytes()).hexdigest() for p in MIGRATIONS)
+    # Materialize the shared maintenance lifecycle from the reviewed forward
+    # extraction, without executing/replaying either migration at installation.
+    extra_tables, maintenance_alters, maintenance_triggers, maintenance_privileges = fold(functions, ROOT / 'supabase/migrations', strip_leading_comments)
+    tables.extend(extra_tables)
+    for name in functions:
+        origins.setdefault(name, MAINTENANCE_FILE)
+    replacement=functions['public.publish_scenario_source_edition']
+    old_body=re.search(r'AS \$function\$(.*?)\$function\$',hosted_publisher['definition'],re.S)
+    canonical_new=hosted_publisher['definition'][:old_body.start(1)]+body(replacement)+hosted_publisher['definition'][old_body.end(1):]
+    publisher_hash=hashlib.md5(canonical_new.encode()).hexdigest()
+
+    inventory = '\n'.join('-- '+name+' SHA256 '+hashlib.sha256((ROOT/'supabase/migrations'/name).read_bytes()).hexdigest() for name in (COPY_FILE,MAINTENANCE_FILE))+'\n'+'-- Routing correction SHA256 ' + hashlib.sha256(ROUTING_FIX.read_bytes()).hexdigest() + '\n' + '\n'.join('-- ' + p.name + ' SHA256 ' + hashlib.sha256(p.read_bytes()).hexdigest() for p in MIGRATIONS)
     header = '''-- CAC CMS forward-installation candidate, revision cms-hosted-install-v1.
 -- STATUS: BLOCKED. The publisher compatibility gate below intentionally raises
 -- before ANY installation DDL. Do not delete/bypass it to install this candidate.
--- Automatic refresh stays enabled. A proposed guarded publisher replacement is
+-- Automatic refresh stays enabled. The CMS-authoritative numerical publisher is
 -- embedded AFTER the retained gate, together with the verified routing correction.
 -- No installation SQL has been executed. This file is NOT release-ready.
 -- Target: project uucneyuspeqpygiucfvr; PostgreSQL 17.11 discovery 2026-11-25.
@@ -352,11 +344,14 @@ BEGIN
  LOCK TABLE cron.job IN SHARE MODE;
 END $cms_lock_existing$;
 
+DO $cms_new_endpoints$ BEGIN
+ IF to_regprocedure('public.numerical_refresh_state()') IS NOT NULL OR to_regprocedure('public.record_provider_observation(uuid,text,jsonb)') IS NOT NULL THEN RAISE EXCEPTION 'Unexpected existing maintenance endpoint'; END IF;
+END $cms_new_endpoints$;
 CREATE SCHEMA cms_private AUTHORIZATION postgres;
 REVOKE ALL ON SCHEMA cms_private FROM PUBLIC,anon,authenticated,service_role;
 '''.replace('REFERENCE_JSON', reference_json(reference))
 
-    snapshot = '''CREATE FUNCTION cms_private.installation_snapshot() RETURNS jsonb
+    snapshot = """CREATE FUNCTION cms_private.installation_snapshot() RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE r record; total bigint; fingerprint text; relations jsonb:='{}'; routines jsonb; policies jsonb; triggers jsonb; defaults jsonb; constraints_state jsonb; indexes_state jsonb;
 BEGIN
@@ -396,7 +391,7 @@ BEGIN
 END $cms_capture_before$;
 ALTER TABLE public.content_versions ADD COLUMN cms_managed boolean NOT NULL DEFAULT false;
 CREATE UNIQUE INDEX content_versions_number_unique ON public.content_versions(version_number);
-'''
+"""
     installs = '''CREATE TABLE cms_private.installations (
  installation_id text PRIMARY KEY,
  installed_at timestamptz NOT NULL,
@@ -413,6 +408,8 @@ CREATE UNIQUE INDEX content_versions_number_unique ON public.content_versions(ve
     for name in table_names:
         chunks.extend([f'ALTER TABLE {name} ENABLE ROW LEVEL SECURITY;', f'REVOKE ALL ON {name} FROM PUBLIC,anon,authenticated,service_role;'])
 
+    chunks.extend(maintenance_alters)
+
     # SQL-language functions resolve callees immediately: install helpers first.
     order = ['public.individual_scenario_candidates','public.manage_scheduled_scenario_progression','cms_private.require_staff','cms_private.version_guard','cms_private.content_guard',
              'cms_private.persona_money','cms_private.job_history','cms_private.immutable_publication',
@@ -424,6 +421,8 @@ CREATE UNIQUE INDEX content_versions_number_unique ON public.content_versions(ve
     for name in order:
         chunks += [f'-- Reference: {origins[name]}; final definition (see adaptation audit).', functions[name],
                    f'REVOKE ALL ON FUNCTION {signature(functions[name])} FROM PUBLIC,anon,authenticated,service_role;']
+        if name in ('public.numerical_refresh_state','public.record_provider_observation'):
+            chunks.append(f'GRANT EXECUTE ON FUNCTION {signature(functions[name])} TO service_role;')
         if name.startswith('public.cms_'):
             chunks.append(f'GRANT EXECUTE ON FUNCTION {signature(functions[name])} TO authenticated;')
 
@@ -458,7 +457,8 @@ FOR EACH ROW EXECUTE FUNCTION cms_private.immutable_publication();
 CREATE TRIGGER installation_audit_immutable BEFORE UPDATE OR DELETE ON cms_private.installations
 FOR EACH ROW EXECUTE FUNCTION cms_private.immutable_publication();
 ''')
-    chunks.append('-- Proposed compatibility patch; still unreachable behind the installation gate.\n' + '\n\n'.join(compatibility_statements))
+    chunks.extend(maintenance_triggers)
+    chunks.extend(maintenance_privileges)
     chunks.append('''
 -- 7. Verify before COMMIT. This routine never submits a CMS or gameplay action.
 CREATE FUNCTION cms_private.verify_installation() RETURNS jsonb
@@ -467,14 +467,14 @@ DECLARE entry record; installed cms_private.installations; observed jsonb; t tex
 BEGIN
  SELECT * INTO STRICT installed FROM cms_private.installations WHERE installation_id='cms-hosted-install-v1';
  FOR entry IN SELECT p.oid,p.proname,p.proowner,n.nspname FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
-  WHERE n.nspname IN('cms_private','source_refresh_private') OR (n.nspname='public' AND (p.proname LIKE 'cms_%' OR p.proname='individual_scenario_candidates')) LOOP
+  WHERE n.nspname='cms_private' OR (n.nspname='public' AND (p.proname LIKE 'cms_%' OR p.proname IN('individual_scenario_candidates','numerical_refresh_state','record_provider_observation'))) LOOP
   IF pg_get_userbyid(entry.proowner)<>'postgres' OR has_function_privilege('anon',entry.oid,'EXECUTE')
-    OR has_function_privilege('service_role',entry.oid,'EXECUTE')
+    OR has_function_privilege('service_role',entry.oid,'EXECUTE') IS DISTINCT FROM (entry.nspname='public' AND entry.proname IN('numerical_refresh_state','record_provider_observation'))
     OR has_function_privilege('authenticated',entry.oid,'EXECUTE') IS DISTINCT FROM (entry.nspname='public' AND entry.proname LIKE 'cms_%') THEN
    RAISE EXCEPTION 'CMS-VERIFY-FUNCTION-ACCESS: %',entry.oid::regprocedure; END IF;
  END LOOP;
  FOR entry IN SELECT c.oid,c.relowner,c.relrowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-  WHERE n.nspname IN('cms_private','source_refresh_private') AND c.relkind='r' LOOP
+  WHERE n.nspname='cms_private' AND c.relkind='r' LOOP
   IF pg_get_userbyid(entry.relowner)<>'postgres' OR NOT entry.relrowsecurity
    OR has_table_privilege('anon',entry.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
    OR has_table_privilege('authenticated',entry.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
@@ -483,8 +483,7 @@ BEGIN
  END LOOP;
  IF has_schema_privilege('anon','cms_private','USAGE') OR has_schema_privilege('authenticated','cms_private','USAGE')
   OR has_schema_privilege('service_role','cms_private','USAGE')
-  OR has_schema_privilege('anon','source_refresh_private','USAGE') OR has_schema_privilege('authenticated','source_refresh_private','USAGE')
-  OR has_schema_privilege('service_role','source_refresh_private','USAGE') OR EXISTS(SELECT 1 FROM pg_policies WHERE schemaname IN('cms_private','source_refresh_private')) THEN
+  OR EXISTS(SELECT 1 FROM pg_policies WHERE schemaname='cms_private') THEN
   RAISE EXCEPTION 'CMS-VERIFY-PRIVATE-SCHEMA: unexpected access or policy'; END IF;
  IF EXISTS(SELECT 1 FROM cms_private.publication_permits) OR EXISTS(SELECT 1 FROM cms_private.deleting) THEN
   RAISE EXCEPTION 'CMS-VERIFY-CAPABILITY: transient authorization rows are not empty'; END IF;
@@ -504,17 +503,13 @@ BEGIN
    AND tgfoid='cms_private.content_guard()'::regprocedure AND tgenabled='O') THEN
    RAISE EXCEPTION 'CMS-VERIFY-GUARDS: incorrect content guard for %',t; END IF;
  END LOOP;
- IF (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='cms_private' AND c.relkind='r')<>9
-  OR (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='source_refresh_private' AND c.relkind='r')<>4
+ IF (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='cms_private' AND c.relkind='r')<>17
   OR EXISTS(SELECT 1 FROM pg_constraint c JOIN pg_namespace n ON n.oid=c.connamespace WHERE n.nspname='cms_private' AND NOT convalidated)
   OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='cms_private.publications'::regclass AND tgname='publication_audit_immutable' AND tgenabled='O'
     AND tgfoid='cms_private.immutable_publication()'::regprocedure)
   OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='cms_private.installations'::regclass AND tgname='installation_audit_immutable' AND tgenabled='O'
     AND tgfoid='cms_private.immutable_publication()'::regprocedure)
-  OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='public.content_versions'::regclass AND tgname='source_refresh_freeze_version' AND tgenabled='O'
-    AND tgfoid='source_refresh_private.freeze_published_version()'::regprocedure)
-  OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='source_refresh_private.receipts'::regclass AND tgname='source_refresh_receipt_immutable' AND tgenabled='O'
-    AND tgfoid='cms_private.immutable_publication()'::regprocedure) THEN
+  OR EXISTS(SELECT 1 FROM cms_private.maintenance_capabilities) THEN
   RAISE EXCEPTION 'CMS-VERIFY-STRUCTURE: table, constraint or immutable audit guard mismatch'; END IF;
  observed:=cms_private.installation_snapshot();
  RETURN jsonb_build_object('installation',installed.installation_id,'runtime_hashes_match',true,
@@ -529,9 +524,6 @@ BEGIN
  after_state:=cms_private.installation_snapshot();
  IF md5(pg_get_functiondef('public.publish_scenario_source_edition(jsonb)'::regprocedure)) IS DISTINCT FROM 'PUBLISHER_HASH' THEN
   RAISE EXCEPTION 'CMS-INSTALL-PUBLISHER: exact proposed replacement does not match'; END IF;
- IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='public.content_versions'::regclass AND tgname='source_refresh_freeze_version'
-  AND tgfoid='source_refresh_private.freeze_published_version()'::regprocedure AND tgenabled='O') THEN
-  RAISE EXCEPTION 'CMS-INSTALL-PUBLISHER: immutable publication guard missing'; END IF;
  comparable:=jsonb_set(after_state,ARRAY['routines','public.publish_scenario_source_edition(jsonb)','hash'],before_state#>ARRAY['routines','public.publish_scenario_source_edition(jsonb)','hash']);
  IF md5(pg_get_functiondef('public.manage_scheduled_scenario_progression()'::regprocedure)) IS DISTINCT FROM 'TRIGGER_HASH'
  OR md5(pg_get_functiondef('public.individual_scenario_candidates(uuid,uuid,integer,boolean)'::regprocedure)) IS DISTINCT FROM 'HELPER_HASH' THEN
@@ -539,15 +531,16 @@ BEGIN
  comparable:=jsonb_set(comparable,ARRAY['routines','public.manage_scheduled_scenario_progression()','hash'],before_state#>ARRAY['routines','public.manage_scheduled_scenario_progression()','hash']);
  -- Only the new helper is absent from the pre-install public-routine inventory.
  comparable:=comparable #- ARRAY['routines','public.individual_scenario_candidates(uuid,uuid,integer,boolean)'];
- comparable:=jsonb_set(comparable,'{triggers}',(SELECT jsonb_agg(value ORDER BY ord) FROM jsonb_array_elements(comparable->'triggers') WITH ORDINALITY a(value,ord) WHERE value->>'name'<>'source_refresh_freeze_version'));
+ comparable:=comparable #- ARRAY['routines','public.numerical_refresh_state()'];
+ comparable:=comparable #- ARRAY['routines','public.record_provider_observation(uuid,text,jsonb)'];
  IF comparable IS DISTINCT FROM before_state THEN
   RAISE EXCEPTION 'CMS-INSTALL-PRESERVATION: existing rows, functions, ACLs, policies, triggers, or schedules changed; transaction aborted'; END IF;
  SELECT jsonb_object_agg(CASE WHEN n.nspname='public' THEN 'public.'||p.oid::regprocedure::text ELSE p.oid::regprocedure::text END,md5(pg_get_functiondef(p.oid))) INTO definitions
  FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
- WHERE n.nspname IN('cms_private','source_refresh_private') OR (n.nspname='public' AND (p.proname LIKE 'cms_%' OR p.proname='individual_scenario_candidates'));
+ WHERE n.nspname='cms_private' OR (n.nspname='public' AND (p.proname LIKE 'cms_%' OR p.proname IN('individual_scenario_candidates','numerical_refresh_state','record_provider_observation')));
  INSERT INTO cms_private.installations VALUES('cms-hosted-install-v1',clock_timestamp(),current_user,
   'uucneyuspeqpygiucfvr',after_state,before_state,
-  jsonb_build_object('publisher_before','50aca7c8a1fc0f11ef05891c200d0373','publisher_after','PUBLISHER_HASH','routing_before','TRIGGER_BEFORE_HASH','routing_after','TRIGGER_HASH','eligibility_helper','HELPER_HASH','new_publication_guard','source_refresh_freeze_version'),definitions,'installed');
+  jsonb_build_object('publisher_before','50aca7c8a1fc0f11ef05891c200d0373','publisher_after','PUBLISHER_HASH','routing_before','TRIGGER_BEFORE_HASH','routing_after','TRIGGER_HASH','eligibility_helper','HELPER_HASH','new_publication_guard','cms_version_guard'),definitions,'installed');
  report:=cms_private.verify_installation();
  IF (report->>'preservation_matches_install_time')::boolean IS NOT TRUE THEN
   RAISE EXCEPTION 'CMS-INSTALL-PRESERVATION: final check failed'; END IF;
