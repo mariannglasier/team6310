@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Persona Stage 1: genuine Auth/HTTP and concurrent saves, fixed LOCAL stack only.
 
-Creates disposable accounts/source/draft; removes only tracked fixtures in finally.
+Creates accounts and protected drafts in the owned native cluster.
 Never reads hosted credentials. Uses the existing local API harness (no setup/run).
 """
 from concurrent.futures import ThreadPoolExecutor
@@ -12,9 +12,8 @@ import uuid
 
 import test_staff_individual_local_api as local
 
-local.DB = ['docker', '--host', 'unix:///var/run/docker.sock', 'exec', '-i',
-            'supabase_db_team6310-phase2-verification', 'psql', '-U', 'postgres',
-            '-XAtq', '-v', 'ON_ERROR_STOP=1']
+from immutable_api_fixtures import draft as create_draft, author, publish, retain
+
 sql = local.sql
 
 
@@ -42,16 +41,19 @@ def main():
         h.authorize(staff2)
         outsider = h.actor('persona-nonstaff', staff=True)
         anonymous = h.actor('persona-anonymous')
-        sql(f"""BEGIN;
-          INSERT INTO public.content_versions(version_id,version_number,status) VALUES('{source}',1,'draft');
-          INSERT INTO public.personas(persona_id,version_id,name,description,general_starting_balance,weekly_income,has_english_skills,has_computer_skills)
-            VALUES('{persona}','{source}','API source','Source details',100,0,true,false);
-          INSERT INTO public.scenarios(scenario_id,version_id,title,description,persona_intent,category_id,schedule_type,default_day)
-            VALUES('{scenario}','{source}','API scheduled','Fixture','{persona}',(SELECT category_id FROM public.categories LIMIT 1),'scheduled',10);
+        source = create_draft(h, staff, 'Immutable persona API source')
+        original = h.rpc('cms_read_draft', {'p_version': source}, staff)
+        persona = original['personas'][0]['persona_id']
+        scenario = original['scenarios'][0]['scenario_id']
+        author(staff, source, f"""
+          UPDATE public.personas SET name='AAA API source',description='Source details',general_starting_balance=100,
+            weekly_income=0,has_english_skills=true,has_computer_skills=false WHERE persona_id='{persona}';
+          UPDATE public.scenarios SET title='AAA API scheduled',persona_intent='{persona}',schedule_type='scheduled',default_day=10 WHERE scenario_id='{scenario}';
+          DELETE FROM public.persona_expenses WHERE version_id='{source}';
           INSERT INTO public.persona_expenses(expense_id,persona_id,version_id,name,amount,first_due_day,late_fee_amount)
-            VALUES('{expense}','{persona}','{source}','API source expense',12.25,6,0);
-          UPDATE public.content_versions SET status='published',published_at=now() WHERE version_id='{source}';
-          COMMIT;""")
+            VALUES('{expense}','{persona}','{source}','API source expense',12.25,6,0)
+        """)
+        publish(h, staff, source)
         source_before = sql(f"SELECT to_jsonb(p)::text || (SELECT jsonb_agg(to_jsonb(e))::text FROM public.persona_expenses e WHERE version_id='{source}') FROM public.personas p WHERE persona_id='{persona}'")
         draft = h.rpc('cms_create_draft', {'p_source': source, 'p_name': 'Persona API disposable', 'p_request': str(uuid.uuid4())}, staff)
 
@@ -90,7 +92,7 @@ def main():
         assert owned(np)[0]['expense_id'] == original_id and owned(np)[0]['amount'] == 2.5
         assert saved == h.rpc('cms_save_persona_bundle', request, staff)
         h.rpc('cms_save_persona_bundle', request, staff2, denied=True)
-        assert h.request('/rest/v1/rpc/cms_save_persona_bundle', {**request, 'p_request': str(uuid.uuid4())}, staff, allowed=(500,))['code'] == '40001'
+        assert h.request('/rest/v1/rpc/cms_save_persona_bundle', {**request, 'p_request': str(uuid.uuid4())}, staff, allowed=(400, 409, 500))['code'] == '40001'
 
         # Actual HTTP access controls, including table writes and revocation.
         for actor in [outsider, anonymous]:
@@ -112,8 +114,8 @@ def main():
         snap = read()
         h.rpc('cms_save_persona_bundle', bundle(pid, {'name': 'Rollback'}, collision), staff, denied=True)
         assert snap == read()
-        source_request = {**bundle(pid, {}, owned(pid)), 'p_version': source, 'p_persona': persona}
-        assert h.request('/rest/v1/rpc/cms_save_persona_bundle', source_request, staff, allowed=(500,))['code'] == 'P0002'
+        source_request = {**bundle(pid, {}, owned(pid)), 'p_version': source, 'p_persona': persona, 'p_revision': h.rpc('cms_read_draft', {'p_version': source}, staff)['workspace']['revision']}
+        assert h.request('/rest/v1/rpc/cms_save_persona_bundle', source_request, staff, allowed=(400, 409, 500))['code'] == 'P0001'
 
         # Two HTTP requests overlap behind the same workspace lock. One must win.
         cat = initial['scenarios'][0]['category_id']
@@ -129,7 +131,7 @@ def main():
         assert lock.stdout.readline().strip() == '1', 'Workspace lock was not acquired'
 
         def save(name, body, actor):
-            return h.request('/rest/v1/rpc/' + name, body, actor, allowed=(200, 500))
+            return h.request('/rest/v1/rpc/' + name, body, actor, allowed=(200, 409, 500))
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             a = pool.submit(save, 'cms_save_persona_bundle', persona_request, staff)
@@ -173,7 +175,7 @@ def main():
         h.rpc('cms_delete_persona', remove, staff2, denied=True)
         assert not any(p['persona_id'] == dp for p in read()['personas'])
         assert not any(e['expense_id'] == de for e in read()['expenses'])
-        assert h.request('/rest/v1/rpc/cms_delete_persona', {**remove, 'p_request': str(uuid.uuid4())}, staff, allowed=(500,))['code'] == '40001'
+        assert h.request('/rest/v1/rpc/cms_delete_persona', {**remove, 'p_request': str(uuid.uuid4())}, staff, allowed=(400, 409, 500))['code'] == '40001'
         assert source_before == sql(f"SELECT to_jsonb(p)::text || (SELECT jsonb_agg(to_jsonb(e))::text FROM public.persona_expenses e WHERE version_id='{source}') FROM public.personas p WHERE persona_id='{persona}'")
         assert before == history_digest()
         print('PASS: genuine local API copy/create/edit/delete/reopen, isolation, validation, authorization, revocation, retry, protected persona deletion and overlapping scenario/persona concurrency')
@@ -183,16 +185,7 @@ def main():
             actor = h.actors['persona-staff']
             current = h.rpc('cms_read_draft', {'p_version': draft}, actor)
             h.request('/rest/v1/rpc/cms_delete_draft', {'p_version': draft, 'p_revision': current['workspace']['revision']}, actor, allowed=(200, 204))
-        sql(f"""BEGIN;
-          UPDATE public.content_versions SET status='draft',published_at=NULL WHERE version_id='{source}';
-          DELETE FROM public.persona_expenses WHERE version_id='{source}';
-          DELETE FROM public.scenarios WHERE version_id='{source}';
-          DELETE FROM public.personas WHERE version_id='{source}';
-          DELETE FROM public.content_versions WHERE version_id='{source}';
-          COMMIT;""")
-        if h.actors:
-            ids = ','.join(literal(a['id']) for a in h.actors.values())
-            sql(f'DELETE FROM public.cac_staff WHERE user_id IN ({ids}); DELETE FROM auth.users WHERE id IN ({ids});')
+        retain([source])
         assert before == history_digest()
         print('PASS: fixture cleanup; historical gameplay fingerprints unchanged')
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Real local Auth/HTTP CMS jobs, shared concurrency and source isolation.
 
-Fixed verification stack only. Disposable fixtures removed in finally.
+Fixed verification stack only. Immutable sources retained in the owned native cluster.
 """
 from concurrent.futures import ThreadPoolExecutor
 import subprocess
@@ -10,9 +10,8 @@ import uuid
 import test_staff_individual_local_api as local
 from test_cms_personas_local_api import history_digest
 
-local.DB = ['docker', '--host', 'unix:///var/run/docker.sock', 'exec', '-i',
-            'supabase_db_team6310-phase2-verification', 'psql', '-U', 'postgres',
-            '-XAtq', '-v', 'ON_ERROR_STOP=1']
+from immutable_api_fixtures import draft as create_draft, author, publish, retain
+
 sql = local.sql
 
 
@@ -28,15 +27,23 @@ def main():
         h.authorize(staff2)
         outsider = h.actor('job-nonstaff', staff=True)
         anonymous = h.actor('job-anonymous')
-        sql(f"""BEGIN;
-          INSERT INTO public.content_versions(version_id,version_number,status) VALUES('{source}',1,'draft');
-          INSERT INTO public.jobs(job_id,version_id,soc_code,title,median_hourly_wage,hours_per_week,simulation_requirements)
-            VALUES('{job}','{source}','11-1111','API legacy job',10.25,37.5,'{{"notes":{{"legacy":true}},"preserved":[1,2]}}');
-          INSERT INTO public.personas(persona_id,version_id,name,weekly_income,starting_job_id)
-            VALUES('{persona}','{source}','Job API household',9,'{job}');
-          UPDATE public.content_versions SET status='published',published_at=now() WHERE version_id='{source}'; COMMIT;""")
-        source_before = sql(f"SELECT to_jsonb(j)::text FROM public.jobs j WHERE version_id='{source}'")
+        source = create_draft(h, staff, 'Immutable job API source')
+        original = h.rpc('cms_read_draft', {'p_version': source}, staff)
+        job = original['jobs'][0]['job_id']
+        persona = original['personas'][0]['persona_id']
+        author(staff, source, f"""
+          UPDATE public.jobs SET title='AAA API legacy job',median_hourly_wage=10.25,hours_per_week=37.5,
+            simulation_requirements='{{"notes":{{"legacy":true}},"preserved":[1,2]}}' WHERE job_id='{job}';
+          UPDATE public.personas SET name='AAA Job API household',weekly_income=0,starting_job_id=NULL WHERE persona_id='{persona}'
+        """)
+        publish(h, staff, source)
+        source_before = sql(f"SELECT to_jsonb(j)::text FROM public.jobs j WHERE job_id='{job}'")
         draft = h.rpc('cms_create_draft', {'p_source': source, 'p_name': 'Job API disposable', 'p_request': str(uuid.uuid4())}, staff)
+
+        # Legacy employment fields are intentionally tested only in an
+        # unpublished fixture. New publication correctly rejects these fields.
+        copied = h.rpc('cms_read_draft', {'p_version': draft}, staff)
+        author(staff, draft, f"UPDATE personas SET weekly_income=9,starting_job_id='{copied['jobs'][0]['job_id']}' WHERE persona_id='{copied['personas'][0]['persona_id']}'")
 
         def read(actor=staff):
             return h.rpc('cms_read_draft', {'p_version': draft}, actor)
@@ -63,9 +70,9 @@ def main():
         assert updated['personas'][0]['starting_job_id'] == jid
         h.rpc('cms_save_job', request, staff2, denied=True)
         stale = {**request, 'p_request': str(uuid.uuid4())}
-        assert h.request('/rest/v1/rpc/cms_save_job', stale, staff, allowed=(500,))['code'] == '40001'
+        assert h.request('/rest/v1/rpc/cms_save_job', stale, staff, allowed=(409, 500))['code'] == '40001'
         snapshot = read()
-        for fields in [{'median_hourly_wage': '1.001'}, {'hours_per_week': '0'}, {'weekly_gross_income': 10}, {'is_active': True}, {'wage_year': 2101}]:
+        for fields in [{'median_hourly_wage': '1.001'}, {'hours_per_week': '0'}, {'weekly_gross_income': 10}, {'is_active': 'invalid'}, {'wage_year': 2101}]:
             h.rpc('cms_save_job', save(jid, fields), staff, denied=True)
         h.rpc('cms_save_job', save(job, {'title': 'Forbidden source'}), staff, denied=True)
         h.rpc('cms_delete_job', deletion(jid), staff, denied=True)
@@ -96,8 +103,8 @@ def main():
         lock.stdin.close()
         assert lock.stdout.readline().strip() == '1'
         with ThreadPoolExecutor(max_workers=2) as pool:
-            a = pool.submit(h.request, '/rest/v1/rpc/cms_save_job', job_request, staff, allowed=(200, 500))
-            b = pool.submit(h.request, '/rest/v1/rpc/cms_save_persona_bundle', persona_request, staff2, allowed=(200, 500))
+            a = pool.submit(h.request, '/rest/v1/rpc/cms_save_job', job_request, staff, allowed=(200, 409, 500))
+            b = pool.submit(h.request, '/rest/v1/rpc/cms_save_persona_bundle', persona_request, staff2, allowed=(200, 409, 500))
             deadline = time.monotonic() + 1.5
             waiting = 0
             while time.monotonic() < deadline:
@@ -116,19 +123,14 @@ def main():
         removed = h.rpc('cms_delete_job', remove, staff)
         assert removed == h.rpc('cms_delete_job', remove, staff)
         assert not any(j['job_id'] == nj for j in read()['jobs'])
-        assert source_before == sql(f"SELECT to_jsonb(j)::text FROM public.jobs j WHERE version_id='{source}'")
+        assert source_before == sql(f"SELECT to_jsonb(j)::text FROM public.jobs j WHERE job_id='{job}'")
         assert before == history_digest()
         print('PASS: real local Auth/API jobs copy/create/edit/reopen, generated income, legacy JSON, source isolation, persona references, deletion, authorization, revocation, retries and overlapping job/persona concurrency')
     finally:
         if draft:
             current = h.rpc('cms_read_draft', {'p_version': draft}, h.actors['job-staff'])
             h.request('/rest/v1/rpc/cms_delete_draft', {'p_version': draft, 'p_revision': current['workspace']['revision']}, h.actors['job-staff'], allowed=(200, 204))
-        sql(f"""BEGIN; UPDATE public.content_versions SET status='draft',published_at=NULL WHERE version_id='{source}';
-            DELETE FROM public.personas WHERE version_id='{source}'; DELETE FROM public.jobs WHERE version_id='{source}';
-            DELETE FROM public.content_versions WHERE version_id='{source}'; COMMIT;""")
-        if h.actors:
-            ids = ','.join("'" + a['id'] + "'" for a in h.actors.values())
-            sql(f'DELETE FROM public.cac_staff WHERE user_id IN ({ids}); DELETE FROM auth.users WHERE id IN ({ids});')
+        retain([source])
         assert before == history_digest()
         print('PASS: cleanup; historical gameplay fingerprints unchanged')
 

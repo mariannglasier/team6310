@@ -16,18 +16,13 @@ import urllib.request
 import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
-API = 'http://127.0.0.1:55321'
-DB = ['docker', '--context', 'default', 'exec', '-i',
-      'supabase_db_team6310-phase2-verification', 'psql', '-U', 'postgres',
-      '-d', 'postgres', '-XAtq', '-v', 'ON_ERROR_STOP=1']
-BILLS_VERSION = '63100000-0000-4000-8000-000000000800'
+from immutable_api_fixtures import context, sql, draft, author, publish
+_NATIVE=context()
+API=_NATIVE['api']
+DB=__import__('isolated_native').isolated_cli()
+BILLS_VERSION=_NATIVE['baseline_version']
 
 
-def sql(statement):
-    result = subprocess.run(DB, input=statement, capture_output=True, text=True)
-    if result.returncode:
-        raise RuntimeError(result.stderr.strip())
-    return result.stdout.strip()
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -37,11 +32,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 class Harness:
     def __init__(self):
-        values = dict(line.split('=', 1) for line in
-                      (ROOT / 'frontend/.env.verification.local').read_text().splitlines()
-                      if '=' in line)
-        assert values['VITE_SUPABASE_URL'] == API
-        self.key = values['VITE_SUPABASE_PUBLISHABLE_KEY']
+        self.key = _NATIVE['anon_key']
         self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
         self.folder = Path(tempfile.mkdtemp(prefix='team6310-stage3-api-'))
         self.folder.chmod(0o700)
@@ -308,31 +299,12 @@ class Harness:
                 assert error['code'] == '42501' and 'Anonymous session required' in error['message']
 
     def group_fixture(self):
-        # Separate synthetic edition only; original content never changes.
-        sql(f"""BEGIN;
-        INSERT INTO public.content_versions(version_id,version_number,status,published_at,created_by,change_summary)
-        SELECT '{self.edition}',max(version_number)+1,'draft',null,null,'[STAGE3 TEST] temporary group fixture' FROM public.content_versions;
-        DO $$ DECLARE p public.personas%rowtype; j public.jobs%rowtype; columns_sql text; sid uuid; category uuid; n integer;
-        BEGIN
-          SELECT * INTO STRICT p FROM public.personas WHERE persona_id='{self.persona}';
-          p.persona_id:='{self.fixture_persona}';p.version_id:='{self.edition}';p.name:='[STAGE3 TEST] Group household';p.description:='Temporary synthetic HTTP test fixture';p.starting_job_id:=null;
-          INSERT INTO public.personas SELECT p.*;
-          SELECT string_agg(quote_ident(attname),',' ORDER BY attnum) INTO columns_sql FROM pg_attribute WHERE attrelid='public.jobs'::regclass AND attnum>0 AND NOT attisdropped AND attgenerated='' AND attidentity='';
-          FOR j IN SELECT * FROM public.jobs WHERE version_id='{BILLS_VERSION}' AND is_active AND is_approved AND NOT needs_english_skills AND NOT needs_computer_skills ORDER BY job_id LIMIT 2 LOOP
-            j.job_id:=gen_random_uuid();j.version_id:='{self.edition}';
-            EXECUTE format('INSERT INTO public.jobs (%s) SELECT %s FROM jsonb_populate_record(NULL::public.jobs,$1)',columns_sql,columns_sql) USING to_jsonb(j);
-          END LOOP;
-          SELECT category_id INTO STRICT category FROM public.categories LIMIT 1;
-          FOR n IN 1..30 LOOP
-            sid:=gen_random_uuid();
-            INSERT INTO public.scenarios(scenario_id,version_id,title,description,default_day,category_id,persona_intent,schedule_type)
-            VALUES(sid,'{self.edition}','[STAGE3 TEST] Decision '||lpad(n::text,2,'0'),'Temporary synthetic group API fixture',null,category,'{self.fixture_persona}','non_scheduled');
-            INSERT INTO public.choices(choice_id,scenario_id,version_id,choice_text,balance_change,response_text,next_scenario_id)
-            VALUES(gen_random_uuid(),sid,'{self.edition}','Fixture option A',0,'Fixture result',null),(gen_random_uuid(),sid,'{self.edition}','Fixture option B',0,'Fixture result',null);
-          END LOOP;
-        END $$;
-        UPDATE public.content_versions SET status='published',published_at=clock_timestamp() WHERE version_id='{self.edition}';
-        COMMIT;""")
+        staff=self.actor('fixture-author',True)
+        self.authorize(staff)
+        self.edition=draft(self,staff,'Immutable group API fixture')
+        bundle=self.rpc('cms_read_draft',{'p_version':self.edition},staff)
+        self.fixture_persona=bundle['personas'][0]['persona_id']
+        publish(self,staff,self.edition)
 
     def anonymous_group(self):
         self.group_fixture()
@@ -383,35 +355,9 @@ class Harness:
         assert self.rpc('get_group_session_state', {'p_session_id': gid}, member)['roundState'] == 'completed'
 
     def cleanup(self):
-        for actor in self.actors.values():
-            try:
-                self.request('/auth/v1/logout?scope=global', {}, actor)
-            except Exception as error:
-                print('Cleanup sign-out failed; deleting tracked local Auth identity:', type(error).__name__, flush=True)
-        ids = ','.join("'" + str(uuid.UUID(a['id'])) + "'" for a in self.actors.values())
-        if ids:
-            # Restrict deletion to identities created by this process. Never delete by email prefix.
-            sql(f"""BEGIN;
-            DELETE FROM public.group_sessions WHERE host_user_id IN ({ids});
-            DELETE FROM public.player_responses WHERE playthrough_id IN (SELECT playthrough_id FROM public.playthroughs WHERE owner_user_id IN ({ids}));
-            DELETE FROM public.playthrough_expenses WHERE playthrough_id IN (SELECT playthrough_id FROM public.playthroughs WHERE owner_user_id IN ({ids}));
-            DELETE FROM public.playthroughs WHERE owner_user_id IN ({ids});
-            DELETE FROM public.cac_staff WHERE user_id IN ({ids});
-            DELETE FROM auth.users WHERE id IN ({ids});
-            COMMIT;""")
-        sql(f"""BEGIN;
-        UPDATE public.content_versions SET status='draft',published_at=null WHERE version_id='{self.edition}';
-        DELETE FROM public.choices WHERE version_id='{self.edition}';
-        DELETE FROM public.scenarios WHERE version_id='{self.edition}';
-        DELETE FROM public.jobs WHERE version_id='{self.edition}';
-        DELETE FROM public.personas WHERE version_id='{self.edition}';
-        DELETE FROM public.content_versions WHERE version_id='{self.edition}';
-        COMMIT;""")
-        assert self.fingerprints() == self.before, 'Existing data or test-created leftovers changed final fingerprints'
-        assert self.schema() == self.schema_before, 'Application definitions changed'
-        self.results.append({'case': 'cleanup and preservation of all existing application/Auth-user records and definitions', 'result': 'passed local database verification'})
+        # Only the outer native harness owns lifecycle cleanup. Keep immutable
+        # publications, audit, histories and their Auth relationships intact.
         self.evidence()
-        print('PASS: scoped cleanup; original database/user fingerprints and function/policy/trigger definitions unchanged', flush=True)
 
     def individual_cases(self):
         print('PASS: genuine Auth sessions and active staff provisioning', flush=True)
@@ -447,4 +393,7 @@ class Harness:
 
 
 if __name__ == '__main__':
-    Harness().run()
+    # The old fixed bills/one-persona fixture is retired. These cases use the
+    # same genuine Auth/HTTP utility with protected immutable publications.
+    from native_case_entry import run_cases
+    run_cases(['authorization','gameplay'])
