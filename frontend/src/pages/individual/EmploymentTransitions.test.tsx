@@ -78,13 +78,14 @@ function show(state: Walkthrough) {
     scenarioIncome: usdCents(0),
     scenarioCharged: usdCents(0),
   }
-  render(
+  const view = render(
     <MemoryRouter>
       <SetupProvider>
         <EmploymentPanel run={saved.run} bills={bills} onCommit={commit} />
       </SetupProvider>
     </MemoryRouter>,
   )
+  return { ...view, saved, bills }
 }
 beforeEach(() => {
   vi.clearAllMocks()
@@ -285,3 +286,28 @@ it.each([2, 3])(
     ).toBeDisabled()
   },
 )
+
+it('enters the Day 1 placeholder after the application result commits without a scenario', async () => {
+  const user = userEvent.setup()
+  const next = snapshot({ ...base, stage: 'day', day: 1 }, 2)
+  next.run = { ...next.run, employmentState: { revision: next.revision } }
+  vi.mocked(submitEmployment).mockResolvedValue(next)
+  const view = show({ ...base, stage: 'application-result', day: 1 })
+  await user.click(await screen.findByRole('button', { name: 'Start Day 1' }))
+  await waitFor(() => expect(commit).toHaveBeenCalledWith(next))
+  expect(screen.queryByText('No more decisions today.')).toBeNull()
+  view.rerender(
+    <MemoryRouter>
+      <SetupProvider>
+        <EmploymentPanel
+          run={view.saved.run}
+          bills={{ ...view.bills, run: next.run }}
+          onCommit={commit}
+        />
+      </SetupProvider>
+    </MemoryRouter>,
+  )
+  expect(await screen.findByText('No more decisions today.')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled()
+  expect(screen.queryByText(/Action rejected by the server/)).toBeNull()
+})

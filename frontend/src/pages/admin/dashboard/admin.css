@@ -651,3 +651,453 @@ button.admin-stat:hover {
     padding: 1rem;
   }
 }
+
+.cms-workspace {
+  display: grid;
+  gap: 1.5rem;
+}
+.cms-controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2rem;
+  border: 1px solid var(--divider);
+  border-radius: 12px;
+  padding: 1.5rem;
+}
+.cms-drafts,
+.cms-editor-fields {
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+}
+.cms-editor-fields {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.cms-columns {
+  display: grid;
+  grid-template-columns: minmax(240px, 1fr) minmax(0, 2fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+.cms-columns > section {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.cms-draft-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.cms-library {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  max-height: 65vh;
+  overflow: auto;
+}
+.cms-library button {
+  width: 100%;
+  text-align: left;
+  padding: 1rem;
+  border: 0;
+  border-bottom: 1px solid var(--divider);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+}
+.cms-library button span {
+  display: block;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+.cms-library button[aria-current='true'],
+.cms-library button:hover {
+  background: var(--accent-surface);
+}
+@media (max-width: 760px) {
+  .cms-columns,
+  .cms-controls {
+    grid-template-columns: 1fr;
+  }
+  .cms-library {
+    max-height: 35vh;
+  }
+}
+.cms-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid var(--divider);
+}
+.cms-header h1 {
+  font-size: 2rem;
+  margin: 0 0 0.4rem;
+}
+.cms-inline {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+.cms-draft-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+}
+.cms-draft-list li {
+  display: grid;
+  gap: 0.4rem;
+  padding: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--divider);
+  border-radius: 12px;
+}
+.cms-choice {
+  padding: 1rem;
+}
+.cms-choice summary {
+  cursor: pointer;
+  padding: 0.5rem 0;
+}
+.cms-choice summary span {
+  display: block;
+  margin-top: 0.35rem;
+}
+.cms-choice details[open] .cms-editor-fields {
+  padding-top: 1rem;
+  border-top: 1px solid var(--divider);
+}
+.cms-choice-section {
+  display: grid;
+  gap: 1rem;
+  border-top: 1px solid var(--divider);
+  padding-top: 1.25rem;
+}
+.cms-choice-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.cms-columns .ui-field input,
+.cms-columns .ui-field textarea,
+.cms-columns .ui-field select {
+  border-color: var(--divider);
+  background: var(--surface);
+}
+@media (max-width: 760px) {
+  .cms-inline {
+    grid-template-columns: 1fr;
+  }
+}
+.cms-choice {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) 30px;
+  align-items: start;
+  gap: 0.5rem;
+  padding: 0.5rem;
+}
+.cms-choice-moves .ui-button {
+  min-height: 28px;
+  min-width: 28px;
+  padding: 0.15rem;
+  font-size: 0.875rem;
+}
+.cms-choice-moves {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+.cms-choice summary span {
+  display: inline;
+  margin-left: 0.5rem;
+  font-size: 0.8rem;
+}
+.cms-save-controls {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.cms-unsaved {
+  font-weight: 700;
+  color: #754400;
+  background: #fff3cd;
+  border-radius: 6px;
+  padding: 0.35rem 0.6rem;
+}
+
+.cms-draft-list li {
+  position: relative;
+  padding-top: 2.5rem;
+}
+.cms-draft-delete {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.4rem;
+}
+.cms-scenario-item {
+  position: relative;
+}
+.cms-library .cms-scenario-item > button:first-child {
+  padding-right: 2.5rem;
+}
+.cms-library .cms-scenario-delete {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+  width: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--border);
+}
+.cms-library .cms-scenario-delete:hover,
+.cms-library .cms-scenario-delete:focus-visible {
+  color: var(--primary);
+  background: transparent;
+}
+.cms-facts {
+  display: grid;
+  gap: 1rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--divider);
+}
+.cms-fact {
+  display: grid;
+  gap: 1rem;
+}
+.cms-fact h4 {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.cms-fact pre {
+  max-width: 100%;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.8rem;
+}
+.cms-fact-eligibility {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+/* Exact palette and rule expression from the gameplay financial tracking scope.
+   Gameplay chooses color by displayed position, not by role. */
+.cms-facts {
+  --finance-blue: #dcebf9;
+  --finance-green: #e6eadc;
+  --finance-rule: color-mix(in srgb, #0f4e7c 18%, transparent);
+}
+.cms-facts .cms-fact.scenario-facts__card {
+  position: relative;
+  display: block;
+  padding: 1rem;
+  border-color: var(--finance-rule);
+  background: var(--finance-blue);
+  color: #10121a;
+}
+.cms-facts .cms-fact.cms-fact--second {
+  background: var(--finance-green);
+}
+.cms-fact-remove {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+}
+.cms-fact-details > summary {
+  padding-right: 1.5rem;
+  cursor: pointer;
+}
+.cms-fact-summary,
+.cms-fact-preview {
+  display: block;
+  font-size: 0.875rem;
+  margin-top: 0.35rem;
+  overflow-wrap: anywhere;
+}
+.cms-fact-preview {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.cms-fact-details > .cms-editor-fields {
+  margin-top: 1rem;
+}
+
+/* Keep the read-only expense table inside its scroll container on narrow screens. */
+.cms-persona-editor .cms-editor-fields > section,
+.cms-persona-editor .admin-card__header > div {
+  min-width: 0;
+}
+.cms-persona-editor .admin-card__header strong {
+  overflow-wrap: anywhere;
+}
+
+.cms-persona-finances {
+  align-items: start;
+}
+
+.cms-persona-avatar {
+  display: block;
+  width: 3rem;
+  height: 3rem;
+  flex-shrink: 0;
+}
+.cms-persona-avatar .persona-avatar {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+}
+.cms-expenses {
+  display: grid;
+  gap: 0.75rem;
+}
+.cms-expense {
+  position: relative;
+  min-width: 0;
+  padding: 0.85rem;
+}
+.cms-expense-remove {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+}
+.cms-expense summary {
+  padding-right: 1.75rem;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.cms-expense summary .admin-muted {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.8rem;
+}
+.cms-expense .cms-editor-fields {
+  margin-top: 1rem;
+}
+
+.cms-save-status {
+  display: grid;
+  gap: 0.25rem;
+  justify-items: start;
+}
+.cms-info-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+/* The heading and its information button share the same baseline/section rule. */
+.cms-expenses > .cms-info-heading {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--divider);
+}
+.cms-info-heading > h4 {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.cms-job-section {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+/* Three workspace tabs and job forms must shrink within narrow screens. */
+.cms-workspace > * {
+  min-width: 0;
+}
+.cms-job-section {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.cms-job-section > h4,
+.cms-job-section > .ui-field:has(textarea) {
+  grid-column: 1 / -1;
+}
+@media (max-width: 760px) {
+  .cms-job-section {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.cms-publication-launch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+.cms-publication-report {
+  flex-basis: 100%;
+  order: -1;
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.cms-publication-report summary {
+  cursor: pointer;
+  padding-block: 0.5rem;
+}
+/* Use the existing CMS red/amber badge palette for readable severity. */
+.cms-publication-category {
+  border: 1px solid;
+  border-radius: 0.5rem;
+  padding: 0.25rem 0.75rem;
+}
+.cms-publication-category--blocker {
+  color: #8f1e18;
+  background: #fdeceb;
+  border-color: #f0b8b4;
+}
+.cms-publication-category--warning {
+  color: #5c3d00;
+  background: #fff1cf;
+  border-color: #efd28b;
+}
+.cms-publication-category > summary {
+  font-weight: 700;
+}
+.cms-publication-findings {
+  margin-inline-start: 0.65rem;
+  padding-inline-start: 0.75rem;
+  border-inline-start: 2px solid currentColor;
+}
+.cms-publication-finding {
+  border-top: 1px solid currentColor;
+}
+.cms-publication-finding:first-child {
+  border-top: 0;
+}
+.cms-publication-locations {
+  display: block;
+  font-size: 0.85rem;
+  margin-top: 0.2rem;
+}
+.cms-publication-explanation {
+  color: var(--text-primary);
+  background: var(--surface, #fff);
+  border-radius: 0.25rem;
+  padding: 0.5rem 0.75rem;
+  margin-bottom: 0.5rem;
+}
+.cms-publication-explanation p {
+  margin-top: 0;
+}
