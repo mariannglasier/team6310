@@ -127,7 +127,7 @@ absent aliases are not public APIs to preserve, and none is granted or installed
 
 ## Hosted-specific CMS adaptations
 
-Only CMS definitions are adapted:
+CMS definitions and the explicitly approved individual routing trigger are adapted:
 
 1. `cms_private.publication_route` excludes the **actual capped individual bill
    occurrence days**, using the existing `public.capped_bill_schedule`.
@@ -152,6 +152,51 @@ these changes do not impose an individual cap on group play. V2's deliberate exc
 of group hashes from canonical publication gating remains; owner verification checks
 all stored runtime identities and group behavior still needs separate regression tests.
 
+## Included individual publication routing correction
+
+The renderer reads the committed [standalone correction](sql/fix_individual_cms_publication_routing.sql)
+from commit `e65472a` directly, rather than copying or redesigning it. The original
+thirteen CMS migrations and the standalone correction/migration remain unchanged.
+The eventual single-file installation now includes:
+
+- `public.individual_scenario_candidates(uuid,uuid,integer,boolean)`, with client
+  execution revoked, installed before its SQL-language callers.
+- The exact corrected `public.manage_scheduled_scenario_progression()` definition,
+  using shared eligibility and the existing null-scenario placeholder behavior.
+- Corrected `cms_private.publication_route`, `cms_private.publication_rule`, and
+  `public.cms_publication_preflight`, retaining the existing checklist and blockers
+  for malformed reachable content and missing ordinary answers.
+
+There is no edition-wide metadata routing switch in the installed selector.
+Unassigned scenarios do not become global. Persona assignment, employment gating,
+metadata restrictions, bill precedence and no-repeat checks remain as committed.
+
+The installer preserves its existing hosted adaptations: capped bill occurrence
+analysis (the sole difference from the standalone route helper), private-schema
+foreign-key inspection, source-binding exclusion, D019 retirement checks, hosted
+validator identity, price information and publisher timestamp protections. No
+source-refresh proposal or gameplay RPC other than the routing trigger is changed.
+
+The routing runtime hash changes from `045c1c74b6d3cd9633129fd3f5f2821e` to
+`a22007c5fcae17ea92de82aab53eadfb`; the new eligibility helper is pinned to
+`0bbcd309b2278b09c94386c01f2ef60a`. These are offline predictions of PostgreSQL's
+canonical function definitions from the literal committed bodies, not hashes
+captured from arbitrary installed functions. Execution must confirm that formatting
+assumption; a mismatch aborts installation. Other runtime hashes, including the
+proposed publisher hash, are unchanged. The old hosted trigger hash/owner/ACL
+assertion remains in the initial schema-drift check.
+
+Preservation comparison permits only the checked trigger definition hash to change;
+its owner/ACL and trigger binding must still match. The new helper is explicitly
+verified for owner/access/runtime identity and recorded in installed definitions.
+The receipt records old/new routing hashes as well as the publisher change.
+
+This integration was validated offline only. It does not repeat or supersede the
+standalone fix's prior local gameplay tests. No SQL was executed during installer
+integration. The unconditional release gate is unchanged: this remains blocked
+from deployment, including until the complete combined installer has passed an
+authorized isolated rehearsal and the other release prerequisites.
+
 ## Existing objects modified by a future approved installation
 
 The current gated candidate reaches none of these changes.
@@ -161,8 +206,9 @@ The current gated candidate reaches none of these changes.
 | `public.content_versions` | Add `cms_managed boolean NOT NULL DEFAULT false`; existing rows remain non-CMS. No edition IDs/numbers/statuses/payloads are updated. |
 | `public.content_versions` | Add unique `content_versions_number_unique` index after duplicate/capacity checks; add `cms_version_guard` trigger for shared allocation and protected CMS lifecycle. |
 | Twelve edition-owned tables | Add `cms_content_guard` trigger. All published owned content is immutable, including automatic descendants. CMS drafts require active staff; automatic drafts retain maintenance writes. Existing guards and public RLS remain. |
-| `public.publish_scenario_source_edition(jsonb)` | Sole proposed existing-function replacement: assert captured D019 body/owner/ACL, install the bound-update publisher, retain owner and grants. Still gated and untested. |
+| `public.publish_scenario_source_edition(jsonb)` | Proposed publisher replacement: assert captured D019 body/owner/ACL, install the bound-update publisher, retain owner and grants. Still gated and untested. |
 | `public.content_versions` | Add `source_refresh_freeze_version` to reject published metadata changes. Replace old repair SQL's trailing UPDATE with the reviewed summary-before-publication call pattern. |
+| `public.manage_scheduled_scenario_progression()` | Incorporate the committed individual routing correction exactly; retain ownership, ACLs and trigger binding. Its old hosted definition remains an installation precondition. |
 | PostgREST schema cache | Transactional `NOTIFY pgrst,'reload schema'` after successful verification. No refresh worker is invoked. |
 
 The new allocator serializes all edition INSERTs using the automatic publisher's
@@ -171,10 +217,10 @@ writers use the same allocator; CMS transitions additionally require an actor/re
 request/transaction-bound permit. This is necessary protection, not sufficient proof
 that automatic publication preserves authored content.
 
-Apart from that explicit publisher-body replacement and additive guards, no existing
+Apart from the explicit publisher and routing-trigger replacements and additive guards, no existing
 function body, owner, grant, policy, trigger definition, default privilege, Auth relationship,
 scheduled job or ledger row is intentionally modified. D019 retirement is preserved;
-the group $60 code is unchanged. The receipt records the publisher difference explicitly.
+the group $60 code is unchanged. The receipt records both publisher and routing differences explicitly.
 
 ## New objects
 
@@ -235,7 +281,7 @@ is excluded from both hashes. The new unique index and CMS triggers are checked
 separately rather than treated as unwanted changes.
 
 The SQL compares fingerprints before COMMIT and rejects differences outside the
-exact checked publisher replacement and added immutable-version guard. It does not
+exact checked publisher and routing-trigger replacements, the new eligibility helper, and the added immutable-version guard. It does not
 hard-code the old gameplay counts as deployment prerequisites: active gameplay and
 automatic refresh can legitimately advance them before a future release. The observed
 14 editions, 2,208 scenarios, 56 personas, 112 jobs, 530 expenses and 3,665 facts remain
@@ -334,9 +380,9 @@ git diff --check
 ```
 
 The renderer uses the existing Python `sqlparse` 0.4.4 package, resolves final source definitions, folds patches, and verifies pinned
-original source checksums. Six lexical/static tests check deterministic rendering,
-the pre-DDL unconditional gate, no existing gameplay-function replacement, no
-top-level destructive data writes, exactly one guarded publisher replacement, the
+original source checksums and imports the committed routing correction. Ten lexical/static tests check deterministic rendering,
+the pre-DDL unconditional gate, only the exact approved routing-trigger and publisher replacements, no
+top-level destructive data writes, exactly one guarded publisher replacement and one committed routing-trigger replacement, the
 final RPC signatures/security and hosted CMS adaptations. Negative cases inject an
 unapproved publisher replacement, remove the gate,
 or insert an existing-data UPDATE and must fail validation.
