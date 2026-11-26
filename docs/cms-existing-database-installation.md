@@ -446,3 +446,30 @@ Before release, a separately authorized clone must prove:
   failures/carry-forward, and unchanged Explorer operation.
 
 Successful parsing alone would not satisfy any of these execution criteria.
+
+## Native verification update — November 26, 2026
+
+[Native verification and rollout evidence](numerical-refresh-native-verification.md)
+now records actual PostgreSQL 17.11/Auth/PostgREST gameplay, authorization,
+concurrency and recovery tests. The installer-body rehearsal **did not pass** its
+final pinned-runtime check: seven reconstructed group-function definitions differ
+from the captured reference. All failed installation work rolled back. Neither
+that reference nor the unconditional release gate was changed. Earlier statements
+that no native environment or isolated restoration test was available refer to
+prior checkpoints; no hosted installation or hosted recovery is established.
+
+### Seven-function hash resolution — November 26, 2026
+
+Renewed read-only hosted catalog inspection confirmed all seven original group
+hashes and permissions. The native reconstruction had normalized CRLF function
+body endings to LF. The fixture now preserves the captured bytes after proving
+complete normalized-definition and authorization equality. No approved hash,
+hosted reference, installer SQL, original migration or release gate changed.
+
+The corrected disposable **installer body** passes runtime/preservation checks,
+receipt verification and archive restoration. The subsequent real native API,
+concurrency, worker and individual/group gameplay suite also passes against that
+installed body. This does not verify the unedited production precondition prefix:
+the synthetic target still rejects the original artifact, and the unconditional
+gate stays intact. See the updated [native evidence](numerical-refresh-native-verification.md)
+for exact scope, artifacts, read-only connection evidence and rollout limits.

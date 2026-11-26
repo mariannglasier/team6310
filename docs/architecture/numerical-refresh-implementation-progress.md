@@ -90,3 +90,33 @@ Frontend verification includes formatting, lint, type checking, tests and build.
 - SQL and the new worker have a new payload contract. A future rollout must coordinate the reviewed SQL and worker changes; an old deployed worker sending a catalog will fail closed. No deployment is authorized here, and the installer gate remains mandatory.
 - Existing fact presentation, job metadata and `scenario_edition_prices.source_snapshot` remain authored/historical values. Fresh observations and effective-value provenance live separately. The unchanged legacy `get_edition_price_updates(uuid)` still reads that historical snapshot; it must not be represented as a view of new maintenance observations. No repository frontend caller currently uses it. Any future presentation change needs review under the ownership contract.
 - Full preservation-clone installation, verified backup/restoration, complete gameplay regression and hosted reconciliation remain separate prerequisites. The captured reference and runtime contract must not be refreshed from an arbitrary database to bypass drift.
+
+## Native verification follow-up — November 26, 2026
+
+The subsequent engineering phase established actual native PostgreSQL 17.11,
+Supabase Auth and PostgREST tests, converted immutable API fixtures, concurrency,
+worker retry, authorization and individual/group Day 30 verification. Those tests
+passed. A disposable installer-body rehearsal and independent archive restore were
+also executed; the installer still **fails** pinned group-runtime verification and
+its unconditional gate remains byte-identical. The earlier native-environment
+limitations above describe the preceding checkpoint, not current availability.
+See [the native verification evidence and explicit rollout checklist](../numerical-refresh-native-verification.md)
+for exact executed evidence, failures, remaining baseline limitations and separate
+approval requirements. No existing/hosted database, schedule or deployment changed.
+
+### Seven runtime hashes resolved — November 26, 2026
+
+The user renewed read-only hosted access. The seven original group-function hashes
+and permissions are unchanged; discrepancies were exclusively CRLF/LF function
+body bytes in the reconstructed native fixture. Exact definitions are retained in
+`supabase/tests/fixtures/hosted-group-runtime-20261126.json`; fixture loading checks
+complete normalized equality, original hashes and authorization before preserving
+the captured bytes. No approved hashes or implementation SQL were changed.
+
+Both native reference-migration regressions and actual installed-body regressions
+passed. Installer-body verification now produces a valid receipt and matching
+runtime/preservation checks, and synthetic restoration passes. Hosted reads used
+explicit read-only transactions; no hosted write or application RPC was invoked.
+The unconditional installer gate remains byte-identical, and the full production
+precondition prefix/deployed worker contract remain outside this successful body
+rehearsal. Updated evidence and remaining approvals are in the linked native report.

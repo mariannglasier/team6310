@@ -67,6 +67,7 @@ jobs:
         run: |
           /tmp/cac-sql-python/bin/python tools/build_cms_installation.py --check
           /tmp/cac-sql-python/bin/python tools/test_cms_installation_artifact.py
+          /tmp/cac-sql-python/bin/python tools/test_hosted_group_runtime_fixture.py
           /tmp/cac-sql-python/bin/python -m pytest integrations/bls_oews/tests -q
           node --test integrations/game_data/*.test.mjs
       - name: Exercise disposable PostgreSQL functions and the offline Edge handler
