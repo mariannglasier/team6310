@@ -2,7 +2,7 @@
 -- STATUS: BLOCKED. The publisher compatibility gate below intentionally raises
 -- before ANY installation DDL. Do not delete/bypass it to install this candidate.
 -- Automatic refresh stays enabled. A proposed guarded publisher replacement is
--- embedded AFTER the retained gate; no gameplay function is replaced.
+-- embedded AFTER the retained gate, together with the verified routing correction.
 -- No installation SQL has been executed. This file is NOT release-ready.
 -- Target: project uucneyuspeqpygiucfvr; PostgreSQL 17.11 discovery 2026-11-25.
 -- Read docs/cms-existing-database-installation.md first. Backup and demonstrated
@@ -12,12 +12,13 @@
 -- postgres. Never run individual highlighted sections. No psql meta-commands.
 -- One explicit transaction; no concurrent indexes, extensions, reset or seed.
 -- Rows/IDs/obligations/numbers/ACLs survive unchanged. The captured publisher body
--- is the sole proposed existing-function replacement. Its old/new hashes and
+-- and routing trigger are the only existing-function replacements. Their hashes and
 -- before/after preservation snapshots are separately recorded.
 -- Re-execution/partial CMS state is rejected, never repaired or overwritten.
 -- The source files below are immutable references, NOT an execution manifest.
 
 
+-- Routing correction SHA256 fcdef4aa52b6506267d2f130d3ad3b7fb4fe7d64c1d18131c7c61b3f34a7f13b
 -- 20261117020650_cms_scenario_workspace.sql SHA256 e97e0857d3e35d78611102f3e4f8709f774d79b3f790649e61642657110e7fbb
 -- 20261117152243_cms_scenario_choices.sql SHA256 0e44598f0c06230c04d42aa4ef91a7191a18bb4469341f9fed43b885f5d614e3
 -- 20261117155926_cms_draft_deletion.sql SHA256 338f6e44da5c28e8af623b8ee2c5e3fabda809239a1055da7413b25252250a74
@@ -1047,8 +1048,59 @@ ALTER TABLE cms_private.installations ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON cms_private.installations FROM PUBLIC,anon,authenticated,service_role;
 
 
--- 5. Final RPCs and helpers. No existing gameplay function is replaced.
+-- 5. Final RPCs and helpers, including the committed routing trigger replacement.
 
+
+-- Reference: docs/sql/fix_individual_cms_publication_routing.sql; final definition (see adaptation audit).
+
+CREATE FUNCTION public.individual_scenario_candidates(v uuid,p uuid,d integer,employed boolean)
+RETURNS TABLE(scenario_id uuid,scheduled boolean)
+LANGUAGE sql STABLE SET search_path='' AS $eligibility$
+ SELECT s.scenario_id,s.schedule_type='scheduled'
+ FROM public.scenarios s
+ LEFT JOIN public.scenario_library_metadata m USING(scenario_id,version_id)
+ WHERE s.version_id=v AND s.persona_intent=p
+ AND (m.scenario_id IS NULL OR (m.enabled AND m.engine='ordinary'
+      AND (NOT m.requires_employment OR employed)))
+ AND ((s.schedule_type='scheduled' AND s.default_day=d)
+   OR (s.schedule_type='non_scheduled' AND m.library_key<>'D005'))
+$eligibility$;
+
+REVOKE ALL ON FUNCTION public.individual_scenario_candidates(uuid,uuid,integer,boolean) FROM PUBLIC,anon,authenticated,service_role;
+
+-- Reference: docs/sql/fix_individual_cms_publication_routing.sql; final definition (see adaptation audit).
+
+CREATE OR REPLACE FUNCTION public.manage_scheduled_scenario_progression() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE selected_id uuid;
+BEGIN
+ IF OLD.current_scenario_id IS NOT NULL
+ AND (NEW.current_day IS DISTINCT FROM OLD.current_day OR NEW.employment_state->>'stage'='complete')
+ AND NOT EXISTS(SELECT 1 FROM public.player_responses pr JOIN public.choices c ON c.choice_id=pr.choice_id
+ WHERE pr.playthrough_id=OLD.playthrough_id AND c.scenario_id=OLD.current_scenario_id AND pr.version_id=OLD.version_id)
+ THEN RAISE EXCEPTION 'Complete the current scenario before continuing'; END IF;
+ IF NEW.current_day IS DISTINCT FROM OLD.current_day THEN NEW.current_scenario_id:=NULL; END IF;
+ IF NEW.current_scenario_id IS NULL AND NEW.employment_state->>'stage'='day' AND NEW.status='active'
+ AND NEW.current_day BETWEEN 1 AND 30 AND NEW.current_day<>2
+ AND (NEW.current_day<>3 OR NEW.employment_state->>'hiredDay'='2') THEN
+   IF EXISTS(SELECT 1 FROM public.playthrough_expenses e WHERE e.playthrough_id=NEW.playthrough_id AND e.due_day=NEW.current_day)
+   THEN RETURN NEW; END IF;
+   SELECT c.scenario_id INTO selected_id
+   FROM public.individual_scenario_candidates(NEW.version_id,NEW.persona_id,
+      NEW.current_day::integer,NEW.current_job_id IS NOT NULL) c
+   JOIN public.content_versions v ON v.version_id=NEW.version_id
+   WHERE v.status='published' AND v.published_at IS NOT NULL
+     AND NOT EXISTS(SELECT 1 FROM public.player_responses pr JOIN public.choices ch ON ch.choice_id=pr.choice_id
+       WHERE pr.playthrough_id=NEW.playthrough_id AND ch.scenario_id=c.scenario_id AND pr.version_id=NEW.version_id)
+   ORDER BY c.scheduled DESC,md5(NEW.playthrough_id::text||NEW.current_day::text||c.scenario_id::text)
+   LIMIT 1;
+   -- NULL is the existing frontend placeholder, not a fabricated answer.
+   NEW.current_scenario_id:=selected_id;
+ END IF;
+ RETURN NEW;
+END $$;
+
+REVOKE ALL ON FUNCTION public.manage_scheduled_scenario_progression() FROM PUBLIC,anon,authenticated,service_role;
 
 -- Reference: 20261117020650_cms_scenario_workspace.sql; final definition (see adaptation audit).
 
@@ -1158,7 +1210,7 @@ BEGIN RAISE EXCEPTION 'Publication audit records are immutable'; END $$;
 
 REVOKE ALL ON FUNCTION cms_private.immutable_publication() FROM PUBLIC,anon,authenticated,service_role;
 
--- Reference: 20261118185602_cms_minimum_publication.sql; final definition (see adaptation audit).
+-- Reference: docs/sql/fix_individual_cms_publication_routing.sql; final definition (see adaptation audit).
 
 CREATE FUNCTION cms_private.publication_rule(p_code text) RETURNS jsonb
 LANGUAGE sql IMMUTABLE SET search_path='' AS $$
@@ -1176,8 +1228,8 @@ FROM (VALUES
 ('PER-EMPLOYMENT','blocker','Explicit English/computer booleans, null starting job and zero coalesced starting weekly income. Null weekly income is accepted as zero, as the current loader does. Do not edit these values automatically.','H, E; V, E: all households start unemployed.'),
 ('JOB-STARTABLE-CATALOG','blocker','At least two active, approved jobs explicitly require neither English nor computer skills, permitting initialization and fallback. This count comes from the actual initialize RPC.','E; V.'),
 ('JOB-VISIBLE-VALID','blocker','All active/approved jobs must pass current job loaders and application checks: required text/year, finite usable wage/generated gross/hours and explicit skill flags; retain real DB active prerequisites. Inactive/unapproved incomplete jobs do not fail this rule.','H, E, J; V. No generated-income input or new qualifications.'),
-('SCN-PLAYABLE-CONTENT','warning','Selected scenario has incomplete narrative or choices. Optional scenario completeness is not a minimum-publication requirement; review before using this content.','November 18 minimum viable content policy; verified runtime and database contract.'),
-('SCN-ANSWER-AVAILABLE','warning','Selected scenario has no answer available without support. Review its choices before testing that scenario.','November 18 minimum viable content policy; verified runtime and database contract.'),
+('SCN-PLAYABLE-CONTENT','blocker','Selected scenario has incomplete narrative or choices. Optional scenario completeness is not a minimum-publication requirement; review before using this content.','November 18 minimum viable content policy; verified runtime and database contract.'),
+('SCN-ANSWER-AVAILABLE','blocker','Selected scenario has no answer available without support. Review its choices before testing that scenario.','November 18 minimum viable content policy; verified runtime and database contract.'),
 ('SCN-UNSUPPORTED-EFFECT','blocker','A selectable ordinary answer must not have a `cac_support_effects` record that individual submission explicitly rejects. Preserve/report it; never convert or remove it.','S; V.'),
 ('SCN-ROUTE-COVERAGE','warning','Optional scenario scheduling may exhaust its candidate pool or contain competing legacy slots. Review scheduling before testing this route; no filler scenarios are required.','November 18 minimum viable content policy; verified runtime and database contract.'),
 ('EXP-DEFINITION','blocker','All persona expense definitions must have matching edition/persona and existing valid name, exact amount/fixed fee and first-day/interval semantics. Calculated occurrences and run state are never authored.','B; V, E.'),
@@ -1249,23 +1301,22 @@ $$;
 
 REVOKE ALL ON FUNCTION cms_private.publication_money(numeric) FROM PUBLIC,anon,authenticated,service_role;
 
--- Reference: 20261118130349_cms_publication_preflight.sql; final definition (see adaptation audit).
+-- Reference: docs/sql/fix_individual_cms_publication_routing.sql; final definition (see adaptation audit).
 
 CREATE FUNCTION cms_private.publication_route(v uuid,p uuid,h integer)
 RETURNS TABLE(day integer,candidates uuid[],scheduled boolean)
 LANGUAGE sql STABLE SET search_path='' AS $$
-WITH lib AS (SELECT EXISTS(SELECT 1 FROM public.scenario_library_metadata WHERE version_id=v) yes),
- days AS (SELECT d FROM generate_series(1,30) d WHERE d<>2 AND (d<>3 OR h=2)
- AND NOT EXISTS(SELECT 1 FROM public.capped_bill_schedule(p,v) e WHERE e.due_day=d)),
- sets AS (SELECT d,coalesce(array_agg(s.scenario_id ORDER BY s.scenario_id) FILTER(WHERE s.schedule_type='scheduled' AND s.default_day=d),'{}'::uuid[]) ss,
- coalesce(array_agg(s.scenario_id ORDER BY s.scenario_id) FILTER(WHERE lib.yes AND s.schedule_type='non_scheduled' AND m.library_key<>'D005'),'{}'::uuid[]) pool
- FROM days CROSS JOIN lib LEFT JOIN public.scenarios s ON s.version_id=v AND s.persona_intent=p
- LEFT JOIN public.scenario_library_metadata m ON m.scenario_id=s.scenario_id AND m.version_id=v
- WHERE NOT lib.yes OR s.scenario_id IS NULL OR (m.enabled AND m.engine='ordinary' AND (NOT m.requires_employment OR d>1))
- GROUP BY d)
--- Reintroduce days for which the WHERE clause removed every scenario.
-SELECT d.d,coalesce(CASE WHEN cardinality(sets.ss)>0 THEN sets.ss ELSE sets.pool END,'{}'::uuid[]),coalesce(cardinality(sets.ss)>0,false)
-FROM days d LEFT JOIN sets ON sets.d=d.d ORDER BY d.d
+ SELECT d,coalesce(array_agg(c.scenario_id ORDER BY c.scenario_id)
+   FILTER(WHERE c.scenario_id IS NOT NULL),'{}'::uuid[]),coalesce(bool_or(c.scheduled),false)
+ FROM generate_series(1,30) d
+ LEFT JOIN LATERAL (
+   SELECT x.* FROM public.individual_scenario_candidates(v,p,d,d>=h) x
+   WHERE x.scheduled OR NOT EXISTS(
+     SELECT 1 FROM public.individual_scenario_candidates(v,p,d,d>=h) y WHERE y.scheduled)
+ ) c ON true
+ WHERE d<>2 AND (d<>3 OR h=2)
+ AND NOT EXISTS(SELECT 1 FROM public.capped_bill_schedule(p,v) e WHERE e.due_day=d)
+ GROUP BY d ORDER BY d
 $$;
 
 REVOKE ALL ON FUNCTION cms_private.publication_route(uuid,uuid,integer) FROM PUBLIC,anon,authenticated,service_role;
@@ -2018,7 +2069,7 @@ REVOKE ALL ON FUNCTION public.cms_delete_job(uuid,integer,uuid,uuid) FROM PUBLIC
 
 GRANT EXECUTE ON FUNCTION public.cms_delete_job(uuid,integer,uuid,uuid) TO authenticated;
 
--- Reference: 20261118185602_cms_minimum_publication.sql; final definition (see adaptation audit).
+-- Reference: docs/sql/fix_individual_cms_publication_routing.sql; final definition (see adaptation audit).
 
 CREATE FUNCTION public.cms_publication_preflight(p_version uuid) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
@@ -2085,14 +2136,8 @@ BEGIN
   FOREACH h IN ARRAY ARRAY[2,3] LOOP
    needed:=0; pool:='{}';
    FOR route IN SELECT * FROM cms_private.publication_route(p_version,p.persona_id,h) LOOP
-    IF NOT lib AND cardinality(route.candidates)>1 THEN
-     f:=f||jsonb_build_array(cms_private.publication_finding('SCN-ROUTE-COVERAGE',jsonb_build_array(jsonb_build_object('persona_id',p.persona_id,'day',route.day,'hired_day',h,'scenario_ids',route.candidates)),'Legacy scheduled day has multiple candidates.')); END IF;
-    IF lib AND NOT route.scheduled THEN
-     needed:=needed+1;
-     SELECT coalesce(array_agg(DISTINCT z),'{}') INTO pool FROM unnest(pool||route.candidates) z;
-     IF cardinality(pool)<needed OR cardinality(route.candidates)=0 THEN
-      f:=f||jsonb_build_array(cms_private.publication_finding('SCN-ROUTE-COVERAGE',jsonb_build_array(jsonb_build_object('persona_id',p.persona_id,'day',route.day,'hired_day',h,'scenario_ids',route.candidates,'needed',needed,'available',cardinality(pool))),'Insufficient eligible unused pool capacity for this continuing route.')); EXIT; END IF;
-    END IF;
+    -- Sparse optional content reaches the placeholder. Ambiguous scheduled
+    -- definitions remain an authoring warning, matching deterministic runtime.
     IF route.scheduled AND cardinality(route.candidates)>1 THEN
      f:=f||jsonb_build_array(cms_private.publication_finding('SCN-SCHEDULE-ALTERNATIVES',jsonb_build_array(jsonb_build_object('persona_id',p.persona_id,'day',route.day,'scenario_ids',route.candidates)))); END IF;
    END LOOP;
@@ -2305,7 +2350,8 @@ REVOKE ALL ON FUNCTION public.cms_list_publications() FROM PUBLIC,anon,authentic
 
 GRANT EXECUTE ON FUNCTION public.cms_list_publications() TO authenticated;
 
--- Explicit observed runtime identities; never capture/bless arbitrary installed bodies.
+-- Observed unchanged runtime identities plus literal corrected-definition predictions.
+-- Never capture/bless arbitrary installed bodies. Canonical formatting needs rehearsal.
 -- These observations do not supply the missing behavioral/publisher approval.
 INSERT INTO cms_private.publication_runtime_contract(signature,definition_hash) VALUES
 ('group_private.build_bill_calendar(group_sessions,uuid)','83bb6e04a33eaa4065dfd46c6220878a'),
@@ -2323,10 +2369,12 @@ INSERT INTO cms_private.publication_runtime_contract(signature,definition_hash) 
 ('public.guard_scenario_edition_prices()','8b8850589d65987d24c0a87d5f440d30'),
 ('public.initialize_fresh_bill_schedule()','d01a34872abfae7378c5a4bb51a4e75a'),
 ('public.is_individual_player()','f0290103f16e8f2c1d502d7ff503e9df'),
-('public.manage_scheduled_scenario_progression()','045c1c74b6d3cd9633129fd3f5f2821e'),
+('public.manage_scheduled_scenario_progression()','a22007c5fcae17ea92de82aab53eadfb'),
 ('public.submit_employment_action(uuid,uuid,integer,jsonb)','e64799dce4bc37c72771fc2d94ec5253'),
 ('public.submit_scenario_decision(uuid,uuid,uuid)','600bd77e46b36d084a82240b6ad57b9c'),
 ('public.valid_employment_document(jsonb)','f2f39b0b259f527b1be7e29f475da6d7');
+
+INSERT INTO cms_private.publication_runtime_contract VALUES('public.individual_scenario_candidates(uuid,uuid,integer,boolean)','0bbcd309b2278b09c94386c01f2ef60a');
 
 INSERT INTO cms_private.publication_runtime_contract VALUES('public.publish_scenario_source_edition(jsonb)','5f4c677a5eb48b0156e69b4b83d501a3');
 
@@ -2874,10 +2922,10 @@ DECLARE entry record; installed cms_private.installations; observed jsonb; t tex
 BEGIN
  SELECT * INTO STRICT installed FROM cms_private.installations WHERE installation_id='cms-hosted-install-v1';
  FOR entry IN SELECT p.oid,p.proname,p.proowner,n.nspname FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
-  WHERE n.nspname IN('cms_private','source_refresh_private') OR (n.nspname='public' AND p.proname LIKE 'cms_%') LOOP
+  WHERE n.nspname IN('cms_private','source_refresh_private') OR (n.nspname='public' AND (p.proname LIKE 'cms_%' OR p.proname='individual_scenario_candidates')) LOOP
   IF pg_get_userbyid(entry.proowner)<>'postgres' OR has_function_privilege('anon',entry.oid,'EXECUTE')
     OR has_function_privilege('service_role',entry.oid,'EXECUTE')
-    OR has_function_privilege('authenticated',entry.oid,'EXECUTE') IS DISTINCT FROM (entry.nspname='public') THEN
+    OR has_function_privilege('authenticated',entry.oid,'EXECUTE') IS DISTINCT FROM (entry.nspname='public' AND entry.proname LIKE 'cms_%') THEN
    RAISE EXCEPTION 'CMS-VERIFY-FUNCTION-ACCESS: %',entry.oid::regprocedure; END IF;
  END LOOP;
  FOR entry IN SELECT c.oid,c.relowner,c.relrowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
@@ -2940,15 +2988,21 @@ BEGIN
   AND tgfoid='source_refresh_private.freeze_published_version()'::regprocedure AND tgenabled='O') THEN
   RAISE EXCEPTION 'CMS-INSTALL-PUBLISHER: immutable publication guard missing'; END IF;
  comparable:=jsonb_set(after_state,ARRAY['routines','public.publish_scenario_source_edition(jsonb)','hash'],before_state#>ARRAY['routines','public.publish_scenario_source_edition(jsonb)','hash']);
+ IF md5(pg_get_functiondef('public.manage_scheduled_scenario_progression()'::regprocedure)) IS DISTINCT FROM 'a22007c5fcae17ea92de82aab53eadfb'
+ OR md5(pg_get_functiondef('public.individual_scenario_candidates(uuid,uuid,integer,boolean)'::regprocedure)) IS DISTINCT FROM '0bbcd309b2278b09c94386c01f2ef60a' THEN
+  RAISE EXCEPTION 'CMS-INSTALL-ROUTING: committed correction definition mismatch'; END IF;
+ comparable:=jsonb_set(comparable,ARRAY['routines','public.manage_scheduled_scenario_progression()','hash'],before_state#>ARRAY['routines','public.manage_scheduled_scenario_progression()','hash']);
+ -- Only the new helper is absent from the pre-install public-routine inventory.
+ comparable:=comparable #- ARRAY['routines','public.individual_scenario_candidates(uuid,uuid,integer,boolean)'];
  comparable:=jsonb_set(comparable,'{triggers}',(SELECT jsonb_agg(value ORDER BY ord) FROM jsonb_array_elements(comparable->'triggers') WITH ORDINALITY a(value,ord) WHERE value->>'name'<>'source_refresh_freeze_version'));
  IF comparable IS DISTINCT FROM before_state THEN
   RAISE EXCEPTION 'CMS-INSTALL-PRESERVATION: existing rows, functions, ACLs, policies, triggers, or schedules changed; transaction aborted'; END IF;
  SELECT jsonb_object_agg(CASE WHEN n.nspname='public' THEN 'public.'||p.oid::regprocedure::text ELSE p.oid::regprocedure::text END,md5(pg_get_functiondef(p.oid))) INTO definitions
  FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
- WHERE n.nspname IN('cms_private','source_refresh_private') OR (n.nspname='public' AND p.proname LIKE 'cms_%');
+ WHERE n.nspname IN('cms_private','source_refresh_private') OR (n.nspname='public' AND (p.proname LIKE 'cms_%' OR p.proname='individual_scenario_candidates'));
  INSERT INTO cms_private.installations VALUES('cms-hosted-install-v1',clock_timestamp(),current_user,
   'uucneyuspeqpygiucfvr',after_state,before_state,
-  jsonb_build_object('publisher_before','50aca7c8a1fc0f11ef05891c200d0373','publisher_after','5f4c677a5eb48b0156e69b4b83d501a3','new_publication_guard','source_refresh_freeze_version'),definitions,'installed');
+  jsonb_build_object('publisher_before','50aca7c8a1fc0f11ef05891c200d0373','publisher_after','5f4c677a5eb48b0156e69b4b83d501a3','routing_before','045c1c74b6d3cd9633129fd3f5f2821e','routing_after','a22007c5fcae17ea92de82aab53eadfb','eligibility_helper','0bbcd309b2278b09c94386c01f2ef60a','new_publication_guard','source_refresh_freeze_version'),definitions,'installed');
  report:=cms_private.verify_installation();
  IF (report->>'preservation_matches_install_time')::boolean IS NOT TRUE THEN
   RAISE EXCEPTION 'CMS-INSTALL-PRESERVATION: final check failed'; END IF;

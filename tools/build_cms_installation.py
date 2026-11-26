@@ -18,6 +18,7 @@ TARGET = ROOT / 'docs/sql/install_cms_on_existing_database.sql'
 REFERENCE = ROOT / 'docs/sql/cms_hosted_reference_20261125.json'
 MIGRATIONS = sorted((ROOT / 'supabase/migrations').glob('*cms*.sql'))
 COMPATIBILITY = ROOT / 'docs/sql/automatic_publisher_cms_compatibility.sql'
+ROUTING_FIX = ROOT / 'docs/sql/fix_individual_cms_publication_routing.sql'
 HOSTED_PUBLISHER = ROOT / 'docs/sql/hosted_publisher_reference_20261125.json'
 
 
@@ -79,6 +80,40 @@ def build():
             if re.match(r'CREATE TABLE ', statement, re.I):
                 tables.append(re.sub(r'CREATE TABLE IF NOT EXISTS ', 'CREATE TABLE ', statement, count=1, flags=re.I))
 
+    # The separately committed correction is authoritative, not reimplemented.
+    routing_functions = {}
+    for statement in sqlparse.split(ROUTING_FIX.read_text()):
+        statement = strip_leading_comments(statement)
+        match = re.match(r'CREATE (?:OR REPLACE )?FUNCTION ([\w.]+)', statement, re.I)
+        if match:
+            routing_functions[match[1]] = statement
+    expected_routing = {'public.individual_scenario_candidates',
+                        'public.manage_scheduled_scenario_progression',
+                        'cms_private.publication_route', 'cms_private.publication_rule',
+                        'public.cms_publication_preflight'}
+    if set(routing_functions) != expected_routing:
+        raise ValueError('Review the committed routing correction inventory')
+    for name, definition in routing_functions.items():
+        functions[name] = re.sub(r'CREATE OR REPLACE FUNCTION', 'CREATE FUNCTION', definition, count=1)
+        origins[name] = str(ROUTING_FIX.relative_to(ROOT))
+    # The trigger is the only additional replacement. CREATE OR REPLACE retains
+    # its hosted ownership/ACL/trigger bindings; helper/RPCs are new CMS objects.
+    functions['public.manage_scheduled_scenario_progression'] = routing_functions['public.manage_scheduled_scenario_progression']
+    old_trigger = next(f for f in reference['functions']
+                       if f['signature'] == 'manage_scheduled_scenario_progression()' and f['schema'] == 'public')
+    def body(definition):
+        return re.search(r'AS (\$[\w]*\$)(.*?)\1', definition, re.S)[2]
+    # PostgreSQL's canonical trigger header is unchanged. Only its literal body
+    # comes from the committed fix. No installed definition is blessed at runtime.
+    trigger_canonical = ("CREATE OR REPLACE FUNCTION public.manage_scheduled_scenario_progression()\n"
+                         " RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$"
+                         + body(functions['public.manage_scheduled_scenario_progression']) + "$function$\n")
+    trigger_hash = hashlib.md5(trigger_canonical.encode()).hexdigest()
+    helper_canonical = ("CREATE OR REPLACE FUNCTION public.individual_scenario_candidates(v uuid, p uuid, d integer, employed boolean)\n"
+                        " RETURNS TABLE(scenario_id uuid, scheduled boolean)\n LANGUAGE sql\n STABLE\n SET search_path TO ''\nAS $function$"
+                        + body(functions['public.individual_scenario_candidates']) + "$function$\n")
+    helper_hash = hashlib.md5(helper_canonical.encode()).hexdigest()
+
     # Fold the two definition-sensitive historical patches into final source.
     functions['public.cms_create_draft'] = replace_once(functions['public.cms_create_draft'], ' AND NOT cms_managed', '')
     functions['public.cms_create_draft'] = replace_once(functions['public.cms_create_draft'], ' RETURN v;', ''' INSERT INTO cms_private.choice_order(version_id,choice_id,position)
@@ -122,8 +157,8 @@ END $$;'''
     # existing stricter publication collision guard and group scheduling intact.
     functions['cms_private.publication_route'] = replace_once(functions['cms_private.publication_route'],
         '''SELECT 1 FROM public.persona_expenses e WHERE e.version_id=v AND e.persona_id=p AND e.first_due_day<=d
-  AND (e.first_due_day=d OR (e.repeat_interval_days IS NOT NULL AND (d-e.first_due_day)%nullif(e.repeat_interval_days,0)=0))''',
-        'SELECT 1 FROM public.capped_bill_schedule(p,v) e WHERE e.due_day=d')
+ AND (e.first_due_day=d OR (e.repeat_interval_days IS NOT NULL AND (d-e.first_due_day)%nullif(e.repeat_interval_days,0)=0)))''',
+        'SELECT 1 FROM public.capped_bill_schedule(p,v) e WHERE e.due_day=d)')
     functions['cms_private.publication_events'] = replace_once(functions['cms_private.publication_events'],
         '''SELECT l.scenario_id,e.persona_id,d,h,'bill:'||e.expense_id::text FROM public.persona_expenses e
  JOIN public.scenario_bill_links l ON l.expense_id=e.expense_id AND l.version_id=v
@@ -168,12 +203,12 @@ END $$;'''
    RAISE EXCEPTION 'Published edition content is immutable'; END IF;
   IF EXISTS(SELECT 1 FROM public.content_versions WHERE version_id=v AND cms_managed) THEN""")
 
-    inventory = '\n'.join('-- ' + p.name + ' SHA256 ' + hashlib.sha256(p.read_bytes()).hexdigest() for p in MIGRATIONS)
+    inventory = '-- Routing correction SHA256 ' + hashlib.sha256(ROUTING_FIX.read_bytes()).hexdigest() + '\n' + '\n'.join('-- ' + p.name + ' SHA256 ' + hashlib.sha256(p.read_bytes()).hexdigest() for p in MIGRATIONS)
     header = '''-- CAC CMS forward-installation candidate, revision cms-hosted-install-v1.
 -- STATUS: BLOCKED. The publisher compatibility gate below intentionally raises
 -- before ANY installation DDL. Do not delete/bypass it to install this candidate.
 -- Automatic refresh stays enabled. A proposed guarded publisher replacement is
--- embedded AFTER the retained gate; no gameplay function is replaced.
+-- embedded AFTER the retained gate, together with the verified routing correction.
 -- No installation SQL has been executed. This file is NOT release-ready.
 -- Target: project uucneyuspeqpygiucfvr; PostgreSQL 17.11 discovery 2026-11-25.
 -- Read docs/cms-existing-database-installation.md first. Backup and demonstrated
@@ -183,7 +218,7 @@ END $$;'''
 -- postgres. Never run individual highlighted sections. No psql meta-commands.
 -- One explicit transaction; no concurrent indexes, extensions, reset or seed.
 -- Rows/IDs/obligations/numbers/ACLs survive unchanged. The captured publisher body
--- is the sole proposed existing-function replacement. Its old/new hashes and
+-- and routing trigger are the only existing-function replacements. Their hashes and
 -- before/after preservation snapshots are separately recorded.
 -- Re-execution/partial CMS state is rejected, never repaired or overwritten.
 -- The source files below are immutable references, NOT an execution manifest.
@@ -379,13 +414,13 @@ CREATE UNIQUE INDEX content_versions_number_unique ON public.content_versions(ve
         chunks.extend([f'ALTER TABLE {name} ENABLE ROW LEVEL SECURITY;', f'REVOKE ALL ON {name} FROM PUBLIC,anon,authenticated,service_role;'])
 
     # SQL-language functions resolve callees immediately: install helpers first.
-    order = ['cms_private.require_staff','cms_private.version_guard','cms_private.content_guard',
+    order = ['public.individual_scenario_candidates','public.manage_scheduled_scenario_progression','cms_private.require_staff','cms_private.version_guard','cms_private.content_guard',
              'cms_private.persona_money','cms_private.job_history','cms_private.immutable_publication',
              'cms_private.publication_rule','cms_private.publication_finding','cms_private.publication_heads',
              'cms_private.publication_money','cms_private.publication_route','cms_private.publication_events',
              'cms_private.publication_group_questions']
     order += [name for name in functions if name not in order]
-    chunks.append('\n-- 5. Final RPCs and helpers. No existing gameplay function is replaced.\n')
+    chunks.append('\n-- 5. Final RPCs and helpers, including the committed routing trigger replacement.\n')
     for name in order:
         chunks += [f'-- Reference: {origins[name]}; final definition (see adaptation audit).', functions[name],
                    f'REVOKE ALL ON FUNCTION {signature(functions[name])} FROM PUBLIC,anon,authenticated,service_role;']
@@ -401,9 +436,11 @@ CREATE UNIQUE INDEX content_versions_number_unique ON public.content_versions(ve
     runtime = [f for f in reference['functions'] if f['name'] in runtime_names and f['signature']!='group_private.configure_host_session(boolean,integer,boolean)']
     def full_signature(f):
         return ('public.' if f['schema']=='public' else '') + f['signature']
-    chunks.append('''-- Explicit observed runtime identities; never capture/bless arbitrary installed bodies.
+    chunks.append('''-- Observed unchanged runtime identities plus literal corrected-definition predictions.
+-- Never capture/bless arbitrary installed bodies. Canonical formatting needs rehearsal.
 -- These observations do not supply the missing behavioral/publisher approval.
-INSERT INTO cms_private.publication_runtime_contract(signature,definition_hash) VALUES\n''' + ',\n'.join("('"+full_signature(f)+"','"+f['definition_hash']+"')" for f in runtime) + ';')
+INSERT INTO cms_private.publication_runtime_contract(signature,definition_hash) VALUES\n''' + ',\n'.join("('"+full_signature(f)+"','"+(trigger_hash if f['name']=='manage_scheduled_scenario_progression' else f['definition_hash'])+"')" for f in runtime) + ';')
+    chunks.append("INSERT INTO cms_private.publication_runtime_contract VALUES('public.individual_scenario_candidates(uuid,uuid,integer,boolean)','"+helper_hash+"');")
     chunks.append("INSERT INTO cms_private.publication_runtime_contract VALUES('public.publish_scenario_source_edition(jsonb)','"+publisher_hash+"');")
     chunks.append('''
 -- 6. Additive guards only. Existing triggers, policies and grants remain intact.
@@ -430,10 +467,10 @@ DECLARE entry record; installed cms_private.installations; observed jsonb; t tex
 BEGIN
  SELECT * INTO STRICT installed FROM cms_private.installations WHERE installation_id='cms-hosted-install-v1';
  FOR entry IN SELECT p.oid,p.proname,p.proowner,n.nspname FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
-  WHERE n.nspname IN('cms_private','source_refresh_private') OR (n.nspname='public' AND p.proname LIKE 'cms_%') LOOP
+  WHERE n.nspname IN('cms_private','source_refresh_private') OR (n.nspname='public' AND (p.proname LIKE 'cms_%' OR p.proname='individual_scenario_candidates')) LOOP
   IF pg_get_userbyid(entry.proowner)<>'postgres' OR has_function_privilege('anon',entry.oid,'EXECUTE')
     OR has_function_privilege('service_role',entry.oid,'EXECUTE')
-    OR has_function_privilege('authenticated',entry.oid,'EXECUTE') IS DISTINCT FROM (entry.nspname='public') THEN
+    OR has_function_privilege('authenticated',entry.oid,'EXECUTE') IS DISTINCT FROM (entry.nspname='public' AND entry.proname LIKE 'cms_%') THEN
    RAISE EXCEPTION 'CMS-VERIFY-FUNCTION-ACCESS: %',entry.oid::regprocedure; END IF;
  END LOOP;
  FOR entry IN SELECT c.oid,c.relowner,c.relrowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
@@ -496,15 +533,21 @@ BEGIN
   AND tgfoid='source_refresh_private.freeze_published_version()'::regprocedure AND tgenabled='O') THEN
   RAISE EXCEPTION 'CMS-INSTALL-PUBLISHER: immutable publication guard missing'; END IF;
  comparable:=jsonb_set(after_state,ARRAY['routines','public.publish_scenario_source_edition(jsonb)','hash'],before_state#>ARRAY['routines','public.publish_scenario_source_edition(jsonb)','hash']);
+ IF md5(pg_get_functiondef('public.manage_scheduled_scenario_progression()'::regprocedure)) IS DISTINCT FROM 'TRIGGER_HASH'
+ OR md5(pg_get_functiondef('public.individual_scenario_candidates(uuid,uuid,integer,boolean)'::regprocedure)) IS DISTINCT FROM 'HELPER_HASH' THEN
+  RAISE EXCEPTION 'CMS-INSTALL-ROUTING: committed correction definition mismatch'; END IF;
+ comparable:=jsonb_set(comparable,ARRAY['routines','public.manage_scheduled_scenario_progression()','hash'],before_state#>ARRAY['routines','public.manage_scheduled_scenario_progression()','hash']);
+ -- Only the new helper is absent from the pre-install public-routine inventory.
+ comparable:=comparable #- ARRAY['routines','public.individual_scenario_candidates(uuid,uuid,integer,boolean)'];
  comparable:=jsonb_set(comparable,'{triggers}',(SELECT jsonb_agg(value ORDER BY ord) FROM jsonb_array_elements(comparable->'triggers') WITH ORDINALITY a(value,ord) WHERE value->>'name'<>'source_refresh_freeze_version'));
  IF comparable IS DISTINCT FROM before_state THEN
   RAISE EXCEPTION 'CMS-INSTALL-PRESERVATION: existing rows, functions, ACLs, policies, triggers, or schedules changed; transaction aborted'; END IF;
  SELECT jsonb_object_agg(CASE WHEN n.nspname='public' THEN 'public.'||p.oid::regprocedure::text ELSE p.oid::regprocedure::text END,md5(pg_get_functiondef(p.oid))) INTO definitions
  FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
- WHERE n.nspname IN('cms_private','source_refresh_private') OR (n.nspname='public' AND p.proname LIKE 'cms_%');
+ WHERE n.nspname IN('cms_private','source_refresh_private') OR (n.nspname='public' AND (p.proname LIKE 'cms_%' OR p.proname='individual_scenario_candidates'));
  INSERT INTO cms_private.installations VALUES('cms-hosted-install-v1',clock_timestamp(),current_user,
   'uucneyuspeqpygiucfvr',after_state,before_state,
-  jsonb_build_object('publisher_before','50aca7c8a1fc0f11ef05891c200d0373','publisher_after','PUBLISHER_HASH','new_publication_guard','source_refresh_freeze_version'),definitions,'installed');
+  jsonb_build_object('publisher_before','50aca7c8a1fc0f11ef05891c200d0373','publisher_after','PUBLISHER_HASH','routing_before','TRIGGER_BEFORE_HASH','routing_after','TRIGGER_HASH','eligibility_helper','HELPER_HASH','new_publication_guard','source_refresh_freeze_version'),definitions,'installed');
  report:=cms_private.verify_installation();
  IF (report->>'preservation_matches_install_time')::boolean IS NOT TRUE THEN
   RAISE EXCEPTION 'CMS-INSTALL-PRESERVATION: final check failed'; END IF;
@@ -519,7 +562,7 @@ COMMIT;
 -- future approved installation. No CMS/publication/gameplay write is invoked.
 SELECT installation_id,installed_at,discovery_project,status FROM cms_private.installations;
 SELECT cms_private.verify_installation();
-'''.replace('PUBLISHER_HASH', publisher_hash))
+'''.replace('PUBLISHER_HASH', publisher_hash).replace('TRIGGER_BEFORE_HASH', old_trigger['definition_hash']).replace('TRIGGER_HASH', trigger_hash).replace('HELPER_HASH', helper_hash))
     return '\n\n'.join(chunks) + '\n'
 
 
