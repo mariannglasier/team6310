@@ -227,6 +227,7 @@ export async function refreshWages(request, jobs, env, now) {
     const key = "wage:" + job.soc_code;
     const old = {
       socCode: job.soc_code,
+      areaCode: job.area_code,
       hourly: Number(job.median_hourly_wage),
       year: job.wage_year,
       sourceUrl: job.wage_source_url,
@@ -270,6 +271,7 @@ export async function refreshWages(request, jobs, env, now) {
       wages.push({
         ...old,
         hourly: money(amount),
+        sourceStatus: "current",
         year,
         sourceUrl: "https://data.bls.gov/timeseries/" + seriesId(job, "08"),
         lastSyncedAt: now.toISOString(),
@@ -282,7 +284,7 @@ export async function refreshWages(request, jobs, env, now) {
         observationPeriod: String(year),
       };
     } catch {
-      wages.push(old);
+      wages.push({ ...old, sourceStatus: "carried_forward" });
       freshness[key] = {
         label: job.title + " wage",
         status: "carried_forward",
@@ -529,6 +531,24 @@ export async function refreshCatalog(input, env, options = {}) {
       values[`tax:${name}`] ?? input.refunds[name],
     ]),
   );
+  // Maintenance callers receive observations/calculations only. None of the
+  // authored catalog construction below runs on the automatic publication path.
+  if (options.numericalOnly)
+    return {
+      contract: "numerical-provider-v1",
+      calculations: structuredClone(input.bindings),
+      rentProfiles: structuredClone(input.rentHouseholds),
+      rentZipCodes: [...input.rentZipCodes],
+      values,
+      rents: sources.rentcast?.rents ?? {},
+      wages: wageResult.wages,
+      freshness,
+      sources,
+      observations,
+      errors,
+      warnings,
+      checkedAt: now.toISOString(),
+    };
   for (const card of result.cards) {
     if (card.bill) {
       card.bill.amount = values[`${card.key}:bill`] ?? card.bill.amount;

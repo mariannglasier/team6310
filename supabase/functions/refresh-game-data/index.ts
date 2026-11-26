@@ -1,10 +1,7 @@
 import catalog from "../_shared/game-data-catalog.json" with { type: "json" };
+import { maintenancePayload } from "../_shared/maintenance-refresh.mjs";
 import { refreshCatalog } from "../_shared/game-data.mjs";
-import {
-  fetchCensusFacts,
-  applyCensusFacts,
-  censusBindings,
-} from "../_shared/census-facts.mjs";
+import { fetchCensusFacts } from "../_shared/census-facts.mjs";
 
 const headers = { "Content-Type": "application/json" };
 const reply = (value: unknown, status = 200) =>
@@ -69,7 +66,12 @@ Deno.serve(async (request: Request) => {
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       signal: AbortSignal.timeout(20000),
     });
-    if (!response.ok) throw new Error("Unable to persist source refresh");
+    if (!response.ok) {
+      const failure = await response.json().catch(() => ({}));
+      throw Object.assign(new Error("Unable to persist source refresh"), {
+        code: failure.code,
+      });
+    }
     return response.status === 204 ? null : response.json();
   };
   const period = new Date().toISOString().slice(0, 7);
@@ -106,81 +108,94 @@ Deno.serve(async (request: Request) => {
           424,
         );
       }
-      const latest = (
-        await admin(
-          "content_versions?status=eq.published&order=version_number.desc&limit=1&select=version_id",
-        )
-      )[0];
-      const previous = (
-        await admin(
-          `scenario_edition_prices?version_id=eq.${latest.version_id}&select=source_snapshot`,
-        )
-      )[0].source_snapshot;
-      const candidate = structuredClone(previous);
-      for (const card of candidate.cards) {
-        if (!(card.key in censusBindings)) continue;
-        const authored = catalog.cards
-          .find((c) => c.key === card.key)!
-          .facts.find((f) => f.role === "general")!;
-        const fact = card.facts.find(
-          (f: { role: string }) => f.role === "general",
-        );
-        fact.template = authored.template;
-        fact.semantic_key = authored.semantic_key;
-        fact.evidence = authored.evidence;
-      }
-      candidate.sourceHash = catalog.sourceHash;
-      const complete = applyCensusFacts(candidate, census, previous);
-      if (complete !== 9)
-        return reply(
-          { status: "blocked", error: "Nine complete Census facts required" },
-          424,
-        );
-      if (dryRun)
-        return reply({
-          status: "ready",
-          facts: complete,
-          period: census.period,
+      // Census observations are not permission to rewrite authored facts.
+      if (!dryRun)
+        await admin("rpc/record_provider_observation", "POST", {
+          p_request: crypto.randomUUID(),
+          p_provider: "census-acs",
+          p_observation: census,
         });
-      const versionId = await admin(
-        "rpc/publish_scenario_source_edition",
-        "POST",
-        { p_catalog: candidate },
-      );
       return reply({
-        status: "published",
-        facts: complete,
+        status: dryRun ? "ready" : "observed",
         period: census.period,
-        versionId,
+        publication: "Authored fact presentation is preserved",
       });
     }
+    const state = await admin("rpc/numerical_refresh_state", "POST", {});
     const previous = (await admin(`${row}&select=*`))[0];
-    if (
-      previous?.status === "published" &&
-      previous.result?.catalog?.refreshPolicy === catalog.refreshPolicy
-    )
+    const policy = `cms-numerical-v1:${state.source_version}:${state.association_revision}`;
+    if (previous?.status === "published" && previous.result?.policy === policy)
       return reply({
         status: "unchanged",
         versionId: previous.published_version,
       });
-    claimed = await admin("rpc/claim_game_data_refresh_for_policy", "POST", {
-      p_period: period,
-      p_policy: catalog.refreshPolicy,
-    });
-    if (!claimed) return reply({ error: "Another refresh is running" }, 409);
-    const latest = (
-      await admin(
-        "content_versions?status=eq.published&order=version_number.desc&limit=1&select=version_id,published_at",
-      )
-    )[0];
-    const previousEdition = (
-      await admin(
-        `scenario_edition_prices?version_id=eq.${latest.version_id}&select=source_snapshot`,
-      )
-    )[0];
+    if (!dryRun) {
+      claimed = await admin("rpc/claim_game_data_refresh_for_policy", "POST", {
+        p_period: period,
+        p_policy: policy,
+      });
+      if (!claimed) return reply({ error: "Another refresh is running" }, 409);
+    }
+    if (
+      !dryRun &&
+      previous?.status === "ready" &&
+      previous.result?.projection?.payload
+    ) {
+      // Recover the exact committed operation even if its publication advanced
+      // the head before the HTTP reply/status update was lost.
+      try {
+        const saved = previous.result;
+        await admin("rpc/record_provider_observation", "POST", {
+          p_request: saved.projection.payload.request_id,
+          p_provider: "simulation-numerical-v1",
+          p_observation: saved.numerical,
+        });
+        const versionId = await admin(
+          "rpc/publish_scenario_source_edition",
+          "POST",
+          { p_catalog: saved.projection.payload },
+        );
+        await admin(row, "PATCH", {
+          status: "published",
+          published_version: versionId,
+        });
+        return reply({
+          status:
+            versionId === saved.projection.payload.source_version
+              ? "unchanged"
+              : "published",
+          versionId,
+          recovered: true,
+        });
+      } catch (error) {
+        if (
+          !(error instanceof Error) ||
+          !("code" in error) ||
+          error.code !== "40001"
+        )
+          throw error;
+        // A stale uncommitted plan is discarded; observations remain evidence.
+      }
+    }
     const jobs = await admin(
-      `jobs?version_id=eq.${latest.version_id}&select=soc_code,title,area_code,median_hourly_wage,wage_year,wage_source_url,last_synced_at`,
+      `jobs?version_id=eq.${state.source_version}&select=job_id,soc_code,title,area_code,median_hourly_wage,wage_year,wage_source_url,last_synced_at`,
     );
+    // The authored year stays immutable; freshness comes from accepted source
+    // observations along this edition's ancestry, including no-op checks.
+    for (const job of jobs) {
+      job.wage_year = Math.max(
+        job.wage_year,
+        ...state.associations
+          .filter(
+            (a: { row_id: string; minimum_wage_year: number | null }) =>
+              a.row_id === job.job_id,
+          )
+          .map(
+            (a: { minimum_wage_year: number | null }) =>
+              a.minimum_wage_year ?? 0,
+          ),
+      );
+    }
     const env = Object.fromEntries(
       ["BLS_API_KEY", "EIA_API_KEY", "RENTCAST_API_KEY", "CENSUS_API_KEY"].map(
         (name) => [name, Deno.env.get(name)],
@@ -189,67 +204,80 @@ Deno.serve(async (request: Request) => {
     const zipCacheRows = await admin(
       `rentcast_monthly_zip_cache?period=eq.${period}&select=zip_code,cache`,
     );
-    const result =
-      previous?.status === "ready" &&
-      previous.result?.ready &&
-      previous.result.catalog?.refreshPolicy === catalog.refreshPolicy
-        ? previous.result
-        : await refreshCatalog(catalog, env, {
-            previousCatalog: previousEdition?.source_snapshot,
-            previousPublishedAt: latest.published_at,
-            jobs,
-            rentcastZipCache: Object.fromEntries(
-              zipCacheRows
-                .filter((entry: { cache: unknown }) => entry.cache)
-                .map((entry: { zip_code: string; cache: unknown }) => [
-                  entry.zip_code,
-                  entry.cache,
-                ]),
+    // A ready result is bound to the source head and association revision. Its
+    // exact payload (including operation/observation IDs) survives a lost reply.
+    const reusable =
+      previous?.status === "ready" && previous.result?.policy === policy;
+    const numerical = reusable
+      ? previous.result.numerical
+      : await refreshCatalog(catalog, env, {
+          numericalOnly: true,
+          jobs,
+          rentcastZipCache: Object.fromEntries(
+            zipCacheRows
+              .filter((r: { cache: unknown }) => r.cache)
+              .map((r: { zip_code: string; cache: unknown }) => [
+                r.zip_code,
+                r.cache,
+              ]),
+          ),
+          rentcastAttemptedZips: zipCacheRows.map(
+            (r: { zip_code: string }) => r.zip_code,
+          ),
+          beforeRentcast: (zipCode: string) =>
+            dryRun
+              ? false
+              : admin("rpc/claim_rentcast_zip_request", "POST", {
+                  p_period: period,
+                  p_zip_code: zipCode,
+                }),
+          saveRentcast: (zipCode: string, value: unknown) =>
+            admin(
+              `rentcast_monthly_zip_cache?period=eq.${period}&zip_code=eq.${zipCode}`,
+              "PATCH",
+              { cache: value },
             ),
-            rentcastAttemptedZips: zipCacheRows.map(
-              (entry: { zip_code: string }) => entry.zip_code,
-            ),
-            beforeRentcast: (zipCode: string) =>
-              admin("rpc/claim_rentcast_zip_request", "POST", {
-                p_period: period,
-                p_zip_code: zipCode,
-              }),
-            saveRentcast: (zipCode: string, value: unknown) =>
-              admin(
-                `rentcast_monthly_zip_cache?period=eq.${period}&zip_code=eq.${zipCode}`,
-                "PATCH",
-                { cache: value },
-              ),
-          });
-    await admin(row, "PATCH", {
-      status: result.ready ? "ready" : "blocked",
-      result,
-    });
-    if (!result.ready)
-      return reply(
-        { status: "blocked", errors: result.errors, warnings: result.warnings },
-        424,
-      );
+        });
+    const projection = reusable
+      ? previous.result.projection
+      : maintenancePayload(state, numerical, crypto.randomUUID());
     if (dryRun)
       return reply({
         status: "ready",
         dryRun,
-        cards: result.catalog.cards.length,
-        warnings: result.warnings,
+        observations: projection.payload.observations.length,
+        blocked: projection.blocked,
+        warnings: numerical.warnings,
       });
+    const saved = {
+      policy,
+      catalog: { refreshPolicy: policy },
+      numerical,
+      projection,
+    };
+    await admin(row, "PATCH", { status: "ready", result: saved });
+    await admin("rpc/record_provider_observation", "POST", {
+      p_request: projection.payload.request_id,
+      p_provider: "simulation-numerical-v1",
+      p_observation: numerical,
+    });
     const versionId = await admin(
       "rpc/publish_scenario_source_edition",
       "POST",
-      { p_catalog: result.catalog },
+      { p_catalog: projection.payload },
     );
     await admin(row, "PATCH", {
       status: "published",
       published_version: versionId,
     });
-    return reply({ status: "published", versionId, warnings: result.warnings });
+    return reply({
+      status: versionId === state.source_version ? "unchanged" : "published",
+      versionId,
+      blocked: projection.blocked,
+      warnings: numerical.warnings,
+    });
   } catch {
-    if (claimed)
-      await admin(row, "PATCH", { status: "blocked" }).catch(() => {});
+    if (claimed) await admin(row, "PATCH", { status: "ready" }).catch(() => {});
     return reply(
       {
         error:

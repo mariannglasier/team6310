@@ -20,6 +20,30 @@ from .conftest import FAKE_WAGES, NOW, FakeStore, api_body, make_post
 CAC_FIELDS = ("description", "hours_per_week", "simulation_requirements", "title", "is_approved", "is_active", "reviewed_at")
 
 
+def test_cli_rejects_retired_direct_staging_before_any_io(monkeypatch, capsys):
+    from integrations.bls_oews import bls_oews_sync
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("retired CLI must not retrieve providers or construct a database client")
+
+    monkeypatch.setattr(bls_oews_sync, "run", forbidden)
+    assert bls_oews_sync.main([]) == bls_oews_sync.EXIT_RUNTIME
+    assert "protected refresh-game-data" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("method", ["POST", "PATCH", "DELETE"])
+def test_legacy_store_rejects_mutation_before_http(method):
+    from integrations.bls_oews.supabase_client import DatabaseError
+
+    class ForbiddenSession:
+        def request(self, *args, **kwargs):
+            pytest.fail("retired mutation must not issue an HTTP request")
+
+    client = SupabaseClient("https://offline.invalid", "fixture-key", session=ForbiddenSession())
+    with pytest.raises(DatabaseError, match="staging writes are retired"):
+        client._request(method, "jobs", json={})
+
+
 def _snapshot(store, fields=CAC_FIELDS):
     return {(j["version_id"], j["soc_code"]): {f: j[f] for f in fields} for j in store.jobs}
 

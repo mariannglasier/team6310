@@ -1,4 +1,4 @@
-"""Minimal server-side Supabase (PostgREST) client for the BLS importer.
+"""Read-only server-side Supabase client for legacy BLS diagnostics.
 
 The service-role key is read from the environment only, is never logged, and must
 never be placed in browser-accessible (VITE_*) configuration.
@@ -63,6 +63,10 @@ class SupabaseClient:
         return cls(url, env["SUPABASE_SERVICE_ROLE_KEY"].strip())
 
     def _request(self, method: str, path: str, *, params=None, json=None, prefer: str | None = None):
+        if method != "GET":
+            raise DatabaseError(
+                "Legacy BLS staging writes are retired; use the protected numerical publication lifecycle"
+            )
         headers = dict(self._headers)
         if prefer:
             headers["Prefer"] = prefer
