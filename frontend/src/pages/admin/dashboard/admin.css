@@ -1101,3 +1101,21 @@ button.admin-stat:hover {
 .cms-publication-explanation p {
   margin-top: 0;
 }
+
+.cms-numerical {
+  margin-block: 0.75rem;
+}
+
+.cms-numerical__fields {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem;
+}
+
+.cms-numerical__fields p {
+  margin: 0;
+}
+
+.cms-numerical__fields > button {
+  justify-self: start;
+}

@@ -3,6 +3,7 @@ import { DeleteControl } from '../../../components/ui/DeleteControl'
 import { TextField, SelectField } from '../../../components/ui/FormFields'
 import type { CmsExpenseInput } from '../../../services/cms'
 
+import { NumericalFieldPanel, type NumericalControls } from './NumericalUpdates'
 import { expenseKey, chronologicalExpenses } from './personaExpenses'
 
 // Presentation only: all state and persistence belong to the enclosing Persona form.
@@ -11,7 +12,9 @@ export function PersonaExpenseCards({
   onChange,
   onRemove,
   linked,
+  numerical,
 }: {
+  numerical?: NumericalControls
   expenses: CmsExpenseInput[]
   onChange: (expenses: CmsExpenseInput[]) => void
   onRemove: (expense: CmsExpenseInput) => void
@@ -161,6 +164,26 @@ export function PersonaExpenseCards({
                     />
                   )}
                 </div>
+                {numerical && (
+                  <>
+                    <NumericalFieldPanel
+                      controls={numerical}
+                      row={expense.expense_id}
+                      destination={{
+                        table: 'persona_expenses',
+                        column: 'amount',
+                      }}
+                    />
+                    <NumericalFieldPanel
+                      controls={numerical}
+                      row={expense.expense_id}
+                      destination={{
+                        table: 'persona_expenses',
+                        column: 'late_fee_amount',
+                      }}
+                    />
+                  </>
+                )}
                 {Number(expense.first_due_day) > 30 && (
                   <p className="admin-muted">
                     No occurrences within Days 1–30.

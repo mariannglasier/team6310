@@ -7,11 +7,14 @@ import {
   SelectField,
 } from '../../../components/ui/FormFields'
 import type { CmsChoice, CmsScenario } from '../../../services/cms'
+import { NumericalFieldPanel, type NumericalControls } from './NumericalUpdates'
 export function ChoiceEditor({
   choices,
   scenarios,
   onChange,
+  numerical,
 }: {
+  numerical?: NumericalControls
   choices: CmsChoice[]
   scenarios: CmsScenario[]
   onChange: (choices: CmsChoice[]) => void
@@ -119,6 +122,20 @@ export function ChoiceEditor({
                   />
                 </div>
               </div>
+              {numerical && (
+                <>
+                  <NumericalFieldPanel
+                    controls={numerical}
+                    row={c.choice_id}
+                    destination={{ table: 'choices', column: 'balance_change' }}
+                  />
+                  <NumericalFieldPanel
+                    controls={numerical}
+                    row={c.choice_id}
+                    destination={{ table: 'choices', column: 'upfront_cost' }}
+                  />
+                </>
+              )}
               <div>
                 <TextAreaField
                   label={`Choice ${i + 1} response`}

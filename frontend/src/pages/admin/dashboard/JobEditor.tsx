@@ -1,3 +1,4 @@
+import { NumericalFieldPanel, type NumericalControls } from './NumericalUpdates'
 import { useEffect, useState } from 'react'
 import { Button } from '../../../components/ui/Button'
 import { DeleteControl } from '../../../components/ui/DeleteControl'
@@ -39,7 +40,9 @@ export function JobEditor({
   onDirtyChange,
   onEdit,
   onSaved,
+  numerical,
 }: {
+  numerical?: NumericalControls
   content: CmsContent
   busy: boolean
   navigate: (action: () => void) => void
@@ -278,6 +281,23 @@ export function JobEditor({
                   Retry Save Changes to confirm the saved content before editing
                   further, or reload the draft.
                 </p>
+              )}
+              {numerical && (
+                <NumericalFieldPanel
+                  controls={{
+                    ...numerical,
+                    disabled: numerical.disabled || dirty || busy,
+                    onSaved: async (loaded, message) => {
+                      const item = loaded.jobs?.find(
+                        (item) => item.job_id === draft.job?.job_id,
+                      )
+                      if (item) edit(item, loaded, false)
+                      await onSaved(loaded, message)
+                    },
+                  }}
+                  row={draft.job?.job_id ?? null}
+                  destination={{ table: 'jobs', column: 'median_hourly_wage' }}
+                />
               )}
               <div className="admin-figures">
                 <div>
