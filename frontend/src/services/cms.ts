@@ -343,6 +343,13 @@ async function rpc<T>(
         'Unable to confirm the persona save. Your edits are still here. Retry Save Changes; if it already saved, the same request will recover it.',
       )
     }
+    if (name === 'cms_set_numerical_connection') {
+      if (error.code === '40001')
+        throw new Error(
+          'This draft changed. Reload the draft and review the field before retrying.',
+        )
+      if (error.code === 'P0001') throw new Error(error.message)
+    }
     throw new Error(
       'The draft operation could not be completed. Check your staff access and try again.',
     )
@@ -550,4 +557,123 @@ export const recoverCmsDraft = (
     p_source: report.heads.individual,
     p_name: name,
     p_request: request,
+  })
+
+export type NumericalDestination =
+  | { table: 'choices'; column: 'balance_change' | 'upfront_cost' }
+  | { table: 'jobs'; column: 'median_hourly_wage' }
+  | { table: 'persona_expenses'; column: 'amount' | 'late_fee_amount' }
+  | { table: 'scenario_edition_prices'; column: 'clothing_cost' }
+
+export interface NumericalCalculation {
+  key: string
+  label: string
+  provider: string
+  context?: string
+  baseline?: number
+  baseline_period?: string
+  series?: string
+}
+
+export interface NumericalField {
+  exists: boolean
+  value: number | null
+  status: 'confirmed' | 'paused' | 'ambiguous' | 'missing' | null
+  overridden: boolean
+  issue: string | null
+  connected: NumericalCalculation | null
+  calculations: NumericalCalculation[]
+  observation: {
+    cents: number
+    period: string | null
+    recorded_at: string
+  } | null
+  latest: {
+    recorded_at: string
+    outcome: string
+    available: boolean
+    warning: string | null
+  } | null
+  history: {
+    before_cents: number
+    after_cents: number
+    period: string | null
+    recorded_at: string
+    version_id: string
+  }[]
+  events: {
+    status: NonNullable<NumericalField['status']>
+    overridden: boolean
+    recorded_at: string
+  }[]
+}
+
+export interface NumericalAssociation {
+  table_name: NumericalDestination['table']
+  association_id: string
+  row_id: string
+  column_name: NumericalDestination['column']
+  status: NonNullable<NumericalField['status']>
+  overridden: boolean
+  context: { title?: string; name?: string; choice_text?: string }
+}
+
+export const readNumericalAssociations = (version: string) =>
+  rpc<{ associations: NumericalAssociation[] }>('cms_numerical_associations', {
+    p_version: version,
+  })
+
+export const readNumericalField = (
+  version: string,
+  row: string,
+  destination: NumericalDestination,
+) =>
+  rpc<NumericalField>('cms_numerical_field', {
+    p_version: version,
+    p_row: row,
+    p_table: destination.table,
+    p_column: destination.column,
+  })
+
+export const setNumericalConnection = (
+  workspace: CmsDraft,
+  row: string,
+  destination: NumericalDestination,
+  action: 'pause' | 'confirm',
+  calculation?: string,
+) =>
+  rpc<number>('cms_set_numerical_connection', {
+    p_version: workspace.version_id,
+    p_revision: workspace.revision,
+    p_row: row,
+    p_table: destination.table,
+    p_column: destination.column,
+    p_action: action,
+    p_calculation: calculation ?? null,
+  })
+
+export interface CmsFactObservation {
+  published_text: string | null
+  saved_text: string | null
+  warning: string
+  sample: {
+    value: number
+    unit: string
+    geography: string
+    period: string
+    citation: string
+    recorded_at: string
+    evidence: unknown
+  } | null
+}
+
+export const readFactObservation = (
+  version: string,
+  scenario: string,
+  role: CmsFact['fact_role'],
+) =>
+  rpc<CmsFactObservation>('cms_fact_observation_preview', {
+    p_version: version,
+    p_scenario: scenario,
+    p_role: role,
   })

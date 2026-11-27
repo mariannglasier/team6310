@@ -1,3 +1,4 @@
+import { type NumericalControls } from './NumericalUpdates'
 import { useEffect, useState } from 'react'
 import { Badge, DetailList } from '../../../components/admin/AdminBits'
 import { money } from '../../../components/admin/format'
@@ -65,7 +66,9 @@ export function PersonaEditor({
   onDirtyChange,
   onEdit,
   onSaved,
+  numerical,
 }: {
+  numerical?: NumericalControls
   content: CmsContent
   busy: boolean
   navigate: (action: () => void) => void
@@ -498,9 +501,16 @@ export function PersonaEditor({
                     <h4>Scheduled expenses</h4>{' '}
                     <FieldInfo
                       label="Scheduled expenses"
-                      text="Expenses are ordered by first due day, then name and stable identity. Changes save together with persona details. Amounts apply per occurrence. Enter an explicit fixed late fee, including zero when appropriate. One-time recurrence is stored as NULL; repeating expenses need a positive interval. Individual gameplay creates occurrences through Day 30; group mode currently shows expense definitions as context."
+                      text="Expenses are ordered by first due day, then name and stable identity. Changes save together with persona details. Amounts apply per occurrence. Enter an explicit fixed late fee, including zero when appropriate. One-time recurrence is stored as NULL; repeating expenses need a positive interval. Individual gameplay creates occurrences through Day 30; group bills use their own edition-specific calendar and amounts."
                     />
                   </div>
+                  {draft.persona && dirty && (
+                    <p>
+                      Saving household details can mark related choice and
+                      expense calculations as Needs review. A manual change to a
+                      connected amount holds that field.
+                    </p>
+                  )}
                   {draft.expenses === undefined ? (
                     <p role="alert">
                       Expense data is unavailable. Reload the draft before
@@ -508,6 +518,20 @@ export function PersonaEditor({
                     </p>
                   ) : (
                     <PersonaExpenseCards
+                      numerical={
+                        numerical && {
+                          ...numerical,
+                          disabled: numerical.disabled || dirty || busy,
+                          onSaved: async (loaded, message) => {
+                            const item = loaded.personas?.find(
+                              (item) =>
+                                item.persona_id === draft.persona?.persona_id,
+                            )
+                            if (item) edit(item, loaded, false)
+                            await onSaved(loaded, message)
+                          },
+                        }
+                      }
                       expenses={draft.expenses}
                       linked={linked}
                       onChange={(expenses) => setDraft({ ...draft, expenses })}

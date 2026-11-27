@@ -1,3 +1,4 @@
+import { FactObservationPreview } from './FactObservationPreview'
 import { useState } from 'react'
 import { FieldInfo } from '../../../components/ui/FieldInfo'
 import { Button } from '../../../components/ui/Button'
@@ -14,7 +15,9 @@ import type { CmsFact } from '../../../services/cms'
 export function ScenarioFactsEditor({
   facts,
   onChange,
+  observation,
 }: {
+  observation?: { version: string; scenario: string; revision: number }
   facts: CmsFact[]
   onChange: (facts: CmsFact[]) => void
 }) {
@@ -173,6 +176,14 @@ export function ScenarioFactsEditor({
                   <p>Semantic key: {f.semantic_key ?? 'Assigned when saved'}</p>
                   <pre>{JSON.stringify(f.evidence ?? {}, null, 2)}</pre>
                 </details>
+                {observation && f.original_role && (
+                  <FactObservationPreview
+                    key={`${observation.version}:${observation.revision}:${observation.scenario}:${f.fact_role}`}
+                    version={observation.version}
+                    scenario={observation.scenario}
+                    fact={f}
+                  />
+                )}
               </div>
             </details>
           </article>

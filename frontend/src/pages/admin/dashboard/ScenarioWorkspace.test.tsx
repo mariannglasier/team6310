@@ -49,6 +49,9 @@ const content: cms.CmsContent = {
 }
 beforeEach(() => {
   vi.resetAllMocks()
+  vi.mocked(cms.readNumericalAssociations).mockResolvedValue({
+    associations: [],
+  })
   HTMLDialogElement.prototype.showModal = function () {
     this.setAttribute('open', '')
   }

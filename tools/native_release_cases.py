@@ -417,3 +417,202 @@ def staff_publication_contract(api):
     assert api.rpc('cms_recover_draft',recovery,staff)==recovered
     assert api.rpc('cms_read_draft',{'p_version':recovered},staff)['workspace']['source_version']==new
     api.check('staff publication preflight/read-only review, protected contracts, exact actor-bound receipt and overtaken draft recovery',lambda:None)
+
+
+def numerical_staff_management(api):
+    """Exercise staff controls over real PostgREST with a disposable edition."""
+    staff = api.staff_actor
+    version = api.draft(staff)
+    saved = api.rpc('cms_read_draft', {'p_version': version}, staff)
+    tax_scenario = next(item for item in saved['scenarios'] if item['title'] == 'Configured tax')
+    choice = next(item for item in saved['choices']
+                  if item['scenario_id'] != tax_scenario['scenario_id']
+                  and '$' not in item['choice_text'] and '$' not in item['response_text'])
+    expense = saved['expenses'][0]
+    job = saved['jobs'][0]
+
+    def args(table, row, column, edition=version):
+        return {'p_version': edition, 'p_table': table, 'p_row': row, 'p_column': column}
+
+    def read(field, actor=staff):
+        return api.rpc('cms_numerical_field', field, actor)
+
+    def change(field, revision, action, calculation=None, actor=staff, denied=False):
+        return api.rpc('cms_set_numerical_connection', {
+            **field, 'p_revision': revision, 'p_action': action, 'p_calculation': calculation,
+        }, actor, denied)
+
+    delta = args('choices', choice['choice_id'], 'balance_change')
+    threshold = args('choices', choice['choice_id'], 'upfront_cost')
+    principal = args('persona_expenses', expense['expense_id'], 'amount')
+    fee = args('persona_expenses', expense['expense_id'], 'late_fee_amount')
+    wage = args('jobs', job['job_id'], 'median_hourly_wage')
+    price = args('scenario_edition_prices', version, 'clothing_cost')
+    fields = [delta, threshold, principal, fee, wage, price]
+    menus = [read(field)['calculations'] for field in fields]
+    assert all(menus)
+    assert menus[-1][0]['baseline'] == 60
+    assert {item['provider'] for item in menus[2]} == {
+        'BLS Consumer Price Index', 'RentCast', 'EIA residential electricity'
+    }
+    assert all(item['key'].endswith(':fee') for item in menus[3])
+    assert all(not item['key'].startswith('tax') and 'definition' not in item
+               for menu in menus for item in menu)
+    assert read(wage)['calculations'][0]['context']
+    tax_choice = next(item for item in saved['choices'] if item['scenario_id'] == tax_scenario['scenario_id'])
+    assert read(args('choices', tax_choice['choice_id'], 'balance_change'))['calculations'] == []
+    assert api.rpc('cms_numerical_field', delta, api.anonymous, True)['code'] == '42501'
+    assert change(delta, 0, 'confirm', menus[0][0]['key'], api.anonymous, True)['code'] == '42501'
+    assert change(fee, 0, 'confirm', 'clothing', denied=True)['code'] == 'P0001'
+    for revision, (field, menu) in enumerate(zip(fields, menus)):
+        assert change(field, revision, 'confirm', menu[0]['key']) == revision + 1
+        if revision == 0:
+            assert read(threshold)['status'] is None
+        if revision == 2:
+            assert read(fee)['status'] is None
+    assert change(delta, 5, 'pause', denied=True)['code'] == '40001'
+    assert change(delta, 6, 'pause') == 7
+    paused = read(delta)
+    assert paused['status'] == 'paused' and paused['value'] == choice['balance_change']
+    assert paused['events'][0]['status'] == 'paused'
+    assert read(threshold)['status'] == 'confirmed'
+    assert change(delta, 7, 'confirm', menus[0][0]['key']) == 8
+
+    def set_wage(value, revision):
+        return api.rpc('cms_save_job', {
+            'p_version': version, 'p_revision': revision, 'p_request': str(uuid.uuid4()),
+            'p_job': job['job_id'], 'p_fields': {'median_hourly_wage': value},
+        }, staff)['revision']
+
+    assert set_wage(job['median_hourly_wage'], 8) == 9
+    assert not read(wage)['overridden']
+    assert set_wage(23.45, 9) == 10 and read(wage)['overridden']
+    assert set_wage(job['median_hourly_wage'], 10) == 11 and read(wage)['overridden']
+    assert change(wage, 11, 'confirm', 'wage') == 12
+    assert not read(wage)['overridden']
+    associations = api.rpc('cms_numerical_associations', {'p_version': version}, staff)['associations']
+    assert len(associations) == 6
+    assert change(fee, 12, 'pause') == 13
+    assert read(principal)['status'] == 'confirmed'
+    assert api.publish(version, staff)['version_id'] == version
+    assert change(delta, 13, 'pause', denied=True)['code'] == '40001'
+    service = {'access_token': api.services.service}
+    state = api.rpc('numerical_refresh_state', {}, service)
+    item = next(a for a in state['associations'] if a['column_name'] == 'median_hourly_wage')
+    initial = read(wage)['value']
+    initial_cents = round(initial * 100)
+
+    def publish_observation(cents):
+        observations = [{
+            'observation_id': str(uuid.uuid4()), 'source_id': item['source_id'],
+            'value_cents': cents, 'provenance': {'period': '2026', 'association_definition': item['definition']},
+        }] if cents is not None else []
+        return api.rpc('publish_scenario_source_edition', {'p_catalog': {
+            'contract': 'cms-numerical-v1', 'request_id': str(uuid.uuid4()),
+            'source_version': version, 'association_revision': state['association_revision'],
+            'observations': observations,
+        }}, service)
+
+    assert publish_observation(None) == version
+    assert read(delta)['latest']['available'] is False
+    assert publish_observation(initial_cents) == version
+    assert read(wage)['observation']['period'] == '2026'
+    assert read(wage)['history'] == []
+    changed = publish_observation(initial_cents + 100)
+    assert changed != version
+    new_rows = api.rpc('cms_numerical_associations', {'p_version': changed}, staff)['associations']
+    updated = next(a for a in new_rows if a['association_id'] == item['association_id'])
+    new_wage = read(args('jobs', updated['row_id'], 'median_hourly_wage', changed))
+    assert new_wage['history'][0]['before_cents'] == initial_cents
+    assert new_wage['history'][0]['after_cents'] == initial_cents + 100
+    assert new_wage['value'] == initial + 1
+    assert read(wage)['value'] == initial
+    assert next(a['status'] for a in new_rows if a['column_name'] == 'late_fee_amount') == 'paused'
+
+    draft = api.draft(staff, source=changed)
+    draft_rows = api.rpc('cms_numerical_associations', {'p_version': draft}, staff)['associations']
+    draft_job = next(a for a in draft_rows if a['association_id'] == item['association_id'])
+    draft_wage = args('jobs', draft_job['row_id'], 'median_hourly_wage', draft)
+    with api.cluster.connect() as c:
+        # Use existing triggers under staff claims to prepare draft-only context changes.
+        c.execute("SELECT set_config('request.jwt.claims',%s,false)",
+                  (json.dumps({'sub': staff['id'], 'role': 'authenticated'}),))
+        c.execute("UPDATE jobs SET soc_code='43-4051' WHERE job_id=%s AND soc_code<>'43-4051'", (draft_job['row_id'],))
+        if c.execute('SELECT status FROM cms_private.numerical_associations WHERE version_id=%s AND association_id=%s',
+                     (draft, item['association_id'])).fetchone()[0] == 'confirmed':
+            c.execute("UPDATE jobs SET soc_code='41-2031' WHERE job_id=%s", (draft_job['row_id'],))
+        draft_choice = next(a['row_id'] for a in draft_rows if a['column_name'] == 'balance_change')
+        c.execute('DELETE FROM choices WHERE choice_id=%s', (draft_choice,))
+    assert read(draft_wage)['status'] == 'ambiguous'
+    assert read(args('choices', draft_choice, 'balance_change', draft))['status'] == 'missing'
+    assert change(draft_wage, 0, 'confirm', 'wage') == 1
+    assert read(draft_wage)['status'] == 'confirmed'
+    with api.cluster.connect() as c:
+        c.execute("SELECT set_config('request.jwt.claims',%s,false)",
+                  (json.dumps({'sub': staff['id'], 'role': 'authenticated'}),))
+        c.execute("UPDATE jobs SET geography_level='STATE' WHERE job_id=%s", (draft_job['row_id'],))
+    out_of_scope = read(draft_wage)
+    assert out_of_scope['status'] == 'ambiguous' and not out_of_scope['calculations']
+
+    current_principal = next(a for a in draft_rows if a['column_name'] == 'amount')
+    stale_definition = {**current_principal['definition']}
+    stale_definition['calculation'] = {**stale_definition['calculation'], 'retired_parameter': True}
+    api.rpc('cms_confirm_numerical_association', {
+        'p_version': draft, 'p_revision': 1, 'p_association': current_principal['association_id'],
+        'p_table': 'persona_expenses', 'p_row': current_principal['row_id'], 'p_column': 'amount',
+        'p_source': current_principal['source_id'], 'p_definition': stale_definition,
+    }, staff)
+    drift = read(args('persona_expenses', current_principal['row_id'], 'amount', draft))
+    assert drift['status'] == 'confirmed' and drift['issue'] and drift['observation'] is None
+
+    scenario = next(s for s in api.rpc('cms_read_draft', {'p_version': draft}, staff)['scenarios']
+                    if s['title'] != 'Configured tax')
+    preview_args = {'p_version': draft, 'p_scenario': scenario['scenario_id'], 'p_role': 'general'}
+    assert api.rpc('cms_fact_observation_preview', preview_args, api.anonymous, True)['code'] == '42501'
+    assert api.rpc('cms_fact_observation_preview', preview_args, staff)['sample'] is None
+    with api.cluster.connect() as c:
+        c.execute("SELECT set_config('request.jwt.claims',%s,false)",
+                  (json.dumps({'sub': staff['id'], 'role': 'authenticated'}),))
+        c.execute("UPDATE scenario_fact_copy SET semantic_key='acs:B23025:unemployment' WHERE version_id=%s AND scenario_id=%s AND fact_role='general'",
+                  (draft, scenario['scenario_id']))
+    def census(year, place, value):
+        return api.request('/rest/v1/rpc/record_provider_observation', {
+            'p_request': str(uuid.uuid4()), 'p_provider': 'census-acs', 'p_observation': {
+                'year': year, 'period': f'{year-4}–{year}',
+                'sourceUrl': f'https://api.census.gov/data/{year}/acs/acs5',
+                'geography': {'state': '13', 'place': place, 'name': 'Sandy Springs city, Georgia'},
+                'metrics': {'D001': {'table': 'B23025', 'value': value, 'numerator': 9, 'denominator': 200}},
+            },
+        }, service)
+    census(2025, '68516', 4.5)
+    census(2026, '00000', 22.0)
+    preview = api.rpc('cms_fact_observation_preview', preview_args, staff)
+    assert preview['sample']['period'] == '2021–2025' and preview['sample']['value'] == 4.5
+    assert preview['sample']['unit'] == 'percent' and preview['published_text'] == preview['saved_text']
+    api.request('/rest/v1/rpc/record_provider_observation', {
+        'p_request': str(uuid.uuid4()), 'p_provider': 'simulation-numerical-v1',
+        'p_observation': {
+            'sources': {'electricity': {'amount': 128.40, 'period': '2026-10'}},
+            'observations': {'CUUR0000SAA': [
+                {'period': '2026-10', 'value': 118},
+                {'period': '2026-09', 'value': 110},
+                {'period': '2025-09', 'value': 100},
+            ]},
+        },
+    }, service)
+    for key, unit, expected in (
+        ('cpi:SAA', 'index points', 110),
+        ('eia:GA:residential_monthly_bill', 'USD per month', 128.40),
+    ):
+        with api.cluster.connect() as c:
+            c.execute("SELECT set_config('request.jwt.claims',%s,false)",
+                      (json.dumps({'sub': staff['id'], 'role': 'authenticated'}),))
+            c.execute("UPDATE scenario_fact_copy SET semantic_key=%s WHERE version_id=%s AND scenario_id=%s AND fact_role='general'",
+                      (key, draft, scenario['scenario_id']))
+        before_preview = api.rpc('cms_read_draft', {'p_version': draft}, staff)['facts']
+        sample = api.rpc('cms_fact_observation_preview', preview_args, staff)['sample']
+        assert sample['unit'] == unit and sample['value'] == expected
+        if key.startswith('cpi:'):
+            assert sample['period'] == '2026-09' and sample['evidence']['prior']['period'] == '2025-09'
+        assert api.rpc('cms_read_draft', {'p_version': draft}, staff)['facts'] == before_preview
+    api.check('staff calculation menus, independent fields, pause/resume, sticky overrides, stale drafts, observations, history, fact evidence, and immutable editions', lambda: None)

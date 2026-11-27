@@ -1,3 +1,4 @@
+import { NumericalUpdates, type NumericalControls } from './NumericalUpdates'
 import { useEffect, useState } from 'react'
 import { ScenarioFactsEditor } from './ScenarioFactsEditor'
 import { ChoiceEditor } from './ChoiceEditor'
@@ -215,7 +216,21 @@ export function ScenarioWorkspace({
       ),
     ]).values(),
   ].sort((a, b) => b.versionNumber - a.versionNumber)
+  async function saveNumerical(loaded: CmsContent, message: string) {
+    setContent(loaded)
+    setNotice(message)
+    setDrafts(await listCmsDrafts())
+  }
   const isPublished = content?.edition?.status === 'published'
+  const numerical: NumericalControls | undefined = content
+    ? {
+        workspace: content.workspace,
+        disabled: busy || dirty,
+        readOnly: isPublished,
+        perform,
+        onSaved: saveNumerical,
+      }
+    : undefined
   const filtered =
     content?.scenarios.filter(
       (s) =>
@@ -410,6 +425,7 @@ export function ScenarioWorkspace({
               >
                 Create draft from this edition
               </Button>
+              {numerical && <NumericalUpdates controls={numerical} />}
             </section>
           ) : (
             <>
@@ -457,7 +473,7 @@ export function ScenarioWorkspace({
                   setDrafts(draftRows)
                   setPublished(publicationRows)
                   setNotice(
-                    'Fresh draft created from the latest published edition. The old draft and its saved edits are unchanged.',
+                    'Fresh draft created from the latest published edition. Review the old draft for content and automatic-update decisions to reapply.',
                   )
                 }}
               />
@@ -480,6 +496,7 @@ export function ScenarioWorkspace({
                     label: 'Jobs',
                     count: content.jobs?.length ?? 0,
                   },
+                  { id: 'automatic', label: 'Automatic updates' },
                 ]}
                 active={section}
                 disabled={busy || publicationPending}
@@ -496,10 +513,13 @@ export function ScenarioWorkspace({
                   })
                 }}
               >
-                {section === 'personas' ? (
+                {section === 'automatic' && numerical ? (
+                  <NumericalUpdates controls={numerical} />
+                ) : section === 'personas' ? (
                   <PersonaEditor
                     key={`${content.workspace.version_id}:${personaSession}`}
                     content={content}
+                    numerical={numerical}
                     busy={busy || publicationPending}
                     navigate={navigate}
                     perform={perform}
@@ -521,6 +541,7 @@ export function ScenarioWorkspace({
                   <JobEditor
                     key={`${content.workspace.version_id}:${personaSession}`}
                     content={content}
+                    numerical={numerical}
                     busy={busy || publicationPending}
                     navigate={navigate}
                     perform={perform}
@@ -784,6 +805,14 @@ export function ScenarioWorkspace({
                                 </option>
                               ))}
                             </SelectField>
+                            {selected &&
+                              input.persona_intent !==
+                                selected.persona_intent && (
+                                <p>
+                                  Saving this household assignment can mark
+                                  connected choice calculations as Needs review.
+                                </p>
+                              )}
                             <TextAreaField
                               label="Scenario description"
                               value={input.description ?? ''}
@@ -798,12 +827,22 @@ export function ScenarioWorkspace({
                               }
                             />
                             <ScenarioFactsEditor
+                              observation={
+                                selected
+                                  ? {
+                                      version: content.workspace.version_id,
+                                      scenario: selected.scenario_id,
+                                      revision: content.workspace.revision,
+                                    }
+                                  : undefined
+                              }
                               facts={input.facts ?? []}
                               onChange={(facts) =>
                                 setInput({ ...input, facts })
                               }
                             />
                             <ChoiceEditor
+                              numerical={numerical}
                               choices={input.choices ?? []}
                               scenarios={content.scenarios}
                               onChange={(choices) =>
