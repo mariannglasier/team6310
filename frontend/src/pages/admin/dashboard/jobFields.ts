@@ -4,7 +4,7 @@ export const jobFields = [
   {
     key: 'soc_code',
     label: 'Occupation code (SOC)',
-    section: 'Job details',
+    section: 'Wage and occupation',
     required: true,
     info: 'The Standard Occupational Classification groups jobs by the work people do. BLS uses this code with the metropolitan area code to find wages for that work. Enter the code in NN-NNNN format.',
   },
@@ -15,46 +15,48 @@ export const jobFields = [
     multiline: true,
   },
   {
-    key: 'median_hourly_wage',
-    label: 'Median hourly wage (USD)',
-    section: 'Wages and area',
-    info: 'Optional for an inactive draft job. Enter an explicit nonnegative amount with at most two decimal places. PostgreSQL calculates weekly gross after saving; Manage automatic wages in Hourly wage automatic updates.',
-  },
-  {
-    key: 'hours_per_week',
-    label: 'Hours per week',
-    section: 'Wages and area',
-    required: true,
-    info: 'Explicit weekly hours, greater than zero and at most 168, with at most two decimal places. Combined with hourly wage by PostgreSQL.',
-  },
-  {
-    key: 'wage_year',
-    label: 'Authored wage reference year',
-    section: 'Wages and area',
-    info: 'Year recorded for the authored wage, 2000–2100. Required for an active job. Accepted updater observations are shown in Hourly wage automatic updates.',
-  },
-  {
     key: 'area_code',
-    label: 'Area code',
-    section: 'Wages and area',
+    label: 'Area code (metro for BLS)',
+    section: 'Wage and occupation',
     required: true,
     info: 'Identifies the labor market for wage data. Automatic wages use a metropolitan area, which can include a city and nearby communities. BLS uses this code together with the occupation code.',
   },
   {
     key: 'area_name',
     label: 'Area name',
-    section: 'Wages and area',
+    section: 'Wage and occupation',
     required: true,
+    info: 'Display name for the job’s area. The BLS lookup uses the area code.',
   },
   {
     key: 'geography_level',
     label: 'Geography level',
-    section: 'Wages and area',
+    section: 'Wage and occupation',
     required: true,
+    info: 'Automatic wage updates support metropolitan areas. State-level jobs can have a staff-supplied wage.',
     options: [
       ['MSA', 'Metropolitan area'],
       ['STATE', 'State'],
     ],
+  },
+  {
+    key: 'median_hourly_wage',
+    label: 'Saved hourly wage (USD)',
+    section: 'Wage and occupation',
+    info: 'The amount used for pay in the published job. Enter a nonnegative amount with up to two decimal places. Required for an active job.',
+  },
+  {
+    key: 'hours_per_week',
+    label: 'Hours per week',
+    section: 'Wage and occupation',
+    required: true,
+    info: 'Weekly hours used with the saved wage to calculate gross pay. Enter more than zero and at most 168 hours, with up to two decimal places.',
+  },
+  {
+    key: 'wage_year',
+    label: 'Minimum acceptable wage reporting year',
+    section: 'Wage and occupation',
+    info: 'BLS observations older than this year are rejected. Enter a year from 2000 to 2100. Required for an active job. Automatic updates record their reporting year separately.',
   },
   {
     key: 'needs_english_skills',
@@ -64,7 +66,6 @@ export const jobFields = [
       ['true', 'Yes'],
       ['false', 'No'],
     ],
-    info: 'Individual application eligibility uses this stored boolean. Unconfigured can be retained in drafts but does not satisfy individual application validation.',
   },
   {
     key: 'needs_computer_skills',
@@ -74,7 +75,6 @@ export const jobFields = [
       ['true', 'Yes'],
       ['false', 'No'],
     ],
-    info: 'Individual application eligibility uses this stored boolean. Other requirements metadata does not replace this flag.',
   },
   { key: 'entry_education', label: 'Entry education', section: 'Requirements' },
   {
@@ -98,43 +98,46 @@ export const jobFields = [
     key: 'wage_source_url',
     label: 'Authored wage reference URL',
     info: 'Reference supplied by staff. A general BLS page identifies the provider, while accepted observations are shown in Hourly wage automatic updates.',
-    section: 'Sources and availability',
+    section: 'Editorial references',
     required: true,
   },
   {
     key: 'requirements_source_url',
     label: 'Requirements source URL',
-    section: 'Sources and availability',
+    section: 'Editorial references',
   },
   {
     key: 'reviewed_at',
     label: 'Authored source reviewed at',
-    section: 'Sources and availability',
-    info: 'Optional source review timestamp, for example 2026-11-18T12:00:00Z. Required for an active job. PostgreSQL interprets the supplied timestamp; it is not automatically changed on save.',
+    section: 'Editorial references',
+    info: 'When staff reviewed the authored source. Required for an active job.',
   },
   {
     key: 'is_approved',
     label: 'Approved',
-    section: 'Sources and availability',
+    section: 'Job availability',
     options: [
       ['false', 'No'],
       ['true', 'Yes'],
     ],
-    info: 'Existing job availability flag, not publication or a separate approval workflow. Active requires Approved; draft edits remain invisible to gameplay.',
+    info: 'Allows this job to be activated.',
   },
   {
     key: 'is_active',
     label: 'Active',
-    section: 'Sources and availability',
+    section: 'Job availability',
     options: [
       ['false', 'No'],
       ['true', 'Yes'],
     ],
-    info: 'Only approved active jobs in published editions are selected by gameplay. Active additionally requires hourly wage, wage year and source review timestamp. This does not publish the draft.',
+    info: 'Makes this job available to gameplay after publication.',
   },
 ] as const
 export type JobKey = (typeof jobFields)[number]['key']
 export type JobInput = Record<JobKey, string>
+export const isSkillField = (key: JobKey) =>
+  key === 'needs_english_skills' || key === 'needs_computer_skills'
+
 export function jobValues(job: CmsJob | null): JobInput {
   return Object.fromEntries(
     jobFields.map(({ key }) => {
@@ -146,8 +149,10 @@ export function jobValues(job: CmsJob | null): JobInput {
         key,
         value == null
           ? !job && (key === 'is_active' || key === 'is_approved')
-            ? 'false'
-            : ''
+            ? 'true'
+            : !job && isSkillField(key)
+              ? 'false'
+              : ''
           : key === 'requirements_notes' && typeof value !== 'string'
             ? ''
             : String(value),
@@ -163,20 +168,13 @@ export function jobPatch(
   const patch: Record<string, unknown> = {}
   for (const field of jobFields) {
     const key = field.key,
-      value = input[key]
+      value = isSkillField(key) ? input[key] || 'false' : input[key]
     if (!isNew && value === initial[key]) continue
     if ('required' in field && field.required && !value.trim())
       throw new Error(`Enter ${field.label.toLowerCase()}.`)
     if (isNew && value === '' && !('required' in field)) continue
-    if (
-      [
-        'is_active',
-        'is_approved',
-        'needs_english_skills',
-        'needs_computer_skills',
-      ].includes(key)
-    )
-      patch[key] = value === '' ? null : value === 'true'
+    if (isSkillField(key) || key === 'is_active' || key === 'is_approved')
+      patch[key] = value === 'true'
     else if (key === 'wage_year') {
       if (
         value &&
@@ -207,5 +205,7 @@ export function jobPatch(
       patch[key] = value === '' ? null : value
     }
   }
+  if (input.is_active === 'true' && input.is_approved !== 'true')
+    throw new Error('Approve the job or set Active to No.')
   return patch as CmsJobFields
 }

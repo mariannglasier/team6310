@@ -26,8 +26,8 @@ export const job: CmsJob = {
   created_at: '2026-01-01T00:00:00Z',
   is_approved: false,
   is_active: false,
-  needs_english_skills: null,
-  needs_computer_skills: null,
+  needs_english_skills: true,
+  needs_computer_skills: false,
 }
 test('new jobs require explicit authored values and supply no wage or hours defaults', () => {
   const initial = jobValues(null)
@@ -43,6 +43,9 @@ test('new jobs require explicit authored values and supply no wage or hours defa
     area_name: 'Area',
     geography_level: 'STATE',
     wage_source_url: 'Source',
+    median_hourly_wage: '15.25',
+    wage_year: '2025',
+    reviewed_at: '2026-11-27T12:00:00Z',
   }
   expect(jobPatch(input, initial, true)).toEqual({
     title: 'New',
@@ -52,8 +55,13 @@ test('new jobs require explicit authored values and supply no wage or hours defa
     area_name: 'Area',
     geography_level: 'STATE',
     wage_source_url: 'Source',
-    is_approved: false,
-    is_active: false,
+    median_hourly_wage: '15.25',
+    wage_year: 2025,
+    reviewed_at: '2026-11-27T12:00:00Z',
+    is_approved: true,
+    is_active: true,
+    needs_english_skills: false,
+    needs_computer_skills: false,
   })
 })
 test('legacy nulls, empty source and nontext JSON notes survive unrelated changes', () => {
@@ -86,13 +94,17 @@ test.each(['0', '-1', '168.01', '2.001'])(
     ).toThrow('weekly hours')
   },
 )
-test('optional wage and skill fields can explicitly become unconfigured', () => {
-  const initial = jobValues({ ...job, needs_english_skills: true })
+test('an inactive job can clear its wage and missing skill flags save as No', () => {
+  const initial = jobValues({ ...job, needs_computer_skills: null })
   expect(
     jobPatch(
       { ...initial, median_hourly_wage: '', needs_english_skills: '' },
       initial,
       false,
     ),
-  ).toEqual({ median_hourly_wage: null, needs_english_skills: null })
+  ).toEqual({
+    median_hourly_wage: null,
+    needs_english_skills: false,
+    needs_computer_skills: false,
+  })
 })

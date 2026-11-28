@@ -238,7 +238,8 @@ test('omits ineligible unconnected entries while retaining actual connection pro
   expect(screen.getByText('Balance change: Needs review')).toBeInTheDocument()
 })
 
-test('shows saved wage and exact source input separately with an actionable review reason', async () => {
+test('shows changed wage lookup codes, requires explicit reconfirmation and separates the source input', async () => {
+  const user = userEvent.setup()
   vi.mocked(cms.readNumericalField).mockResolvedValue({
     ...field,
     value: 18.5,
@@ -261,8 +262,8 @@ test('shows saved wage and exact source input separately with an actionable revi
       weekly_gross: 740,
       previous: {
         soc: '43-0000',
-        area: '12060',
-        area_name: 'Atlanta',
+        area: '12000',
+        area_name: 'Previous metro',
         geography: 'MSA',
       },
     },
@@ -290,10 +291,32 @@ test('shows saved wage and exact source input separately with an actionable revi
   ).toBeVisible()
   expect(screen.getByText(/\$18.50 \/ hour/)).toBeVisible()
   expect(
-    screen.getByText(/confirmed for occupation 43-0000 in Atlanta/),
+    screen.getByText(/confirmed for occupation 43-0000 in Previous metro/),
   ).toBeVisible()
   expect(screen.getByText(/saved wage is kept/)).toBeVisible()
   expect(screen.queryByText('Saved job configuration')).toBeNull()
+  expect(
+    screen.getByText(/The saved area is now Atlanta, area code 12060/),
+  ).toBeVisible()
+  vi.mocked(cms.setNumericalConnection).mockResolvedValue(5)
+  vi.mocked(cms.readCmsDraft).mockResolvedValue({
+    workspace: { ...workspace, revision: 5 },
+    scenarios: [],
+    personas: [],
+    categories: [],
+  })
+  await user.click(screen.getByRole('button', { name: 'Reconfirm' }))
+  expect(cms.setNumericalConnection).not.toHaveBeenCalled()
+  await user.click(
+    within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm' }),
+  )
+  expect(cms.setNumericalConnection).toHaveBeenCalledWith(
+    workspace,
+    'job',
+    destination,
+    'confirm',
+    'wage',
+  )
 
   vi.mocked(cms.readNumericalField).mockResolvedValue({
     ...field,
@@ -434,5 +457,38 @@ test('a configured wage without an accepted observation keeps its saved amount',
   ).toBeVisible()
   expect(screen.getByText(/\$10.00 \/ hour/)).toBeVisible()
   expect(screen.queryByText('Calculated hourly wage')).toBeNull()
+  expect(screen.queryByText(/Last applied/)).toBeNull()
+})
+
+test('distinguishes an unchanged accepted wage from an applied wage change', async () => {
+  const recorded_at = '2026-11-27T17:40:44Z'
+  vi.mocked(cms.readNumericalField).mockResolvedValue({
+    ...field,
+    value: 20,
+    observation: { cents: 2000, period: '2025', recorded_at },
+    latest: {
+      recorded_at,
+      outcome: 'unchanged',
+      available: true,
+      warning: null,
+    },
+  })
+  render(
+    <NumericalFieldPanel
+      controls={{
+        workspace,
+        perform: async (action) => action(),
+        onSaved: vi.fn(),
+      }}
+      destination={{ table: 'jobs', column: 'median_hourly_wage' }}
+      row="job"
+      initiallyOpen
+    />,
+  )
+  expect(
+    await screen.findByText(
+      /accepted this observation without publishing a change/,
+    ),
+  ).toBeVisible()
   expect(screen.queryByText(/Last applied/)).toBeNull()
 })

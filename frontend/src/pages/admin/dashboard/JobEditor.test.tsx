@@ -1,4 +1,10 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { ScenarioWorkspace } from './ScenarioWorkspace'
@@ -23,12 +29,12 @@ const job: cms.CmsJob = {
   simulation_requirements: { notes: { legacy: true }, retained: ['metadata'] },
   wage_source_url: '',
   requirements_source_url: null,
-  reviewed_at: null,
+  reviewed_at: '2026-11-01T01:30:00.123-04:00',
   last_synced_at: null,
   created_at: '2026-01-01T00:00:00Z',
   is_approved: false,
   is_active: false,
-  needs_english_skills: null,
+  needs_english_skills: true,
   needs_computer_skills: null,
 }
 const content: cms.CmsContent = {
@@ -97,7 +103,8 @@ test('protected library searches/selects inactive jobs, retaining legacy values 
   await user.clear(screen.getByLabelText(/^Search jobs/))
   await user.click(screen.getByRole('button', { name: /^Legacy job SOC/ }))
   expect(screen.getByLabelText(/^Job description/)).toHaveValue('')
-  expect(screen.getByLabelText(/^Needs English/)).toHaveValue('')
+  expect(screen.getByLabelText(/^Needs English/)).toHaveValue('true')
+  expect(screen.getByLabelText(/^Needs computer/)).toHaveValue('false')
   expect(await screen.findByText(/\$384.38/)).toBeVisible()
   expect(screen.queryByRole('textbox', { name: /Weekly gross/ })).toBeNull()
   expect(screen.getByText(/37.5 saved hours per week/)).toBeVisible()
@@ -122,7 +129,7 @@ test('job editing saves only changed authored fields and reloads stable identity
       0,
       expect.any(String),
       'job',
-      { title: 'Updated job' },
+      { title: 'Updated job', needs_computer_skills: false },
     ),
   )
   expect(
@@ -134,7 +141,17 @@ test('job editing saves only changed authored fields and reloads stable identity
 test('new jobs have empty money/hours, asterisks and required legend; no generated write', async () => {
   const user = await open()
   await user.click(screen.getByRole('button', { name: 'New job' }))
-  expect(screen.getByLabelText(/^Median hourly/)).toHaveValue('')
+  expect(screen.getByLabelText(/^Needs English/)).toHaveValue('false')
+  expect(screen.getByLabelText(/^Needs computer/)).toHaveValue('false')
+  expect(screen.getByLabelText(/^Approved/)).toHaveValue('true')
+  expect(screen.getByLabelText(/^Active/)).toHaveValue('true')
+  expect(
+    screen.getByLabelText(/^Minimum acceptable wage reporting year/),
+  ).toBeRequired()
+  expect(screen.getByLabelText(/^Authored source reviewed at/)).toBeRequired()
+  expect(screen.getByLabelText(/^Saved hourly wage/)).toHaveValue('')
+  await user.selectOptions(screen.getByLabelText(/^Active/), 'false')
+  expect(screen.getByLabelText(/^Saved hourly wage/)).not.toBeRequired()
   expect(screen.getByLabelText(/^Hours per week/)).toHaveValue('')
   expect(screen.getByLabelText(/^Hours per week/)).toBeRequired()
   expect(screen.getByText(/is a required field/)).toBeVisible()
@@ -186,4 +203,39 @@ test('stale or unauthorized save preserves edited text', async () => {
   await user.click(screen.getByRole('button', { name: 'Save Changes' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('Draft changed')
   expect(screen.getByLabelText(/^Job description/)).toHaveValue('Authored')
+})
+
+test('review picker converts offsets to UTC and saves an explicitly edited instant', async () => {
+  const user = await select()
+  const input = screen.getByLabelText(/^Authored source reviewed at/)
+  expect(input).toHaveAttribute('type', 'datetime-local')
+  expect(input).toHaveValue('2026-11-01T05:30')
+  expect(screen.getByText(/^Saved review/)).toBeVisible()
+  vi.mocked(cms.saveCmsJob).mockResolvedValue({ job_id: 'job', revision: 1 })
+  fireEvent.change(input, { target: { value: '2026-11-01T06:30:15' } })
+  await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+  expect(cms.saveCmsJob).toHaveBeenCalledWith(
+    'draft',
+    0,
+    expect.any(String),
+    'job',
+    { reviewed_at: '2026-11-01T06:30:15.000Z', needs_computer_skills: false },
+  )
+})
+
+test('setting the review time is explicit and does not submit the form', async () => {
+  const user = await open()
+  await user.click(screen.getByRole('button', { name: 'New job' }))
+  const input = screen.getByLabelText(/^Authored source reviewed at/)
+  expect(input).toHaveValue('')
+  vi.setSystemTime(new Date('2026-11-27T21:22:23.456Z'))
+  try {
+    await user.click(
+      screen.getByRole('button', { name: 'Set to current time' }),
+    )
+    expect(input).toHaveValue('2026-11-27T21:22:23')
+    expect(cms.saveCmsJob).not.toHaveBeenCalled()
+  } finally {
+    vi.useRealTimers()
+  }
 })

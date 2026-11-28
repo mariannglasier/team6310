@@ -160,7 +160,7 @@ function CalculationDescription({
       {calculation.baseline != null
         ? `. CPI baseline: ${currency.format(calculation.baseline)} in ${calculation.baseline_period}. All-items CPI may be used when category data is unavailable.`
         : table === 'jobs'
-          ? '. Looks up typical pay for this kind of work in the saved metropolitan area. The occupation and area codes tell BLS which wage to use. Availability is checked during a refresh.'
+          ? '. Looks up typical pay for the occupation in the selected labor market. Availability is checked during a refresh.'
           : calculation.provider === 'RentCast'
             ? '. Uses local rental listings for the selected bedroom count and household share.'
             : '. Uses Georgia residential electricity revenue and customer counts.'}
@@ -321,12 +321,38 @@ function NumericalFieldDetails({
         </div>
       )}
       {field.unavailable_reason && <p>{field.unavailable_reason}</p>}
+      {isWage && (
+        <section
+          className="cms-numerical-value"
+          aria-label="Configuration used"
+        >
+          <p>
+            <strong>Configuration used</strong>
+          </p>
+          <p>
+            BLS matches the job’s occupation code (SOC) and metropolitan area
+            code to a wage series. The area name is for display.
+          </p>
+          <p>
+            The job must use Metropolitan area geography. The minimum reporting
+            year sets the earliest year the updater can accept.
+          </p>
+        </section>
+      )}
       {reviewingWage ? (
         <WageReview context={field.wage_context} canReconfirm={!!selected} />
       ) : (
         field.issue && <p>{field.issue}</p>
       )}
+      {!newCalculation && isWage && (
+        <WageObservation field={field} reviewing={reviewingWage} />
+      )}
       <div className="cms-numerical-value">
+        {isWage && (
+          <p>
+            <strong>Saved result</strong>
+          </p>
+        )}
         <p>
           <strong>
             {field.overridden
@@ -361,9 +387,6 @@ function NumericalFieldDetails({
             This field is paused in this draft. Unpausing keeps the saved
             amount.
           </p>
-        )}
-        {!newCalculation && isWage && (
-          <WageObservation field={field} reviewing={reviewingWage} />
         )}
         {!newCalculation && !isWage && (
           <>
@@ -419,7 +442,11 @@ function NumericalFieldDetails({
       {history && (
         <details>
           <summary>
-            {history.simulated ? 'Simulated applied value' : 'Last applied'}{' '}
+            {history.simulated
+              ? 'Simulated applied value'
+              : isWage
+                ? 'Applied wage history · Last applied'
+                : 'Last applied'}{' '}
             {currency.format(history.after_cents / 100)}
           </summary>
           <ul>
@@ -596,9 +623,21 @@ function WageObservation({
   field: NumericalField
   reviewing: boolean
 }) {
-  const { observation, source_evidence: evidence } = field
+  const { observation, source_evidence: evidence, latest } = field
+  const unchanged =
+    observation &&
+    !observation.simulated &&
+    !reviewing &&
+    latest?.available &&
+    latest.outcome === 'unchanged' &&
+    latest.recorded_at === observation.recorded_at
   return (
-    <>
+    <div className="cms-numerical-value">
+      {!evidence && (
+        <p>
+          <strong>Source observation</strong>
+        </p>
+      )}
       {reviewing && observation && (
         <p>This observation belongs to the previous connection.</p>
       )}
@@ -610,9 +649,15 @@ function WageObservation({
               context={field.wage_context}
             />
           ) : (
-            <p>
-              Source observation details are unavailable in the stored records.
-            </p>
+            <div>
+              {observation.period && (
+                <p>Recorded reporting period · {observation.period}</p>
+              )}
+              <p>
+                Source observation details are unavailable in the stored
+                records.
+              </p>
+            </div>
           )}
           <p>
             <strong>
@@ -625,6 +670,12 @@ function WageObservation({
             {field.value !== observation.cents / 100 &&
               ' · Differs from saved wage'}
           </p>
+          {unchanged && (
+            <p>
+              The recorded refresh accepted this observation without publishing
+              a change.
+            </p>
+          )}
         </>
       ) : (
         <p>
@@ -634,7 +685,7 @@ function WageObservation({
             ' The connection is configured. A refresh must find and validate a matching wage before it can update the saved amount.'}
         </p>
       )}
-    </>
+    </div>
   )
 }
 
