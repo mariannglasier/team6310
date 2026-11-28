@@ -69,6 +69,7 @@ export function maintenancePayload(
           area: d.area,
           period: wage.year,
           source_url: wage.sourceUrl,
+          source_observation: wage.sourceObservation,
         };
       }
     } else if (d.kind === "rent") {

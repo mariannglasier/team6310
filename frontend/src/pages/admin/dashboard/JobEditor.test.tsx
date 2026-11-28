@@ -54,6 +54,29 @@ beforeEach(() => {
   }
   vi.mocked(cms.listCmsDrafts).mockResolvedValue([content.workspace])
   vi.mocked(cms.readCmsDraft).mockResolvedValue(content)
+  vi.mocked(cms.readNumericalField).mockResolvedValue({
+    exists: true,
+    value: 10.25,
+    status: null,
+    overridden: false,
+    issue: null,
+    connected: null,
+    calculations: [],
+    observation: null,
+    latest: null,
+    events: [],
+    history: [],
+    wage_context: {
+      title: job.title,
+      soc: job.soc_code,
+      area: job.area_code,
+      area_name: job.area_name,
+      geography: job.geography_level,
+      hours: 37.5,
+      weekly_gross: 384.38,
+      previous: null,
+    },
+  })
 })
 async function open() {
   const user = userEvent.setup()
@@ -75,10 +98,12 @@ test('protected library searches/selects inactive jobs, retaining legacy values 
   await user.click(screen.getByRole('button', { name: /^Legacy job SOC/ }))
   expect(screen.getByLabelText(/^Job description/)).toHaveValue('')
   expect(screen.getByLabelText(/^Needs English/)).toHaveValue('')
-  expect(screen.getByText('$384.38')).toBeVisible()
+  expect(await screen.findByText(/\$384.38/)).toBeVisible()
   expect(screen.queryByRole('textbox', { name: /Weekly gross/ })).toBeNull()
-  await user.click(screen.getByRole('button', { name: 'About Weekly gross' }))
-  expect(screen.getByText(/PostgreSQL generates weekly gross/)).toBeVisible()
+  expect(screen.getByText(/37.5 saved hours per week/)).toBeVisible()
+  expect(
+    screen.getByText(/No accepted BLS observation is recorded/),
+  ).toBeVisible()
 })
 test('job editing saves only changed authored fields and reloads stable identity', async () => {
   const user = await select()

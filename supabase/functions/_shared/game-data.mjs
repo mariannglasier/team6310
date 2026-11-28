@@ -256,9 +256,10 @@ export async function refreshWages(request, jobs, env, now) {
             )
             ?.value?.replaceAll(",", ""),
         );
-      let amount = value(hourly);
-      if (!Number.isFinite(amount) || amount <= 0)
-        amount = value(annual) / 2080;
+      const hourlyMedian = value(hourly);
+      const isHourly = Number.isFinite(hourlyMedian) && hourlyMedian > 0;
+      const observedAmount = isHourly ? hourlyMedian : value(annual);
+      const amount = isHourly ? observedAmount : observedAmount / 2080;
       if (
         !Number.isInteger(year) ||
         year > now.getUTCFullYear() ||
@@ -273,7 +274,15 @@ export async function refreshWages(request, jobs, env, now) {
         hourly: money(amount),
         sourceStatus: "current",
         year,
-        sourceUrl: "https://data.bls.gov/timeseries/" + seriesId(job, "08"),
+        sourceUrl:
+          "https://data.bls.gov/timeseries/" +
+          seriesId(job, isHourly ? "08" : "13"),
+        sourceObservation: {
+          series: seriesId(job, isHourly ? "08" : "13"),
+          amount: observedAmount,
+          unit: isHourly ? "hourly" : "annual",
+          period: "A01",
+        },
         lastSyncedAt: now.toISOString(),
       });
       freshness[key] = {
@@ -492,6 +501,9 @@ export async function refreshCatalog(input, env, options = {}) {
         checkedAt: now.toISOString(),
         lastSuccessfulAt: binding.amount === 0 ? null : now.toISOString(),
         observationPeriod,
+        ...(binding.source === "cpi" && binding.amount > 0
+          ? { observationSeries: resolvedSeries }
+          : {}),
       };
     } catch (error) {
       errors.push({ source: key, message: error.message });

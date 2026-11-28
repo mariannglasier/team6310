@@ -575,15 +575,56 @@ export interface NumericalCalculation {
   series?: string
 }
 
+export interface NumericalSourceEvidence {
+  provider: string
+  period: string | null
+  accepted_at: string | null
+  simulated: boolean
+  input: number | null
+  unit:
+    'hourly' | 'annual' | 'market_rent' | 'electricity_bill' | 'index' | null
+  series: string | null
+  citation: string | null
+  archive_url?: string
+  archive_release?: string
+  baseline_index: number | null
+  baseline_period: string | null
+  soc?: string | null
+  area?: string | null
+  bedrooms?: number | null
+  share?: number | null
+  listings?: number | null
+  zip_count?: number | null
+}
+
+interface WageCoordinates {
+  soc: string | null
+  area: string | null
+  area_name: string | null
+  geography: string | null
+}
+
+export interface NumericalWageContext extends WageCoordinates {
+  title: string
+  hours: number
+  weekly_gross: number | null
+  previous: WageCoordinates | null
+}
+
 export interface NumericalField {
   exists: boolean
   value: number | null
   status: 'confirmed' | 'paused' | 'ambiguous' | 'missing' | null
   overridden: boolean
   issue: string | null
+  unavailable_reason?: string | null
+  wage_context?: NumericalWageContext | null
+  source_evidence?: NumericalSourceEvidence | null
+  last_applied_evidence?: NumericalSourceEvidence | null
   connected: NumericalCalculation | null
   calculations: NumericalCalculation[]
   observation: {
+    simulated?: boolean
     cents: number
     period: string | null
     recorded_at: string
@@ -600,26 +641,35 @@ export interface NumericalField {
     period: string | null
     recorded_at: string
     version_id: string
+    simulated?: boolean
   }[]
   events: {
+    event_id?: number
+    action?: string
+    actor?: string | null
     status: NonNullable<NumericalField['status']>
     overridden: boolean
     recorded_at: string
   }[]
 }
 
-export interface NumericalAssociation {
-  table_name: NumericalDestination['table']
-  association_id: string
-  row_id: string
-  column_name: NumericalDestination['column']
-  status: NonNullable<NumericalField['status']>
-  overridden: boolean
-  context: { title?: string; name?: string; choice_text?: string }
+export interface NumericalOverviewObject {
+  kind: NumericalDestination['table']
+  id: string
+  parent: string | null
+  title: string
+  persona: string | null
+  fields: {
+    column: NumericalDestination['column']
+    status: NumericalField['status']
+    overridden: boolean
+    available: boolean
+    needs_review: boolean
+  }[]
 }
 
-export const readNumericalAssociations = (version: string) =>
-  rpc<{ associations: NumericalAssociation[] }>('cms_numerical_associations', {
+export const readNumericalOverview = (version: string) =>
+  rpc<NumericalOverviewObject[]>('cms_numerical_overview', {
     p_version: version,
   })
 
@@ -628,7 +678,7 @@ export const readNumericalField = (
   row: string,
   destination: NumericalDestination,
 ) =>
-  rpc<NumericalField>('cms_numerical_field', {
+  rpc<NumericalField>('cms_numerical_field_details', {
     p_version: version,
     p_row: row,
     p_table: destination.table,

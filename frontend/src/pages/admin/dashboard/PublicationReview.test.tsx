@@ -47,9 +47,7 @@ const report: cms.CmsPublicationReport = {
 }
 beforeEach(() => {
   vi.resetAllMocks()
-  vi.mocked(cms.readNumericalAssociations).mockResolvedValue({
-    associations: [],
-  })
+  vi.mocked(cms.readNumericalOverview).mockResolvedValue([])
   HTMLDialogElement.prototype.showModal = function () {
     this.setAttribute('open', '')
   }

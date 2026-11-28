@@ -3,10 +3,10 @@ export const jobFields = [
   { key: 'title', label: 'Job title', section: 'Job details', required: true },
   {
     key: 'soc_code',
-    label: 'SOC code',
+    label: 'Occupation code (SOC)',
     section: 'Job details',
     required: true,
-    info: 'Occupation code NN-NNNN. It must be unique within this draft edition.',
+    info: 'The Standard Occupational Classification groups jobs by the work people do. BLS uses this code with the metropolitan area code to find wages for that work. Enter the code in NN-NNNN format.',
   },
   {
     key: 'description',
@@ -18,7 +18,7 @@ export const jobFields = [
     key: 'median_hourly_wage',
     label: 'Median hourly wage (USD)',
     section: 'Wages and area',
-    info: 'Optional for an inactive draft job. Enter an explicit nonnegative amount with at most two decimal places. PostgreSQL calculates weekly gross after saving; no wage is supplied automatically.',
+    info: 'Optional for an inactive draft job. Enter an explicit nonnegative amount with at most two decimal places. PostgreSQL calculates weekly gross after saving; Manage automatic wages in Hourly wage automatic updates.',
   },
   {
     key: 'hours_per_week',
@@ -29,15 +29,16 @@ export const jobFields = [
   },
   {
     key: 'wage_year',
-    label: 'Wage year',
+    label: 'Authored wage reference year',
     section: 'Wages and area',
-    info: 'Year of the wage observation, 2000–2100. Required by the database when Active is enabled.',
+    info: 'Year recorded for the authored wage, 2000–2100. Required for an active job. Accepted updater observations are shown in Hourly wage automatic updates.',
   },
   {
     key: 'area_code',
     label: 'Area code',
     section: 'Wages and area',
     required: true,
+    info: 'Identifies the labor market for wage data. Automatic wages use a metropolitan area, which can include a city and nearby communities. BLS uses this code together with the occupation code.',
   },
   {
     key: 'area_name',
@@ -51,7 +52,7 @@ export const jobFields = [
     section: 'Wages and area',
     required: true,
     options: [
-      ['MSA', 'MSA'],
+      ['MSA', 'Metropolitan area'],
       ['STATE', 'State'],
     ],
   },
@@ -95,7 +96,8 @@ export const jobFields = [
   },
   {
     key: 'wage_source_url',
-    label: 'Wage source URL',
+    label: 'Authored wage reference URL',
+    info: 'Reference supplied by staff. A general BLS page identifies the provider, while accepted observations are shown in Hourly wage automatic updates.',
     section: 'Sources and availability',
     required: true,
   },
@@ -106,7 +108,7 @@ export const jobFields = [
   },
   {
     key: 'reviewed_at',
-    label: 'Source reviewed at',
+    label: 'Authored source reviewed at',
     section: 'Sources and availability',
     info: 'Optional source review timestamp, for example 2026-11-18T12:00:00Z. Required for an active job. PostgreSQL interprets the supplied timestamp; it is not automatically changed on save.',
   },
