@@ -459,6 +459,13 @@ def numerical_staff_management(api):
     assert all(not item['key'].startswith('tax') and 'definition' not in item
                for menu in menus for item in menu)
     assert read(wage)['calculations'][0]['context']
+    overview_args = {'p_version': version}
+    overview = api.rpc('cms_numerical_overview', overview_args, staff)
+    choice_row = next(row for row in overview if row['id'] == choice['choice_id'])
+    assert [field['column'] for field in choice_row['fields']] == ['balance_change', 'upfront_cost']
+    assert all(field['status'] is None and field['available'] for field in choice_row['fields'])
+    assert api.rpc('cms_numerical_overview', overview_args, api.anonymous, True)['code'] == '42501'
+    assert api.rpc('cms_numerical_field_review', delta, api.anonymous, True)['code'] == '42501'
     tax_choice = next(item for item in saved['choices'] if item['scenario_id'] == tax_scenario['scenario_id'])
     assert read(args('choices', tax_choice['choice_id'], 'balance_change'))['calculations'] == []
     assert api.rpc('cms_numerical_field', delta, api.anonymous, True)['code'] == '42501'
@@ -475,6 +482,9 @@ def numerical_staff_management(api):
     paused = read(delta)
     assert paused['status'] == 'paused' and paused['value'] == choice['balance_change']
     assert paused['events'][0]['status'] == 'paused'
+    review = api.rpc('cms_numerical_field_review', delta, staff)
+    assert review['events'][0]['action'] == 'Connection paused'
+    assert review['events'][0]['actor'] == staff['user']['email']
     assert read(threshold)['status'] == 'confirmed'
     assert change(delta, 7, 'confirm', menus[0][0]['key']) == 8
 
@@ -526,6 +536,13 @@ def numerical_staff_management(api):
     assert new_wage['history'][0]['before_cents'] == initial_cents
     assert new_wage['history'][0]['after_cents'] == initial_cents + 100
     assert new_wage['value'] == initial + 1
+    details_args = args('jobs', updated['row_id'], 'median_hourly_wage', changed)
+    details = api.rpc('cms_numerical_field_details', details_args, staff)
+    assert details['wage_context']['soc'] == job['soc_code']
+    assert details['source_evidence']['period'] == '2026'
+    assert details['source_evidence']['input'] is None
+    assert details['last_applied_evidence']['accepted_at']
+    assert api.rpc('cms_numerical_field_details', details_args, api.anonymous, True)['code'] == '42501'
     assert read(wage)['value'] == initial
     assert next(a['status'] for a in new_rows if a['column_name'] == 'late_fee_amount') == 'paused'
 
@@ -553,6 +570,8 @@ def numerical_staff_management(api):
         c.execute("UPDATE jobs SET geography_level='STATE' WHERE job_id=%s", (draft_job['row_id'],))
     out_of_scope = read(draft_wage)
     assert out_of_scope['status'] == 'ambiguous' and not out_of_scope['calculations']
+    context = api.rpc('cms_numerical_field_details', draft_wage, staff)['wage_context']
+    assert context['previous']['geography'] == 'MSA' and context['geography'] == 'STATE'
 
     current_principal = next(a for a in draft_rows if a['column_name'] == 'amount')
     stale_definition = {**current_principal['definition']}

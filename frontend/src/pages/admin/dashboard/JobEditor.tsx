@@ -284,6 +284,8 @@ export function JobEditor({
               )}
               {numerical && (
                 <NumericalFieldPanel
+                  key={draft.job?.job_id ?? 'new-job'}
+                  initiallyOpen
                   controls={{
                     ...numerical,
                     disabled: numerical.disabled || dirty || busy,
@@ -304,13 +306,13 @@ export function JobEditor({
                   <span className="admin-figures__value">
                     {gross(draft.job)}
                   </span>
-                  <span className="cms-info-heading">
-                    Weekly gross (saved, read-only)
-                    <FieldInfo
-                      label="Weekly gross"
-                      text="PostgreSQL generates weekly gross as hourly wage multiplied by weekly hours, rounded to two decimal places. This shows the saved value and updates after Save and reload; it cannot be edited separately. A missing wage produces no calculated income."
-                    />
-                  </span>
+                  <span>Weekly gross (saved, read-only)</span>
+                  {draft.job && (
+                    <p className="admin-muted">
+                      Saved hourly wage × {Number(draft.job.hours_per_week)}{' '}
+                      saved hours per week.
+                    </p>
+                  )}
                 </div>
               </div>
               {draft.input.is_active === 'true' &&
@@ -413,7 +415,7 @@ export function JobEditor({
                 <DetailList
                   items={[
                     {
-                      label: 'Last source sync · Read-only',
+                      label: 'Imported wage sync · Read-only',
                       value: formatDate(draft.job?.last_synced_at ?? null),
                     },
                     {
