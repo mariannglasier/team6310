@@ -11,6 +11,8 @@ import re
 from pathlib import Path
 import subprocess
 
+from native_numerical_installation import rehearse_stages, verify_staff_workflow
+
 ROOT = Path(__file__).resolve().parents[1]
 GATE_SHA = '7b87d46793b1789d8ff713eec72c8465ef204197c52f5bb9d9356cc6674e30b5'
 
@@ -75,6 +77,9 @@ def run(cluster, services):
                 report = c.execute('SELECT cms_private.verify_installation()').fetchone()[0]
                 assert report['runtime_hashes_match'] and report['preservation_matches_install_time']
                 results.append({'test':label,'passed':True,'verification':report})
+        results.extend(rehearse_stages(c))
+        verify_staff_workflow(c)
+        results.append({'test':'staged staff, unauthorized roles, CMS publication and numerical evidence; reverted fixture writes','passed':True})
         # Restore the pre-install archive into another NEW empty database. Never
         # clean/overwrite a database or use an external connection string.
         # pg_cron must be restored into its configured database (postgres).
