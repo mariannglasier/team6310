@@ -44,3 +44,34 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  numerical-refresh:
+    name: Isolated numerical refresh checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            supabase/tests/package-lock.json
+      - name: Install test dependencies
+        run: |
+          npm ci --prefix frontend
+          npm ci --prefix supabase/tests
+          python3 -m venv /tmp/cac-sql-python
+          /tmp/cac-sql-python/bin/pip install sqlparse==0.4.4 -r integrations/bls_oews/requirements.txt
+      - name: Check the gated artifact and provider boundary
+        run: |
+          /tmp/cac-sql-python/bin/python tools/build_cms_installation.py --check
+          /tmp/cac-sql-python/bin/python tools/test_cms_installation_artifact.py
+          /tmp/cac-sql-python/bin/python tools/test_hosted_group_runtime_fixture.py
+          /tmp/cac-sql-python/bin/python -m pytest integrations/bls_oews/tests -q
+          node --test integrations/game_data/*.test.mjs
+      - name: Exercise disposable PostgreSQL functions and the offline Edge handler
+        run: |
+          export PATH="/tmp/cac-sql-python/bin:$PATH"
+          npm --prefix supabase/tests test
+          npm --prefix supabase/tests run test:rendered

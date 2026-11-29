@@ -1,0 +1,146 @@
+{
+  "capture_date": "2026-11-26",
+  "project_ref": "uucneyuspeqpygiucfvr",
+  "project_identity_evidence": "Two known named cron jobs reference the expected project endpoint; supabase.project_ref setting is absent. No Management API project identity tool is exposed.",
+  "database": "postgres",
+  "server_version": "17.11",
+  "connection_role": "supabase_read_only_user",
+  "transaction_read_only": true,
+  "default_transaction_read_only": true,
+  "canonical_search_path": "pg_catalog, public",
+  "scope": "Seven group runtime definitions and permissions only. Catalog reads, not gameplay execution or a schema/deployment backup.",
+  "functions": [
+    {
+      "signature": "group_private.build_bill_calendar(public.group_sessions,uuid)",
+      "name": "build_bill_calendar",
+      "definition": "CREATE OR REPLACE FUNCTION group_private.build_bill_calendar(s group_sessions, household uuid)\n RETURNS text\n LANGUAGE plpgsql\n SET search_path TO ''\nAS $function$\r\nbegin\r\n  delete from public.group_session_questions where session_id = s.session_id;\r\n  insert into group_private.bill_occurrences(session_id, expense_id, due_day, name, principal, late_fee)\r\n  select s.session_id, e.expense_id, d.day, e.name, e.amount, e.late_fee_amount\r\n  from public.persona_expenses e\r\n  cross join lateral generate_series(e.first_due_day::integer, 30,\r\n    coalesce(e.repeat_interval_days::integer, 31)) d(day)\r\n  where e.version_id = s.version_id and e.persona_id = household;\r\n\r\n  if exists (\r\n    select 1 from group_private.bill_occurrences b\r\n    join public.scenarios q on q.version_id = s.version_id\r\n      and q.persona_intent = household and q.default_day = b.due_day\r\n      and q.schedule_type = 'scheduled'\r\n    where b.session_id = s.session_id\r\n  ) then\r\n    delete from group_private.bill_occurrences where session_id = s.session_id;\r\n    return 'A scheduled scenario and bill are due on the same day for this household.';\r\n  end if;\r\n\r\n  insert into public.group_session_questions(session_id, position, scenario_id)\r\n  with bill_days as (\r\n    select distinct due_day from group_private.bill_occurrences where session_id = s.session_id\r\n  ), scenario_days as (\r\n    select day, row_number() over (order by day) as rank\r\n    from generate_series(1, 30) d(day)\r\n    where day not in (select due_day from bill_days)\r\n  ), deck as (\r\n    select q.scenario_id, row_number() over (order by q.default_day nulls last, lower(q.title), q.scenario_id) as rank\r\n    from (\r\n      select distinct on (lower(q.title), coalesce(q.description, ''))\r\n        q.scenario_id, q.title, q.description, q.default_day\r\n      from public.scenarios q\r\n      where q.version_id = s.version_id and (q.persona_intent = household or q.persona_intent is null)\r\n        and exists (select 1 from public.choices c where c.scenario_id = q.scenario_id and c.version_id = s.version_id)\r\n      order by lower(q.title), coalesce(q.description, ''), q.scenario_id\r\n    ) q\r\n  )\r\n  select s.session_id, d.day, q.scenario_id from scenario_days d join deck q using (rank)\r\n  union all\r\n  select s.session_id, due_day, null::uuid from bill_days;\r\n\r\n  if (select count(*) from public.group_session_questions where session_id = s.session_id) <> 30 then\r\n    delete from public.group_session_questions where session_id = s.session_id;\r\n    delete from group_private.bill_occurrences where session_id = s.session_id;\r\n    return 'A complete 30-day schedule is unavailable for the winning household.';\r\n  end if;\r\n  return null;\r\nend\r\n$function$\n",
+      "definition_hash": "83bb6e04a33eaa4065dfd46c6220878a",
+      "owner": "postgres",
+      "acl": "{postgres=X/postgres}",
+      "security_definer": false,
+      "proconfig": [
+        "search_path=\"\""
+      ],
+      "provolatile": "v",
+      "prokind": "f",
+      "anon_execute": false,
+      "authenticated_execute": false,
+      "service_execute": false,
+      "authenticated_schema_usage": true
+    },
+    {
+      "signature": "group_private.configure_host_session(boolean,integer)",
+      "name": "configure_host_session",
+      "definition": "CREATE OR REPLACE FUNCTION group_private.configure_host_session(p_create boolean, p_decision_duration_seconds integer)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\r\ndeclare\r\n  s public.group_sessions;\r\n  v uuid;\r\n  u uuid := auth.uid();\r\n  participant_count integer;\r\n  alphabet constant text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';\r\n  code_bytes bytea;\r\n  candidate text;\r\nbegin\r\n  if u is null\r\n     or coalesce((auth.jwt()->>'is_anonymous')::boolean, false) = false then\r\n    raise exception 'Anonymous session required' using errcode = '42501';\r\n  end if;\r\n\r\n  if p_decision_duration_seconds not in (30, 60, 90, 120) then\r\n    return jsonb_build_object(\r\n      'error',\r\n      'Choose a decision duration of 30, 60, 90, or 120 seconds.'\r\n    );\r\n  end if;\r\n\r\n  perform pg_advisory_xact_lock(hashtextextended(u::text, 931));\r\n\r\n  select * into s\r\n  from public.group_sessions\r\n  where host_user_id = u and status = 'open';\r\n\r\n  if s.session_id is null and p_create then\r\n    select version_id into v\r\n    from public.content_versions\r\n    where status = 'published' and published_at is not null\r\n    order by published_at desc, version_id\r\n    limit 1;\r\n\r\n    if v is null then\r\n      return jsonb_build_object(\r\n        'error',\r\n        'No published simulation is available. Please contact the facilitator.'\r\n      );\r\n    end if;\r\n\r\n    for attempt in 1..32 loop\r\n      -- The first four UUID bytes are random. Each low five-bit value\r\n      -- selects one character from the 32-character alphabet.\r\n      code_bytes := uuid_send(gen_random_uuid());\r\n      candidate :=\r\n        substr(alphabet, (get_byte(code_bytes, 0) & 31) + 1, 1) ||\r\n        substr(alphabet, (get_byte(code_bytes, 1) & 31) + 1, 1) ||\r\n        substr(alphabet, (get_byte(code_bytes, 2) & 31) + 1, 1) ||\r\n        substr(alphabet, (get_byte(code_bytes, 3) & 31) + 1, 1);\r\n\r\n      insert into public.group_sessions(\r\n        join_code,\r\n        host_user_id,\r\n        facilitator_user_id,\r\n        current_scenario_id,\r\n        round_deadline,\r\n        status,\r\n        created_at,\r\n        version_id,\r\n        decision_duration_seconds\r\n      ) values (\r\n        candidate,\r\n        u,\r\n        null,\r\n        null,\r\n        null,\r\n        'open',\r\n        now(),\r\n        v,\r\n        p_decision_duration_seconds\r\n      ) on conflict (join_code) do nothing returning * into s;\r\n      exit when found;\r\n    end loop;\r\n\r\n    if s.session_id is null then\r\n      return jsonb_build_object(\r\n        'error', 'Could not create a session code. Please try again.'\r\n      );\r\n    end if;\r\n  end if;\r\n\r\n  if s.session_id is null then\r\n    return null;\r\n  end if;\r\n\r\n  select count(*)::integer into participant_count\r\n  from public.group_participants\r\n  where session_id = s.session_id;\r\n\r\n  return jsonb_build_object(\r\n    'sessionId', s.session_id,\r\n    'joinCode', s.join_code,\r\n    'status', s.status,\r\n    'currentScenarioId', s.current_scenario_id,\r\n    'createdAt', s.created_at,\r\n    'versionId', s.version_id,\r\n    'decisionDurationSeconds', s.decision_duration_seconds,\r\n    'participantCount', participant_count,\r\n    'participantId', null,\r\n    'isHost', true\r\n  );\r\nend\r\n$function$\n",
+      "definition_hash": "b31a7c763561606e58d25338910a3e3e",
+      "owner": "postgres",
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "security_definer": true,
+      "proconfig": [
+        "search_path=\"\""
+      ],
+      "provolatile": "v",
+      "prokind": "f",
+      "anon_execute": false,
+      "authenticated_execute": true,
+      "service_execute": false,
+      "authenticated_schema_usage": true
+    },
+    {
+      "signature": "group_private.control_session(uuid,text)",
+      "name": "control_session",
+      "definition": "CREATE OR REPLACE FUNCTION group_private.control_session(p_session_id uuid, p_action text)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\r\ndeclare s public.group_sessions; next_scenario uuid; next_position integer;\r\n  winner_persona uuid; winner_job uuid; winner_option text; winning_choice public.choices;\r\nbegin\r\n  if auth.uid() is null or coalesce((auth.jwt()->>'is_anonymous')::boolean,false)=false then\r\n    raise exception 'Anonymous session required' using errcode='42501';\r\n  end if;\r\n  select * into s from public.group_sessions where session_id=p_session_id for update;\r\n  if s.session_id is null or s.host_user_id is distinct from auth.uid() then\r\n    raise exception 'Session control denied' using errcode='42501';\r\n  end if;\r\n  if s.active_bill_id is not null and p_action <> 'close' then\n    return jsonb_build_object('error', 'Resolve the active bill first.');\n  end if;\n  if p_action='start' then\r\n    if s.status<>'open' or s.round_state<>'lobby' then return jsonb_build_object('error','This session cannot be started.'); end if;\r\n    select persona_id into winner_persona from public.group_participants where session_id=s.session_id\r\n      group by persona_id order by count(*) desc,persona_id limit 1;\r\n    if winner_persona is null then return jsonb_build_object('error','A household vote is required.'); end if;\r\n    winner_option := group_private.build_bill_calendar(s, winner_persona);\n    if winner_option is not null then\n      return jsonb_build_object('error', winner_option);\n    end if;\n    update public.group_sessions set selected_persona_id=winner_persona,\r\n      shared_balance=(select general_starting_balance from public.personas where persona_id=winner_persona),\r\n      employment_stage=case when cac_support_enabled then 'preparation' else 'job' end,\r\n      round_type=case when cac_support_enabled then 'preparation' else 'job' end,\r\n      round_state='voting',current_question_number=0,current_scenario_id=null,\r\n      round_deadline=clock_timestamp()+make_interval(secs=>decision_duration_seconds)\r\n    where session_id=s.session_id;\r\n  elsif p_action='end_voting' then\r\n    if s.status<>'open' or s.round_state<>'voting' then return jsonb_build_object('error','Voting is not open.'); end if;\r\n    update public.group_sessions set round_state='results',round_deadline=now() where session_id=s.session_id;\r\n  elsif p_action='next' then\r\n    if s.status<>'open' or s.round_state<>'results' then return jsonb_build_object('error','End voting before moving on.'); end if;\r\n    if s.round_type='preparation' then\r\n      select option_id into winner_option from public.group_employment_votes where session_id=s.session_id and stage='preparation'\r\n        group by option_id order by count(*) desc,option_id limit 1;\r\n      update public.group_sessions set employment_prepared=winner_option='prepare',employment_stage='job',round_type='job',round_state='voting',\r\n        round_deadline=clock_timestamp()+make_interval(secs=>decision_duration_seconds) where session_id=s.session_id;\r\n    elsif s.round_type='job' then\r\n      select job_id into winner_job from public.group_job_votes where session_id=s.session_id\r\n        and job_id in (select job_id from group_private.eligible_group_jobs(s))\r\n        group by job_id order by count(*) desc,job_id limit 1;\r\n      if winner_job is null then return jsonb_build_object('error','A job vote is required.'); end if;\r\n      delete from public.group_employment_votes where session_id=s.session_id and stage='clothing';\r\n      update public.group_sessions set selected_job_id=winner_job,employment_stage='clothing',round_type='clothing',round_state='voting',\r\n        round_deadline=clock_timestamp()+make_interval(secs=>decision_duration_seconds) where session_id=s.session_id;\r\n    elsif s.round_type='clothing' and s.employment_stage='clothing' then\r\n      select option_id into winner_option from public.group_employment_votes where session_id=s.session_id and stage='clothing'\r\n        group by option_id order by count(*) desc,option_id limit 1;\r\n      if winner_option is null then return jsonb_build_object('error','A clothing vote is required.'); end if;\r\n      if winner_option='purchase' and coalesce(s.shared_balance,0)<60 then return jsonb_build_object('error','The group cannot afford professional clothing.'); end if;\r\n      update public.group_sessions set\r\n        shared_balance=shared_balance-case when winner_option='purchase' then 60 else 0 end,\r\n        clothing_choice=case when winner_option='purchase' then 'purchase' when winner_option='cac' then 'cac' else clothing_choice end,\r\n        interview_hired=(s.employment_attempt=2 or (s.employment_prepared and winner_option<>'current')),\r\n        employment_stage='interview-result',round_state='results',round_deadline=null\r\n      where session_id=s.session_id;\r\n    elsif s.round_type='clothing' and s.employment_stage='interview-result' then\r\n      if s.interview_hired then\r\n        select weekly_gross_income into s.weekly_income from public.jobs where job_id=s.selected_job_id;\r\n        select position,scenario_id into next_position,next_scenario from public.group_session_questions where session_id=s.session_id order by position limit 1;\r\n        update public.group_sessions set weekly_income=s.weekly_income,employment_stage='complete',round_type='scenario',\r\n          current_question_number=next_position,current_scenario_id=next_scenario,round_state='voting',\r\n          round_deadline=clock_timestamp()+make_interval(secs=>decision_duration_seconds) where session_id=s.session_id;\r\n      else\r\n        delete from public.group_job_votes where session_id=s.session_id;\r\n        update public.group_sessions set employment_attempt=2,employment_stage='job',round_type='job',round_state='voting',\r\n          round_deadline=clock_timestamp()+make_interval(secs=>decision_duration_seconds) where session_id=s.session_id;\r\n      end if;\r\n    else\r\n      select c.* into winning_choice from public.group_votes v join public.choices c on c.choice_id=v.choice_id\r\n        where v.session_id=s.session_id and v.scenario_id=s.current_scenario_id\r\n        group by c.choice_id order by count(*) desc,c.choice_id limit 1;\r\n      if winning_choice.choice_id is not null then\r\n        update public.group_sessions set shared_balance=shared_balance+coalesce(group_private.choice_balance_change(winning_choice),0)\r\n        where session_id=s.session_id;\r\n      end if;\r\n      select position,scenario_id into next_position,next_scenario from public.group_session_questions\r\n        where session_id=s.session_id and position>s.current_question_number order by position limit 1;\r\n      if next_position is null then\r\n        update public.group_sessions set status='closed',round_state='completed',round_deadline=null where session_id=s.session_id;\r\n      else\r\n        update public.group_sessions set current_scenario_id=next_scenario,current_question_number=next_position,\r\n          round_state='voting',round_deadline=clock_timestamp()+make_interval(secs=>decision_duration_seconds) where session_id=s.session_id;\r\n      end if;\r\n    end if;\r\n  elsif p_action='close' then\r\n    update public.group_sessions\r\n    set status='closed',round_state='completed',round_deadline=null,ended_by_host=true\r\n    where session_id=s.session_id and status='open';\r\n  else return jsonb_build_object('error','Unknown session action.'); end if;\r\n  return group_private.read_session_state(p_session_id);\r\nend\r\n$function$\n",
+      "definition_hash": "4caef408b4d74f5185e4edcdf50a89c6",
+      "owner": "postgres",
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "security_definer": true,
+      "proconfig": [
+        "search_path=\"\""
+      ],
+      "provolatile": "v",
+      "prokind": "f",
+      "anon_execute": false,
+      "authenticated_execute": true,
+      "service_execute": false,
+      "authenticated_schema_usage": true
+    },
+    {
+      "signature": "group_private.credit_scheduled_paycheck()",
+      "name": "credit_scheduled_paycheck",
+      "definition": "CREATE OR REPLACE FUNCTION group_private.credit_scheduled_paycheck()\n RETURNS trigger\n LANGUAGE plpgsql\n SET search_path TO ''\nAS $function$\r\nbegin\r\n  if old.status = 'open' and new.status = 'open'\r\n     and new.round_type = 'scenario' and new.round_state = 'voting'\r\n     and new.current_question_number > old.current_question_number\r\n     and new.current_question_number in (7, 14, 21, 28)\r\n     and new.employment_stage = 'complete' and new.interview_hired is true\r\n     and new.weekly_income > 0\r\n     and new.current_question_number > coalesce(old.last_payday, 0) then\r\n    new.shared_balance := new.shared_balance + new.weekly_income;\r\n    new.last_payday := new.current_question_number;\r\n  end if;\r\n  return new;\r\nend\r\n$function$\n",
+      "definition_hash": "d9c3bc6d8149ac6c0f5f47c4ec29db7a",
+      "owner": "postgres",
+      "acl": "{postgres=X/postgres}",
+      "security_definer": false,
+      "proconfig": [
+        "search_path=\"\""
+      ],
+      "provolatile": "v",
+      "prokind": "f",
+      "anon_execute": false,
+      "authenticated_execute": false,
+      "service_execute": false,
+      "authenticated_schema_usage": true
+    },
+    {
+      "signature": "group_private.open_due_bill()",
+      "name": "open_due_bill",
+      "definition": "CREATE OR REPLACE FUNCTION group_private.open_due_bill()\n RETURNS trigger\n LANGUAGE plpgsql\n SET search_path TO ''\nAS $function$\r\nbegin\r\n  if new.status = 'open' and new.round_type = 'scenario'\r\n     and new.current_question_number > old.current_question_number then\r\n    new.bill_vote_round := old.bill_vote_round + 1;\r\n    select b.bill_id into new.active_bill_id\r\n    from group_private.bill_occurrences b\r\n    where b.session_id = new.session_id and b.due_day = new.current_question_number\r\n      and b.paid_day is null and b.ignored_at is null\r\n    order by b.name, b.bill_id limit 1;\r\n  end if;\r\n  return new;\r\nend\r\n$function$\n",
+      "definition_hash": "b04af72551b3a024a87bf6f306c57ad1",
+      "owner": "postgres",
+      "acl": "{postgres=X/postgres}",
+      "security_definer": false,
+      "proconfig": [
+        "search_path=\"\""
+      ],
+      "provolatile": "v",
+      "prokind": "f",
+      "anon_execute": false,
+      "authenticated_execute": false,
+      "service_execute": false,
+      "authenticated_schema_usage": true
+    },
+    {
+      "signature": "group_private.read_session_state_month(uuid)",
+      "name": "read_session_state_month",
+      "definition": "CREATE OR REPLACE FUNCTION group_private.read_session_state_month(p_session_id uuid)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\r\ndeclare base jsonb; s public.group_sessions; member_id uuid;\r\nbegin\r\n  base := group_private.read_session_state_setup(p_session_id);\r\n  if base ? 'error' then return base; end if;\r\n  select * into s from public.group_sessions where session_id = p_session_id;\r\n  select participant_id into member_id from public.group_participants\r\n    where session_id = p_session_id and user_id = auth.uid();\r\n  return base || jsonb_build_object(\r\n    'roundType', s.round_type,\r\n    'currentDay', case when s.round_type = 'scenario' then s.current_question_number else 0 end,\r\n    'totalDayCount', 30,\r\n    'selectedJobId', (select job_id from public.group_job_votes\r\n      where session_id = p_session_id and participant_id = member_id),\r\n    'winningJobId', case when s.round_type = 'job' and s.round_state = 'results'\r\n      then (select job_id from public.group_job_votes where session_id = p_session_id\r\n        and job_id in (select job_id from group_private.eligible_group_jobs(s))\r\n        group by job_id order by count(*) desc, job_id limit 1)\r\n      else s.selected_job_id end,\r\n    'voteCount', case when s.round_type = 'job' then\r\n      (select count(*)::integer from public.group_job_votes where session_id = p_session_id\r\n        and job_id in (select job_id from group_private.eligible_group_jobs(s)))\r\n      else (base->>'voteCount')::integer end,\r\n    'jobs', case when s.round_type = 'job' then (\r\n      select coalesce(jsonb_agg(jsonb_build_object(\r\n        'jobId', j.job_id,\r\n        'title', j.title,\r\n        'description', j.description,\r\n        'hoursPerWeek', j.hours_per_week,\r\n        'weeklyGrossIncome', j.weekly_gross_income,\r\n        'voteCount', case when s.round_state in ('results', 'completed') then\r\n          (select count(*) from public.group_job_votes v\r\n           where v.session_id = p_session_id and v.job_id = j.job_id)\r\n          else null end\r\n      ) order by j.title), '[]'::jsonb)\r\n      from group_private.eligible_group_jobs(s) j\r\n    ) else null end\r\n  );\r\nend\r\n$function$\n",
+      "definition_hash": "6a39caddb35a53ad86108fae11c3f8e5",
+      "owner": "postgres",
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "security_definer": true,
+      "proconfig": [
+        "search_path=\"\""
+      ],
+      "provolatile": "v",
+      "prokind": "f",
+      "anon_execute": false,
+      "authenticated_execute": true,
+      "service_execute": false,
+      "authenticated_schema_usage": true
+    },
+    {
+      "signature": "group_private.read_session_state(uuid)",
+      "name": "read_session_state",
+      "definition": "CREATE OR REPLACE FUNCTION group_private.read_session_state(p_session_id uuid)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\r\ndeclare base jsonb; s public.group_sessions; member_id uuid; own_option text;\r\nbegin\r\n  base := group_private.read_session_state_month(p_session_id);\r\n  if base ? 'error' then return base; end if;\r\n  select * into s from public.group_sessions where session_id = p_session_id;\r\n  select participant_id into member_id from public.group_participants\r\n    where session_id = p_session_id and user_id = auth.uid();\r\n  if s.round_type in ('preparation', 'clothing') then\r\n    select option_id into own_option from public.group_employment_votes\r\n    where session_id = p_session_id and participant_id = member_id and stage = s.round_type;\r\n  end if;\r\n  return base || group_private.bill_snapshot(s) || jsonb_build_object('billVoteRound', s.bill_vote_round,\r\n    'endedByHost', s.ended_by_host,\r\n    'cacSupportEnabled', s.cac_support_enabled,\r\n    'roundFacts', case when s.round_state = 'results' and s.round_type = 'scenario'\r\n      and s.active_bill_id is null and s.current_scenario_id is not null then coalesce((\r\n        select jsonb_agg(jsonb_build_object(\r\n          'role', f.fact_role, 'text', f.display_text,\r\n          'sourceUrl', f.source_url, 'copyKind', f.copy_kind\r\n        ) order by f.fact_role desc)\r\n        from public.scenario_fact_copy f\r\n        where f.scenario_id = s.current_scenario_id and f.version_id = s.version_id\r\n          and f.verified and (f.fact_role = 'general' or s.cac_support_enabled)\r\n      ), '[]'::jsonb) else '[]'::jsonb end,\r\n    'sharedHouseholdId', s.selected_persona_id,\r\n    'sharedHouseholdName', (select name from public.personas where persona_id = s.selected_persona_id),\r\n    'sharedBalance', s.shared_balance,\r\n    'employmentStage', s.employment_stage,\r\n    'employmentAttempt', s.employment_attempt,\r\n    'employmentPrepared', s.employment_prepared,\r\n    'clothingChoice', s.clothing_choice,\r\n    'interviewHired', s.interview_hired,\r\n    'weeklyIncome', s.weekly_income, 'lastPayday', s.last_payday,\r\n    'selectedEmploymentOption', own_option,\r\n    'householdVotes', case when s.round_state = 'lobby' then (\r\n      select coalesce(jsonb_agg(jsonb_build_object(\r\n        'householdId', p.persona_id, 'householdName', p.name,\r\n        'voteCount', (select count(*) from public.group_participants gp\r\n          where gp.session_id = p_session_id and gp.persona_id = p.persona_id)\r\n      ) order by p.name), '[]'::jsonb)\r\n      from public.personas p where p.version_id = s.version_id\r\n    ) else null end,\r\n    'employmentOptions', case\r\n      when s.round_type = 'preparation' then jsonb_build_array(\r\n        jsonb_build_object('optionId','prepare','text','Join CAC Adult Education classes',\r\n          'voteCount',case when s.round_state='results' then (select count(*) from public.group_employment_votes where session_id=p_session_id and stage='preparation' and option_id='prepare') else null end),\r\n        jsonb_build_object('optionId','skip','text','Continue without classes',\r\n          'voteCount',case when s.round_state='results' then (select count(*) from public.group_employment_votes where session_id=p_session_id and stage='preparation' and option_id='skip') else null end)\r\n      )\r\n      when s.round_type = 'clothing' then (\r\n        select jsonb_agg(jsonb_build_object('optionId', x.option_id, 'text', x.label,\r\n          'cost', x.cost, 'voteCount', case when s.round_state='results' then\r\n            (select count(*) from public.group_employment_votes v where v.session_id=p_session_id and v.stage='clothing' and v.option_id=x.option_id) else null end) order by x.sort)\r\n        from (values\r\n          ('purchase','Buy professional clothes',60::numeric,1),\r\n          ('current','Make our current clothes work',0::numeric,2),\r\n          ('cac','Use the CAC clothing closet',0::numeric,3),\r\n          ('owned','Wear our professional clothes',0::numeric,4)\r\n        ) x(option_id,label,cost,sort)\r\n        where (s.clothing_choice in ('purchase','cac') and x.option_id='owned')\r\n           or (s.clothing_choice is null and x.option_id in ('purchase','current'))\r\n           or (s.clothing_choice is null and s.cac_support_enabled and x.option_id='cac')\r\n      ) else null end,\r\n    'voteCount', case when s.round_type in ('preparation','clothing') then\r\n      (select count(*)::integer from public.group_employment_votes where session_id=p_session_id and stage=s.round_type)\r\n      else (base->>'voteCount')::integer end,\r\n    'sharedExpenses', case when s.selected_persona_id is not null then (\r\n      select coalesce(jsonb_agg(jsonb_build_object('expenseId', expense_id, 'name', name,\r\n        'amount', amount, 'firstDueDay', first_due_day, 'repeatIntervalDays', repeat_interval_days)\r\n        order by first_due_day, name), '[]'::jsonb)\r\n      from public.persona_expenses where persona_id=s.selected_persona_id and version_id=s.version_id\r\n    ) else null end\r\n  );\r\nend\r\n$function$\n",
+      "definition_hash": "92e5e10c5e1afde61b277404e4a39935",
+      "owner": "postgres",
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "security_definer": true,
+      "proconfig": [
+        "search_path=\"\""
+      ],
+      "provolatile": "v",
+      "prokind": "f",
+      "anon_execute": false,
+      "authenticated_execute": true,
+      "service_execute": false,
+      "authenticated_schema_usage": true
+    }
+  ],
+  "connection_permissions": {
+    "superuser": false,
+    "bypass_rls": true,
+    "content_versions_dml": false,
+    "group_private_schema_create": false
+  }
+}

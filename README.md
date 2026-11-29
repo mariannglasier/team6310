@@ -1,16 +1,16 @@
 # CAC Poverty Exercise
 
-The CAC Poverty Exercise is a college capstone project built with the Community Assistance Center (CAC) in Sandy Springs, Georgia. It is an educational web application about household budgeting, employment, expenses, and community support. Players make decisions for a simulated household; the application records outcomes against the content edition used for that playthrough.
+The CAC Poverty Exercise is a college capstone project built with the Community Assistance Center (CAC) in Sandy Springs, Georgia. It is an educational web application about household budgeting, employment, expenses, and community support. Players make decisions for a simulated household; each playthrough uses a pinned content edition.
 
 ## What the repository contains
 
-The application includes individual simulation gameplay, employment and bill decisions, group sessions, a public Explore Data experience, and staff-facing content administration. The staff dashboard provides read-only views of published content. The repository also contains database migrations, source refresh Edge Functions, and tools for preparing scenario content and numerical editions.
+The application includes individual simulation gameplay, employment and bill decisions, facilitated group sessions, public Explore Data, and a staff CMS/Editor for edition-scoped scenarios, personas, jobs, facts, expenses, and publication review. Numerical source management and evidence have a separate staff workflow. The repository includes Supabase migrations, Edge Functions, provider adapters, installation SQL, and verification tooling.
 
-These capabilities are present in the repository. This README does not establish which code, migrations, functions, or scheduled jobs are currently deployed to a hosted environment. Consult the deployment and verification records before relying on hosted availability.
+These describe repository implementation, not a blanket claim that every migration, worker, schedule, or frontend release is installed in hosted services. See the staged [CMS installation guide](docs/sql/cms-installation/README.md) and its explicit release gates before considering database operations.
 
 ## Technology
 
-The frontend uses React, TypeScript, Vite, and React Router. Supabase provides PostgreSQL, Auth, Row Level Security, database functions, and Edge Functions. Cloudflare Pages is the selected frontend hosting architecture. External numerical data is retrieved by server-side functions; provider keys are not used in browser code.
+The frontend uses React, TypeScript, Vite, and React Router. Supabase provides PostgreSQL, Auth, Row Level Security, database functions, and Edge Functions. Cloudflare Pages is the selected frontend hosting architecture. Provider credentials and privileged operations remain server-side.
 
 ## Start developing
 
@@ -22,13 +22,9 @@ npm ci
 cp .env.example .env.local
 ```
 
-Set the local Supabase URL and publishable key in `frontend/.env.local` using the project’s approved development configuration. Never put service-role or provider secrets in frontend variables or commit local environment files. Then run:
+Set the local Supabase URL and publishable key in `frontend/.env.local` using approved development values. Never put privileged/provider secrets in frontend variables or commit local environment files. Then run `npm run dev`.
 
-```sh
-npm run dev
-```
-
-Run frontend checks from `frontend/` with `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build`. Local checks do not verify hosted database policies or deployment.
+From `frontend/`, the standard checks are `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build`. These do not verify hosted database policies or deployment.
 
 ## Documentation
 
@@ -37,7 +33,9 @@ Run frontend checks from `frontend/` with `npm run format:check`, `npm run lint`
 - [Database model](docs/data-model.md)
 - [External data integrations](docs/api.md)
 - [Scenario rules and content](docs/scenarios.md)
-- [Database installation and game-data operations](docs/supabase-game-data-setup.md)
+- [Data Explorer](docs/data-explorer.md) and [statistics catalog](docs/explorer-statistics-catalog.md)
+- [Numerical refresh operations](docs/supabase-game-data-setup.md)
+- [Four-stage CMS installation package](docs/sql/cms-installation/README.md)
 - [Security requirements](docs/security.md)
 
-The repository also contains dated implementation and verification records. Treat them as historical evidence unless a document explicitly describes a current procedure.
+Dated implementation and verification records preserve history and evidence; follow maintained guides for current procedures and confirm deployment state independently.

@@ -609,3 +609,63 @@ test("wages use OEWS annual observations and keep unavailable occupations", asyn
   assert.equal(result.wages[0].year, 2026);
   assert.equal(result.freshness["wage:41-2011"].status, "current");
 });
+
+test("annual wage fallback records the exact annual BLS input and series", async () => {
+  const result = await refreshWages(
+    async (_url, init) => ({
+      status: "REQUEST_SUCCEEDED",
+      Results: {
+        series: JSON.parse(init.body).seriesid.map((seriesID) => ({
+          seriesID,
+          data: seriesID.endsWith("13")
+            ? [{ year: "2026", period: "A01", value: "41,600" }]
+            : [],
+        })),
+      },
+    }),
+    [priorJob],
+    {},
+    new Date("2026-12-26"),
+  );
+  const wage = result.wages[0];
+  assert.equal(wage.hourly, 20);
+  assert.equal(wage.sourceObservation.amount, 41600);
+  assert.equal(wage.sourceObservation.unit, "annual");
+  assert.equal(wage.sourceObservation.period, "A01");
+  assert.ok(wage.sourceObservation.series.endsWith("13"));
+  assert.equal(
+    wage.sourceUrl,
+    "https://data.bls.gov/timeseries/" + wage.sourceObservation.series,
+  );
+});
+
+test("offline replay of the archived May 2023 Atlanta cashier hourly median", async () => {
+  // Official May 2023 OEWS Atlanta area table, row 41-2011, median hourly wage.
+  const series = "OEUM001206000000041201108";
+  const wages = await refreshWages(
+    async (_url, request) => {
+      assert.ok(JSON.parse(request.body).seriesid.includes(series));
+      return {
+        status: "REQUEST_SUCCEEDED",
+        Results: {
+          series: [
+            {
+              seriesID: series,
+              data: [{ year: "2023", period: "A01", value: "12.96" }],
+            },
+          ],
+        },
+      };
+    },
+    [{ ...priorJob, wage_year: 2023 }],
+    {},
+    new Date("2026-11-27"),
+  );
+  const wage = wages.wages[0];
+  assert.equal(wage.sourceStatus, "current");
+  assert.equal(wage.year, 2023);
+  assert.equal(wage.sourceObservation.unit, "hourly");
+  assert.equal(wage.sourceObservation.amount, 12.96);
+  assert.equal(wage.sourceObservation.series, series);
+  assert.equal(wage.hourly, 12.96);
+});

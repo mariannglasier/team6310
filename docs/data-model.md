@@ -1,39 +1,34 @@
 # Database and data model
 
-This is a verified overview of major database concepts visible in checked-in migrations, SQL installation artifacts, and application queries. It is not a complete generated schema. Use migrations and the staged Supabase installation package for exact columns, constraints, policies, and function signatures. Repository SQL does not prove hosted deployment.
+This is an overview of major database structures verified in repository migrations, installation artifacts, and application queries, not a generated exhaustive schema. Use migrations and the [staged CMS installation package](sql/cms-installation/README.md) for exact columns, constraints, policies, and function contracts. Repository artifacts do not prove hosted deployment.
 
-## Content editions
+## Content editions and CMS workspaces
 
-`content_versions` identifies edition records and their publication status. Personas, scenarios, choices, jobs, services, facts, and their associations carry edition scope in the migrations and application queries. Stable logical scenario keys can be represented by edition-specific scenario records. Publication creates an immutable edition for new playthroughs; existing runs retain their starting `version_id`.
+`content_versions` identifies published and draft content editions. Personas, scenarios, choices, jobs, facts, expenses, categories, and service relationships are edition-scoped through migration-defined keys and references. Stable logical identities can recur across editions while edition records preserve a particular revision.
 
-The staff dashboard reads edition-scoped personas, scenarios, jobs, services, and statistics. Its current panels are primarily a viewer; do not infer full editing capabilities from the underlying content tables.
+CMS workspace tables/functions hold draft edits separately from published content. Staff services load and save supported workspaces; publication preflight checks content and numerical readiness, and protected publication functions apply an eligible draft atomically. Numerical association and evidence workflows have separate tables/read models and write boundaries. The precise association status and publication gates are defined in `20261126204049_numerical_staff_management.sql`, `20261127194223_numerical_review_read_models.sql`, and `20261127204531_numerical_source_evidence.sql`; consult those artifacts rather than inferring fields from frontend types.
 
-## Gameplay records
+## Gameplay and groups
 
-`playthroughs` represent an individual run and include ownership/session information, persona and version references, day/status, balances, and gameplay state. `playthrough_responses` (and associated protected operations) record committed decisions. Database functions validate ownership, current state, and relevant content relationships while applying gameplay changes. Exact operation behavior is feature-specific; see [scenario](scenarios.md), [employment](phase-2-employment.md), and [bills](bills-system.md) documents, treating dated implementation records as historical evidence unless independently current.
+Individual `playthroughs` retain ownership, persona/version, day/status, balance, and gameplay state. Committed responses and bill occurrences are persisted separately and applied through protected operations. Group sessions and membership/participant records support host roles, votes, shared progression, and finance state; later migrations define their detailed links and boundaries. These structures are summarized here; exact constraints and operations remain migration-specific.
 
-Group gameplay uses group session and participant records, with membership, role, state, voting, and finance-related structures added by later migrations. Individual and group financial state must remain separated according to protected operations. The full set of group relationships is migration-defined and is intentionally not restated here.
+Existing runs remain pinned to their starting `version_id`. Publishing a new edition does not silently switch their content or rewrite response history and obligations. This is essential for reproducible historical gameplay.
 
-## Numerical associations and source evidence
+## Numerical sources, associations, and evidence
 
-Scenario numerical bindings associate a target field with a defined source, period/baseline, units, formula inputs, and provenance. `scenario_edition_prices` stores an edition-level resolved snapshot used by the numerical refresh/publishing path. CMS-managed associations constrain the targets and source relationships eligible for numerical updates; they do not themselves implement provider fetching or calculations.
+CMS-managed numerical associations link eligible content fields to controlled source/calculation definitions and govern which fields a maintenance operation may update. Provider observations/evidence record source values, release/provenance, and retrieval details. Numerical maintenance records operational runs and candidate results. These concepts are distinct: an association is an authorized mapping, an observation is retrieved evidence, and neither alone is a published edition.
 
-Source refresh records and observations preserve retrieved values and provenance before or as they are applied to an edition. The exact tables and validation rules differ between scenario game data and Explore Data statistics. Explore Data uses statistic definitions and source references, recorded observations, and publication state. Consult its migrations and [statistics catalog](explorer-statistics-catalog.md) for exact provider metadata.
+The database publication functions validate eligible targets and candidate content, preserve edition history, and publish immutable values for new playthroughs. The source provider and executable calculation remain in server-side refresh modules and catalog/configuration; the CMS does not own every endpoint or formula.
 
-The JSON game-data catalog supplies calculation definitions and provider inputs to refresh/build tooling. It is not a published database edition and is not the authority for published values. Provider code fetches and derives candidate values; protected database functions validate associations and candidate content, then publish a version. See [architecture](architecture.md) and [API integrations](api.md).
+## Explore Data
 
-## Relationships and limits of this overview
+Explore Data statistics use separate `explorer_sources`, `explorer_categories`, `explorer_statistics`, and `explorer_statistic_observations` structures, not the edition-scoped gameplay `statistics` table. Public RPCs return published observations only. The service-role refresh RPC records observations; the November 18 automatic-publication migration publishes eligible new/updated observations without routine staff approval while retaining older-period observations as staged. See [Explore Data catalog](explorer-statistics-catalog.md).
 
-Edition-scoped foreign keys and constraints are present in migrations for major content relationships. Specific association cardinality, policy, and function behavior must be confirmed in the defining migration; this overview does not claim every relationship is one-to-one or exhaustive. Application TypeScript types are read models and do not define database truth.
+## Evidence and limits
 
-Historical editions and playthrough responses are retained to preserve what a player encountered. New editions apply to new runs; updates must not mutate a run’s pinned content or retroactively rewrite its financial history.
+- `supabase/migrations/` defines schema changes, constraints, RLS, triggers, and database functions.
+- `docs/sql/cms-installation/` is the staged CMS installation/review package; its Stage 01 foundation remains safety-gated.
+- `supabase/content/` contains prepared content/edition artifacts.
+- `frontend/src/services/` shows application queries and RPC calls, but TypeScript models are not a complete schema contract.
 
-## Evidence to consult
-
-- `supabase/migrations/`: schema, constraints, RLS, triggers, and protected functions.
-- `supabase/content/`: prepared content and edition SQL artifacts; inspect before any authorized installation.
-- `supabase/functions/`: provider refresh and database orchestration.
-- `frontend/src/services/`: queries and RPC calls actually used by the application.
-- [Supabase game-data setup](supabase-game-data-setup.md): operational source refresh and installation information.
-
-The project uses a four-stage manual Supabase installation process. Follow its current installation package and approved runbook; do not reset a hosted project, reconstruct migration history, or automatically apply migrations.
+If a specific relationship or behavior is not clear from the relevant migration/function, treat it as unresolved until inspected. Do not reset hosted Supabase, reconstruct migration history, or automatically apply migrations. Follow the manual installation package and its approval gates.
