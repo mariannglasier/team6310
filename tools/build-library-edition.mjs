@@ -1,3 +1,6 @@
+// Retained as historical implementation evidence. It must not generate a second
+// publication authority after CMS numerical refresh is installed.
+throw new Error("Retired catalog publication tool: author content through CMS; numerical refresh uses the protected relational publication lifecycle.");
 // Produces a reviewable SQL artifact. Does not connect to or mutate a database.
 import { readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";

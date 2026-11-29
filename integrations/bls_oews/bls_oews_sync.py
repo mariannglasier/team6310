@@ -1,10 +1,14 @@
-"""Synchronize BLS OEWS Atlanta median hourly wages into draft public.jobs rows.
+"""Read-only BLS diagnostics; live numerical publication uses refresh-game-data.
+
+The CLI rejects live staging, and the production store adapter permits GET only.
+Legacy staging calculations below remain historical/test fixtures, not a separate
+edition publication authority. Provider API and official-file parsers are retained.
 
 Run from the repository root:
 
     python -m integrations.bls_oews.bls_oews_sync --dry-run
 
-Safety rules enforced here (and covered by tests):
+Historical staging rules exercised with in-memory fixtures:
   * only median_hourly_wage, wage_year, wage_source_url and last_synced_at are written;
   * only draft content versions are written; published versions are cloned into a new
     draft (jobs only) and never modified;
@@ -105,8 +109,11 @@ def resolve_target(
     If the requested/latest version is a draft it is the target. Otherwise a newer
     existing draft is reused; if none exists the caller must stage a new draft.
     """
+    if requested_id and any(v["version_id"] == requested_id and v.get("cms_managed") for v in versions):
+        raise DatabaseError("CMS drafts cannot be maintenance targets")
+    versions = [v for v in versions if not v.get("cms_managed")]
     if not versions:
-        raise DatabaseError("No content versions exist")
+        raise DatabaseError("No maintenance content versions exist")
     ordered = sorted(versions, key=lambda v: v["version_number"], reverse=True)
     if requested_id:
         matches = [v for v in ordered if v["version_id"] == requested_id]
@@ -251,6 +258,10 @@ def _stage_new_draft(
     )
     new_version = client.create_draft_version(source, report.created_version_number or 0, summary)
     assert_writable(new_version)
+    allocated_number = int(new_version["version_number"])
+    if allocated_number != report.created_version_number:
+        report.notes.append(f"Database allocated edition {allocated_number} after concurrent edition creation.")
+    report.created_version_number = allocated_number
     copies: list[dict[str, Any]] = []
     for row in source_rows:
         copy = {k: v for k, v in row.items() if k not in {"job_id", "created_at", "weekly_gross_income"}}
@@ -313,6 +324,14 @@ def parse_args(argv: list[str] | None = None) -> Options:
 
 def main(argv: list[str] | None = None) -> int:
     opts = parse_args(argv)
+    if not opts.dry_run:
+        print(
+            "ERROR: Direct job-only draft staging is retired. Use the protected "
+            "refresh-game-data numerical publication path; --dry-run remains available "
+            "for source diagnostics and file validation.",
+            file=sys.stderr,
+        )
+        return EXIT_RUNTIME
     try:
         report = run(opts, os.environ)
     except ConfigError as exc:
