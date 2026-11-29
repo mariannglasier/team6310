@@ -1,7 +1,11 @@
 # Phase 3: persistent local scenario decisions
 
-Implemented only in the development Day 4 preview. Hosted Supabase has not been
-modified. Ordinary gameplay routing and day advancement remain separate work.
+Historical local fixture and preview guide. The `/simulation?localScenario=day4`
+workflow and its installers below remain local-only specialist tooling; they are
+not the normal gameplay path or hosted installation instructions. Ordinary
+individual scenario submission and scheduled progression were later added to
+the repository migrations; see [current architecture](architecture.md). This
+record contains local verification only and does not establish hosted status.
 
 ## Local backend
 

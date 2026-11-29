@@ -87,7 +87,7 @@ const records = library.cards.map((card) => {
       `Development bill principal — ${principal}. Due Day ${dueDays.get(card.key)}. One-time Ignore late fee ${dollars(billFees.get(card.key))}.`,
     );
     priceNotes.push(
-      "The development bill controls offer Pay and Ignore. Later settlement includes principal plus any incurred fee. CAC bill settlement remains unfinished. Monthly source bindings are listed in scenario-source-bindings.md.",
+      "For an active individual run at the day stage, due bills offer Pay and Ignore; CAC-enabled runs can settle due or overdue independent occurrences in full, including any incurred fee, without changing cash. CAC assistance is controlled by the run's support setting, not by a logical bill scenario card. Group sessions are excluded. Monthly source bindings are listed in scenario-source-bindings.md.",
     );
   } else if (card.engine === "bill") {
     priceNotes.push(

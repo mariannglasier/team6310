@@ -32,7 +32,8 @@ The entries below reflect statistic definition migrations and adapter code. Hist
 |---|---|---|---|
 | `atl_food_beverage_cpi_change` | FRED `CUURA319SAF`; compare latest available month with same month one year earlier | Atlanta MSA food and beverage CPI change, percent | Series has missing months; adapter selects a comparable month pair, not necessarily the latest calendar month. Figure only. Requires FRED key. |
 | `us_food_at_home_price_change` | FRED `CUUR0000SAF11`; year-over-year transform | U.S. food-at-home CPI change, percent | Missing values are skipped by the FRED adapter; latest valid comparable pair is used. Figure only. |
-| `sandy_springs_snap_households` | Census ACS subject table, Sandy Springs place; estimate and MOE in migration | Households receiving SNAP, percent | Added November 18 through ACS 1-year definitions. Verify exact variable and geography in the definition migration before changing. |
+| `sandy_springs_snap_households` | Census ACS 5-year subject `S2201_C04_001E`, MOE `S2201_C04_001M`, Sandy Springs place 68516/state 13 | Households receiving SNAP, percent | Exact definition in `20261118130000`; ACS 5-year, not ACS 1-year. |
+| `atl_unemployment_rate` | FRED `ATLA013URN` | Atlanta-Sandy Springs-Roswell MSA unemployment rate, percent | Monthly, not seasonally adjusted; FRED level transform. |
 
 ### Employment
 
@@ -41,9 +42,9 @@ The entries below reflect statistic definition migrations and adapter code. Hist
 | `atl_msa_unemployment_rate` | FRED `ATLA013URN` | Atlanta-Sandy Springs-Roswell MSA unemployment rate, percent | Monthly, not seasonally adjusted. FRED level transform. |
 | `sandy_springs_language_other_than_english` | Census ACS 5-year S1601 `S1601_C02_003E` with MOE `S1601_C02_003M`, place 68516/state 13 | Residents age 5+ speaking a language other than English at home, percent | Census estimate and MOE; do not interpret as limited English proficiency. |
 | `sandy_springs_poverty_rate` | Census ACS 5-year S1701 `S1701_C03_001E`, place 68516/state 13 | Residents below poverty line, percent | Estimate and MOE are handled by Census adapter. |
-| `us_unemployment_*` (three defined education levels) | FRED monthly education series, seasonally adjusted: `LNS14027659`, `LNS14027660`, `LNS14027662` | U.S. unemployment rate by education, percent | Added November 18. “Some college” series `LNS14027689` is not defined. Confirm exact statistic keys/titles in migration `20261118130000` rather than inferring suffixes. |
-| `us_weekly_earnings_*` (three defined education levels) | FRED quarterly usual weekly earnings series, including `LEU0252916700Q`, `LEU0252917300Q`, `LEU0252918500Q` | Median usual weekly earnings by education, USD/week | Added November 18. Values describe U.S. workers in the series population; not an individual wage offer. Confirm keys and education labels in migration. |
-| `sandy_springs_high_school_or_higher`, `sandy_springs_no_computer`, `sandy_springs_limited_english` | Census ACS 1-year subject tables; see migration `20261118130000` | Education, household computer access, and limited-English measures, percent | Added November 18. Variables and denominators differ; consult migration/source reference and do not treat these measures as job eligibility. |
+| `us_unemployment_less_than_high_school`, `us_unemployment_high_school_graduates`, `us_unemployment_bachelors_degree` | FRED monthly seasonally adjusted series `LNS14027659`, `LNS14027660`, `LNS14027662` | U.S. unemployment rate by education, percent | Exact keys/series in `20261118130000`. “Some college” `LNS14027689` is not defined. |
+| `us_weekly_earnings_less_than_high_school`, `us_weekly_earnings_high_school_graduates`, `us_weekly_earnings_bachelors_degree` | FRED quarterly series `LEU0252916700Q`, `LEU0252917300Q`, `LEU0252918500Q` | Median usual weekly earnings by education, USD/week | Exact keys/series in `20261118130000`. Describes the series' U.S. worker population, not an individual job offer. |
+| `sandy_springs_high_school_graduates`, `sandy_springs_no_computer`, `sandy_springs_limited_english` | Census ACS 5-year subject: `S1501_C02_014E`, `S2801_C02_011E`, `S1601_C06_003E`, with corresponding MOEs; place 68516/state 13 | Education attainment, households without a computer, and limited English among non-English speakers, percent | Exact definitions in `20261118130000`. Denominators differ; none are job eligibility rules. |
 
 ### Clothing
 
@@ -56,6 +57,7 @@ No database-backed clothing statistic is currently defined in the Explorer migra
 | `fulton_child_poverty_rate`, `dekalb_child_poverty_rate` | Census SAIPE county estimates `SAEPOVRT0_17_PT` and 90% bounds `SAEPOVRT0_17_LB90` / `SAEPOVRT0_17_UB90` | Children under 18 below poverty line, percent, with interval | County geography only: Fulton and DeKalb, not Sandy Springs or Dunwoody. Adapter uses prior release only for recognized not-yet-published responses. |
 | `sandy_springs_child_poverty_rate` | Census ACS 5-year S1701 `S1701_C03_002E` and MOE, place 68516/state 13 | Children below poverty line, percent | Estimate and MOE; replaces the earlier derived child-count estimate. |
 | `us_child_poverty_rate` | Census ACS 1-year S1701, U.S. | U.S. children below poverty line, percent | Added November 18. Verify variable and annual release in the definition migration. |
+| `us_poverty_rate` | Census ACS 1-year S1701 `S1701_C03_001E` with MOE `S1701_C03_001M`, U.S. | U.S. residents below poverty line, percent | Exact definition in `20261118130000`; annual ACS 1-year release. |
 
 ### Finances
 

@@ -38,7 +38,11 @@ The CMS manages authored content and publication workflow: scenario/persona/job/
 
 ### Numerical refresh
 
-The game-data refresh Edge Function orchestrates provider retrieval and candidate processing. The active JSON catalog remains consumed by refresh/build tooling and supplies authored card/fact templates and refresh configuration. The maintenance path uses database-managed numerical associations and shared calculation/validation modules; the database gates eligible fields, records provider observations/evidence, validates candidate changes, and publishes the resulting edition. The catalog is not simply the final publisher, and CMS associations do not themselves perform provider calculations.
+The `refresh-game-data` Edge Function imports the active JSON simulation catalog. In the current maintenance path it supplies provider/calculation bindings, baselines, household and ZIP inputs, policy, and logical keys needed by adapters. Shared code retrieves and derives candidate values. The worker's `numericalOnly` path returns calculations and observations before the old catalog narrative-construction path; the JSON catalog is therefore still an active dependency, but it does not publish CMS-authored content or authorize database destinations.
+
+Edition-local CMS numerical associations bind a supported calculation to a specific field and source definition. Only confirmed, non-overridden, definition-compatible associations can produce eligible observations. The service-only database publisher checks the source edition and association revision, applies its field allowlist, records immutable observation/effect/operation evidence, and publishes through the edition lifecycle. Provider retrieval, observations, and a published numerical edition are distinct states. See [external integrations](api.md#scenario-numerical-maintenance) and [refresh operations](supabase-game-data-setup.md).
+
+The CMS content publisher remains a separate staff-authorized workflow for saved editorial drafts. The two paths share protected database copy/validation/finalization internals, but the automatic numerical path does not impersonate staff or accept arbitrary catalog content. See [CMS publication design](cms-publication-design.md) and [staff numerical management](cms-numerical-management.md).
 
 Explore Data is another separate pipeline, with its own definitions, observations, provider adapters, publication logic, and public read RPCs. See [Data Explorer](data-explorer.md) and its [statistics catalog](explorer-statistics-catalog.md).
 
@@ -47,6 +51,8 @@ Explore Data is another separate pipeline, with its own definitions, observation
 Repository integrations include BLS, RentCast, EIA, Census, FRED, and Fulton County open data. Provider adapters parse and validate provider-specific results; shared code performs configured derivations. `refresh-game-data` orchestrates game numerical maintenance. `refresh-explorer-statistics` orchestrates Explore Data observations. Supabase Cron migrations define scheduled invocations, but a checked-in schedule is not evidence of hosted installation or current operation.
 
 Provider credentials belong in server-side Edge Function secret configuration, not browser code. See [external integrations](api.md) and [numerical refresh operations](supabase-game-data-setup.md).
+
+Detailed implementation and local verification evidence is recorded in the [numerical refresh implementation checkpoint](architecture/numerical-refresh-implementation-progress.md). It documents repository/test evidence, not hosted installation or deployment.
 
 ## Installation and deployment boundary
 

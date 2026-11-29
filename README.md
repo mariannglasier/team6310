@@ -28,6 +28,7 @@ From `frontend/`, the standard checks are `npm run format:check`, `npm run lint`
 
 ## Documentation
 
+- [Documentation index](docs/README.md) — guide to current documentation, operational instructions, and dated evidence.
 - [Frontend development guide](frontend/README.md)
 - [System architecture](docs/architecture.md)
 - [Database model](docs/data-model.md)

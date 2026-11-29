@@ -1,5 +1,7 @@
 # CMS content authority and numerical refresh separation
 
+> **Archived point-in-time investigation — November 25, 2026.** Its descriptions of the then-current automatic publisher and proposed compatibility path predate the November 26 shared-copy/numerical-maintenance implementation. For current repository behavior, see [the API write-authority reference](../api.md#numerical-projection-and-copy-boundary), [CMS publication design](../cms-publication-design.md), and [numerical refresh operations](../supabase-game-data-setup.md). This record preserves analysis and evidence from that date; it does not describe hosted deployment.
+
 Investigation only, November 25, 2026. Scope: integrated repository implementation and gated compatibility proposal. The three preceding investigations were read in full before preparing this document and are preserved unchanged. No SQL, provider request, database connection, deployment inspection, generator or installation was executed. Definitions below do not establish deployed behavior.
 
 ## 1. Canonical content graph: facts versus intended authority

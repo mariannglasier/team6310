@@ -1,6 +1,8 @@
 # Automatic updater write authority and CMS preservation
 
-Investigation only, November 25, 2026. Read alongside [main content/source investigation](main-content-and-source-systems-investigation.md) and [library removal investigation](scenario-library-removal-investigation.md), both read before this trace and preserved unchanged. Evidence is repository source, not deployed behavior. No database connections, SQL, generators, publishers or behavioral fixtures were executed. The only repository addition is this document.
+> **Archived point-in-time investigation — November 25, 2026.** Its field-level trace records the automatic publisher before the November 26 shared-copy/numerical-maintenance implementation. The old publisher's catalog-reconstruction writes and failure modes below are historical, not the current repository write path. For current behavior, see [the API write-authority reference](../api.md#numerical-projection-and-copy-boundary), [CMS publication design](../cms-publication-design.md), and [numerical refresh operations](../supabase-game-data-setup.md). This record is not evidence of hosted deployment.
+
+Investigation only, November 25, 2026. Read alongside [main content/source investigation](main-content-and-source-systems-investigation.md) and [library removal investigation](../architecture/scenario-library-removal-investigation.md), both read before this trace and preserved unchanged. Evidence is repository source, not deployed behavior. No database connections, SQL, generators, publishers or behavioral fixtures were executed. The only repository addition is this document.
 
 ## 1. Complete execution path
 

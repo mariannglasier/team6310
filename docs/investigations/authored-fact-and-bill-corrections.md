@@ -6,7 +6,7 @@
 
 **Scenario loading correction:** Loading a scenario or resolving a day transition shows a small, muted “Loading…” status instead of the old Placeholder heading, dashed card and implementation prose. Pending transitions do not expose an extra Next action. A resolved day with no remaining decisions retains its normal Next/Finish control and says “No more decisions today.” This is a frontend presentation change; saved decisions, scheduling and balances are unchanged.
 
-**Latest status:** The nine Census gaps described below were resolved and published in edition 9. All 51 active scenarios now have complete general facts; 18 separate CAC slots remain missing. See [Census integration and verification](census-fact-integration.md). Earlier counts below record the prior editions.
+**Latest status:** The nine Census gaps described below were resolved and published in edition 9. All 51 active scenarios now have complete general facts; 18 separate CAC slots remain missing. See [Census integration and verification](../census-fact-integration.md). Earlier counts below record the prior editions.
 
 **Price direction wording:** The subsequent user correction replaces “changed by” with “increased by” for positive price changes and “decreased by” for negative changes. Percentages display their absolute magnitude, so decreases do not also show a minus sign. Exact zero changes say “did not change.” All 18 CPI templates, the refresh renderer, copy-publication SQL and generated inventory use this wording. Older saved fact text receives the same display-only wording correction. Published apparel copy now reads “the average price of apparel increased by 3.4%.” Cached observations were reused; no provider calls or price changes were needed.
 
@@ -16,7 +16,7 @@ Restored 13 general passages and five CAC passages using the original documents,
 
 Hosted edition 7 (`02f23338-185a-7933-4cb7-30e9ced711bc`) publishes the corrected copy using the previous edition's verified prices, wages and freshness dates. Edge Function version 17 contains the corrected future templates. No external price or rent API calls were made for this correction.
 
-New individual runs receive rent plus up to five other bills spaced across the month, preserving original due dates, prices and fees. Jordan now receives six instead of twelve; other households receive six instead of ten. Existing runs keep their saved bills and edition. Group shared-expense previews are unchanged. See [the bill specification](bills-system.md).
+New individual runs receive rent plus up to five other bills spaced across the month, preserving original due dates, prices and fees. Jordan now receives six instead of twelve; other households receive six instead of ten. Existing runs keep their saved bills and edition. Group shared-expense previews are unchanged. See [the bill specification](../bills-system.md).
 
 Verification: hosted six-bill creation/access checks and all eight household/support-mode Day 30 transactional routes passed; fixtures were rolled back. Local checks passed: 461 frontend tests (two opt-in skips), 16 compiler/provider tests, formatting, lint, frontend and Edge entry type checks, and production build. The browser source-link expectation was updated; browser tests were not rerun for this correction.
 
