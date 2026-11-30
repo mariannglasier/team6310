@@ -61,7 +61,6 @@ export function AppLayout() {
         'app-shell',
         isLanding && 'landing-shell',
         isStage && 'app-shell--stage',
-        pathname === paths.data && 'app-shell--data',
         isGameplay && 'app-shell--gameplay',
       ]
         .filter(Boolean)
