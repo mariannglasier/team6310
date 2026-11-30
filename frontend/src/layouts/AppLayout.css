@@ -183,6 +183,11 @@ main {
 .app-viewport {
   display: contents;
 }
+.app-shell--stage {
+  --stage-background:
+    linear-gradient(rgb(229 244 250 / 52%), rgb(229 244 250 / 72%)),
+    url('../assets/dunwoody-sandy-springs.jpg') center 35% / cover no-repeat;
+}
 .app-shell--stage .app-viewport {
   display: flex;
   flex-direction: column;
@@ -208,10 +213,7 @@ main {
   min-height: 0;
   margin: 0;
   padding: clamp(0.5rem, 3.5vh, 2.5rem) clamp(0.5rem, 5vw, 5rem);
-  background:
-    linear-gradient(rgb(219 241 249 / 12%), rgb(219 241 249 / 12%)),
-    url('../assets/scenic-simulation-background.jpg') center bottom / cover
-      no-repeat;
+  background: var(--stage-background);
 }
 .stage__panel {
   display: flex;
