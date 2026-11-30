@@ -75,7 +75,7 @@ test('simulation pages show the scenic stage between the header and footer', asy
         viewport: innerHeight,
       }
     })
-    expect(layout.mainImage).toContain('scenic-simulation-background')
+    expect(layout.mainImage).toContain('dunwoody-sandy-springs')
     expect(layout.headerImage).toBe('none')
     expect(layout.footerImage).toBe('none')
     expect(layout.header.bottom).toBeLessThanOrEqual(layout.main.top + 0.5)

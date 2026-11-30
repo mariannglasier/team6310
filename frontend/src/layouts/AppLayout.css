@@ -188,12 +188,6 @@ main {
     linear-gradient(rgb(229 244 250 / 52%), rgb(229 244 250 / 72%)),
     url('../assets/dunwoody-sandy-springs.jpg') center 35% / cover no-repeat;
 }
-.app-shell--data {
-  --stage-background:
-    linear-gradient(rgb(219 241 249 / 12%), rgb(219 241 249 / 12%)),
-    url('../assets/scenic-simulation-background.jpg') center bottom / cover
-      no-repeat;
-}
 .app-shell--stage .app-viewport {
   display: flex;
   flex-direction: column;
