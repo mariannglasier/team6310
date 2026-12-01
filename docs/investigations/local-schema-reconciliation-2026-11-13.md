@@ -1,8 +1,10 @@
 # Local schema reconciliation before staff gameplay verification
 
-**Subsequent status, November 14:** Stage 1 has been applied locally and verified.
-See the [Stage 1 local verification](staff-individual-stage1-local-verification.md).
-Stage 3 has not started; the original pre-Stage-1 reconciliation record follows.
+**Subsequent status:** Stage 1 was applied locally and verified, followed by
+[Stage 3 Auth/API](staff-individual-stage3-api-verification.md) and
+[Stage 4 browser verification](staff-individual-stage4-browser-verification.md).
+This November 13 report preserves the earlier reconciliation snapshot; its
+readiness statements below are historical and do not establish hosted state.
 
 November 13, 2026. **Completed locally; Stage 1 is not applied and Stage 3 has
 not resumed.** No database reset, existing-row deletion, ownership transfer, Auth
@@ -55,7 +57,7 @@ order, together in one outer transaction after rollback rehearsals:
 
 The two staff content base tables, `cac_services` and `cac_service_facts`, have no
 creation migration in the repository. The additional local-only
-[compatibility SQL](../tools/local_sql/reviewed_staff_content.sql) creates them
+[compatibility SQL](../../tools/local_sql/reviewed_staff_content.sql) creates them
 empty using current read-only reviewed catalog definitions, including constraints,
 RLS, policies and grants. It also corrects the five equivalent shortened names.
 This is not a historical migration or hosted installer. No hosted content or
@@ -117,7 +119,7 @@ comparison are retained under `/tmp/team6310-local-reconciled-9tiauznb/`.
 No fake historical ledger was introduced. The repository migration files were
 not changed by reconciliation.
 
-## Readiness and stopping point
+## Readiness and stopping point (November 13 snapshot)
 
 All Stage 1 target function hashes and staff authorization prerequisites match
 the reviewed baseline. The individual ownership policies are still the original

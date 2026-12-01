@@ -1,8 +1,9 @@
 # CMS publication — minimum viable content contract and implementation
 
-Updated November 18, 2026 after manual review. This policy supersedes the earlier
-strict completeness, mandatory tax/fact-variety and group-readiness publication
-contract. Historical migrations and publication audits remain unchanged.
+Policy updated November 18, 2026 after manual review; maintainer boundary note added
+November 28, 2026. This policy supersedes the earlier strict completeness, mandatory
+tax/fact-variety and group-readiness publication contract. Historical migrations and
+publication audits remain unchanged.
 
 ## Approved policy
 
@@ -25,6 +26,17 @@ content. Existing structural corruption and actual publication-guard failures re
 blockers. There is no equality-based bypass or special grandfathered edition.
 
 ## Verified architecture and preserved protections
+
+CMS content publication and automatic numerical publication are distinct contracts.
+Staff publish saved editorial drafts through the staff-authorized CMS workflow below.
+The refresh worker uses a service-only numerical contract, confirmed edition-local
+associations, observations, and a restricted destination allowlist; it cannot submit
+arbitrary catalog content or act as a staff user. The database shares graph-copy,
+validation, and finalization internals while retaining separate authorization and
+audit semantics. For operational details see [numerical refresh operations](supabase-game-data-setup.md)
+and [staff numerical management](cms-numerical-management.md). The automatic publisher's
+exact field-level projection boundary and graph-preservation checks are in the
+[API integration reference](api.md#numerical-projection-and-copy-boundary).
 
 - `content_versions`: UUID identity, immutable allocated smallint edition number,
   `status`, `published_at`, `cms_managed`. Published read RLS requires published
@@ -60,6 +72,9 @@ blockers. There is no equality-based bypass or special grandfathered edition.
   old edits are preserved in the old draft, never merged automatically.
 - Both default selectors must select the new publication. Previous published
   editions are immutable and retained; active runs/sessions stay pinned.
+- A numerical publication also creates a new immutable edition when an authorized
+  value changes. It leaves the source edition intact and does not retarget existing
+  playthrough/session pins or rewrite their responses and incurred financial records.
 - BLS maintenance excludes CMS drafts; importer remains staging-only, not a reusable
   CMS publisher. The trusted development SQL builder is not an administrative RPC.
 
@@ -71,6 +86,15 @@ The forward policy migration is
 `supabase/migrations/20261118185602_cms_minimum_publication.sql`, applied only to the
 fixed local verification database. No existing guards, tables, gameplay functions,
 selectors, content or historical audit rows were changed.
+
+The staged installation artifact also contains a preflight finding that rejects an
+enabled D019 identity in a new publication. D019 is described in the retained
+investigation as a retired duplicate-rent key; the checked-in game-data catalog still
+contains a D019 entry. This is a targeted retirement safeguard, not a general catalog
+removal, and the blocked installation package is not evidence that the check is
+active in the hosted database. Keep existing editions and gameplay references
+intact. See the [installation package status](sql/cms-installation/README.md) and
+[implementation evidence](architecture/numerical-refresh-implementation-progress.md).
 
 ## Entire rule catalog audit
 

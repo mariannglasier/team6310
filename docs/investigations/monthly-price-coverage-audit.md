@@ -1,4 +1,6 @@
-> **Implemented after this audit, November 17.** Tax credits now use all-items CPI. The deployed monthly refresh fetches and automatically publishes OEWS wages. Edition 6 tracks 99 price/wage components. Source failures carry forward prior component values, with earlier verification dates shown in Last updated. External failure notifications and expanded future-content coverage remain separate follow-up items. The findings below record the earlier audit state.
+> **Historical snapshot, November 17, 2026.** The coverage and hosted-status statements below record evidence reported at that time; they are not current operational instructions or confirmation of present hosted state. See [current refresh operations](../supabase-game-data-setup.md) and the [known CPI/EIA freshness limitation](catalog-driven-game-data-dependencies.md).
+
+> **Implemented after the audit, November 17.** Tax credits then used all-items CPI. The report stated that the monthly refresh fetched and automatically published OEWS wages, edition 6 tracked 99 price/wage components, and source failures carried prior component values with older verification dates. External failure notifications and expanded future-content coverage were follow-up items at that time.
 
 # Monthly price coverage audit
 
@@ -35,7 +37,7 @@ The wage workflow requests the BLS API, checks the latest annual OEWS release an
 
 The local workflow correction removes the execution-hour guard that caused both November 1 runs to skip the importer. This correction is still an uncommitted local change. It needs to reach the default branch, where scheduled GitHub Actions run. The wage refresh then needs an approved automatic validation/publication path that preserves job flags, requirements and complete playable editions. The current published jobs still show the 2025 wage release and an October 27 sync timestamp.
 
-Relevant code is [the wage workflow](../.github/workflows/bls_oews_sync.yml), [the importer](../integrations/bls_oews/bls_oews_sync.py), and [the scenario publisher](../supabase/migrations/20261117004053_fix_source_edition_validation.sql).
+Relevant code is [the wage workflow](../../.github/workflows/bls_oews_sync.yml), [the importer](../../integrations/bls_oews/bls_oews_sync.py), and [the scenario publisher](../../supabase/migrations/20261117004053_fix_source_edition_validation.sql).
 
 ### Detect stale observations and report failed refreshes
 
@@ -43,7 +45,7 @@ The refresh validates schemas, units and calculations. It stores errors privatel
 
 There is no configured notification for a blocked refresh, an HTTP failure, or an overdue monthly publication. Source-age checks also need release-aware rules. A correctly formatted but old EIA or RentCast response can currently pass validation. CPI can continue using its last available valid observation. Add expected release-age checks and a visible maintenance status or configured notification path. Safe retries must reuse the existing per-ZIP cache and preserve each monthly request claim.
 
-Relevant code is [the refresh function](../supabase/functions/refresh-game-data/index.ts) and [the source adapter](../supabase/functions/_shared/game-data.mjs).
+Relevant code is [the refresh function](../../supabase/functions/refresh-game-data/index.ts) and [the source adapter](../../supabase/functions/_shared/game-data.mjs).
 
 ### Extend coverage enforcement for future content
 
@@ -51,7 +53,7 @@ Existing tests require a binding for every current nonzero ordinary choice and e
 
 Add an inventory check spanning all live monetary input fields, including wages, starting balances and explicitly fixed credits. Each input should carry its source binding or an explicit fixed-value designation. Include content text checks so a newly typed price cannot diverge from its structured amount. Reject unresolved paid expressions before the compiler’s null-to-zero default can turn them into a free choice.
 
-Relevant code is [the catalog](../integrations/game_data/catalog.mjs), [the compiler](../tools/scenario-library.mjs), and [the provider tests](../integrations/game_data/game-data.test.mjs).
+Relevant code is [the catalog](../../integrations/game_data/catalog.mjs), [the compiler](../../tools/scenario-library.mjs), and [the provider tests](../../integrations/game_data/game-data.test.mjs).
 
 ### Verify all browser displays across an edition change
 

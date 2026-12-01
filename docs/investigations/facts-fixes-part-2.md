@@ -25,7 +25,7 @@ New CAC choices have zero balance effect and require CAC-enabled mode. Canopy st
 
 Prices use the original October 2026 baseline and latest validated category observation; they do not compound on each refresh. Source failures block publication. CAC figures retain their 2025 reporting year until an approved annual report replaces them.
 
-See [all prices and both facts](scenario-price-and-fact-inventory.html), [source bindings](scenario-source-bindings.md), and [Supabase keys and installation steps](supabase-game-data-setup.md).
+See [all prices and both facts](../scenario-price-and-fact-inventory.html), [source bindings](../scenario-source-bindings.md), and [Supabase keys and installation steps](../supabase-game-data-setup.md).
 
 Validation: 459 frontend tests passed (2 opt-in skips), 10 compiler/source tests passed, frontend formatting/lint/type checks and production build passed, and Edge Function type checking passed. The generated inventory showed all 51 scenarios without horizontal overflow at a 390px viewport. Hosted migrations and publication passed. All four households completed transactional database walkthroughs through Day 30 in both CAC modes. Authorization, source publication retries, published-price immutability and the upfront-fee guard passed. The deployed endpoint rejected an unauthenticated POST with HTTP 401. Live provider refresh and a full browser gameplay walkthrough remain pending.
 

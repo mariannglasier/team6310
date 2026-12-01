@@ -1,8 +1,9 @@
 # Stage 1 applied to local Supabase
 
 **Subsequent status:** [Stage 3 genuine Auth/API verification](staff-individual-stage3-api-verification.md)
-has now passed locally. The original Stage 1 verification boundary below is
-retained for history; Stage 4 has not started.
+and [Stage 4 browser verification](staff-individual-stage4-browser-verification.md)
+later passed locally. This record preserves the original Stage 1 verification
+scope; its dated readiness notes below are not current status or hosted evidence.
 
 November 14, 2026. The unchanged migration
 `supabase/migrations/20261113204615_staff_individual_authorization.sql` applied

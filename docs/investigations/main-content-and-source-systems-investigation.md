@@ -1,5 +1,7 @@
 # Main content and source systems investigation
 
+> **Archived point-in-time investigation — November 25, 2026.** Its automatic-publisher trace describes the pre-November 26 implementation and is superseded for current repository behavior by the shared-copy/numerical-maintenance implementation. Use [the API write-authority reference](../api.md#numerical-projection-and-copy-boundary), [CMS publication design](../cms-publication-design.md), and [numerical refresh operations](../supabase-game-data-setup.md) for current boundaries. The captured schema/catalog evidence remains historical and does not establish hosted state.
+
 Repository investigation, November 25, 2026. Scope: integrated `acms+main-integration`, committed main/CMS code and gated installation proposal. No database connections, SQL execution or implementation changes. Database facts below are definitions in repository SQL and the captured `cms_hosted_reference_20261125.json`, not observations of a current database. The empty initial migration prevents treating repository DDL as a complete fresh-install schema.
 
 ## 1. What the scenario library actually is

@@ -1,6 +1,11 @@
+> **Historical prototype proposal — not approved or implemented.** The proposed
+> close-on-refresh/browser-exit behavior conflicts with the recorded requirement
+> to restore an open host session on refresh. Current repository behavior is
+> documented in [Group join codes and sessions](../group-join-codes.md).
+
 # End group sessions when the host exits
 
-## Approved behavior
+## Proposed behavior (not an approved requirement)
 
 - Remove **Resume group session** entirely.
 - Refreshing, closing the host tab/window, navigating away from the app, or confirming an in-app exit ends the hosted session, in both lobby and active phases.
