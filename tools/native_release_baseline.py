@@ -49,7 +49,7 @@ def bootstrap(c):
     for function in snapshot['functions']:c.execute(function['ddl'])
     applied=[]
     for path in sorted((ROOT/'supabase/migrations').glob('*.sql')):
-        if '_cms_' in path.name or path.name.startswith(('20261125','20261126','20261127')):continue
+        if '_cms_' in path.name or path.name.startswith(('20261125','20261126','20261127','20261202')):continue
         for statement in sqlparse.split(path.read_text()):
             statement=clean(statement)
             if re.match(r'CREATE (OR REPLACE )?FUNCTION ',statement,re.I):
@@ -129,7 +129,7 @@ def replay_table_acl(c):
         statement=clean(raw)
         if statement.startswith('DO '):c.execute(statement)
     for path in sorted((ROOT/'supabase/migrations').glob('*.sql')):
-        if '_cms_' in path.name or path.name.startswith(('20261125','20261126','20261127')):continue
+        if '_cms_' in path.name or path.name.startswith(('20261125','20261126','20261127','20261202')):continue
         for raw in sqlparse.split(path.read_text()):
             statement=clean(raw)
             if re.match(r'^(GRANT|REVOKE) (ALL|SELECT|INSERT|UPDATE|DELETE)\b',statement,re.I) and not re.search(r'\b(FUNCTION|SCHEMA|SEQUENCE|DEFAULT PRIVILEGES)\b',statement,re.I):
@@ -150,7 +150,7 @@ def seed(c):
 
 
 def install_forward(c):
-    files=sorted((ROOT/'supabase/migrations').glob('*_cms_*.sql'))+[ROOT/'supabase/migrations/20261125211451_individual_publication_routing.sql',ROOT/'supabase/migrations/20261126045554_shared_content_copy.sql',ROOT/'supabase/migrations/20261126051857_numerical_maintenance_publication.sql',ROOT/'supabase/migrations/20261126204049_numerical_staff_management.sql',ROOT/'supabase/migrations/20261127194223_numerical_review_read_models.sql',ROOT/'supabase/migrations/20261127204531_numerical_source_evidence.sql']
+    files=sorted((ROOT/'supabase/migrations').glob('*_cms_*.sql'))+[ROOT/'supabase/migrations/20261125211451_individual_publication_routing.sql',ROOT/'supabase/migrations/20261126045554_shared_content_copy.sql',ROOT/'supabase/migrations/20261126051857_numerical_maintenance_publication.sql',ROOT/'supabase/migrations/20261126204049_numerical_staff_management.sql',ROOT/'supabase/migrations/20261127194223_numerical_review_read_models.sql',ROOT/'supabase/migrations/20261127204531_numerical_source_evidence.sql',ROOT/'supabase/migrations/20261202170000_reuse_publication_review_routes.sql']
     for path in files:
         try:c.execute(path.read_text())
         except Exception as e:raise RuntimeError('Native forward reference '+path.name+': '+str(e)) from e
