@@ -543,6 +543,11 @@ test.each([true, false])(
           : 'Replay without CAC assistance',
       }),
     )
+    if (assistance) {
+      await user.click(
+        screen.getByRole('button', { name: 'Continue to assisted replay' }),
+      )
+    }
     expect(groupSessionService.create).toHaveBeenCalledWith(90, assistance)
     expect(await screen.findByText('NEWCODE123456')).toBeInTheDocument()
   },
@@ -559,6 +564,9 @@ test('failed replay preserves the ending and permits retry', async () => {
   )
   await user.click(
     await screen.findByRole('button', { name: 'Replay with CAC assistance' }),
+  )
+  await user.click(
+    screen.getByRole('button', { name: 'Continue to assisted replay' }),
   )
   expect(await screen.findByRole('alert')).toHaveTextContent(
     'Your results are still saved',
