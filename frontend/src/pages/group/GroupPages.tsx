@@ -9,7 +9,6 @@ import {
 } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { PageSection } from '../../components/ui/PageSection'
-import { PriceUpdateStatus } from '../../components/simulation/PriceUpdateStatus'
 import { ScenarioFacts } from '../../components/simulation/ScenarioFacts'
 import { scenarioDescription } from '../../lib/gameplayText'
 import { cacInterviewClothingLabel } from '../../state/employmentWalkthrough'
@@ -348,7 +347,6 @@ function GroupScenarioShell({
   return (
     <div className="group-scenario-stage">
       <div className="financial-tracking group-scenario-tracking">
-        <PriceUpdateStatus versionId={session.versionId} />
         <ol className="finance-timeline" aria-label="Group question progress">
           {Array.from({ length: 30 }, (_, index) => index + 1).map(
             (question) => (

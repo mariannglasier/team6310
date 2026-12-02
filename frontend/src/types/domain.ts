@@ -15,6 +15,7 @@ export interface Persona extends EditionRecord {
   readonly name: string
   readonly description: string
   readonly startingBalance: UsdCents
+  readonly monthlyRent?: UsdCents
   readonly hasEnglishSkills?: boolean | null
   readonly hasComputerSkills?: boolean | null
 }

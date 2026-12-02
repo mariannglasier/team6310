@@ -34,7 +34,7 @@ export function AppLayout() {
       navigate(paths.home)
     } catch {
       setHomeError(
-        'Unable to return home. Your saved playthrough has not been deleted. Try the CAC logo again to retry.',
+        'Unable to return home while checking saved progress. Try the CAC logo again.',
       )
     } finally {
       homeBusy.current = false

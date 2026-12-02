@@ -242,10 +242,6 @@
   line-height: 1.15;
   overflow-wrap: anywhere;
 }
-.household-tagline {
-  color: var(--accent);
-  font-weight: 700;
-}
 .household-detail {
   color: var(--text-muted);
 }
@@ -258,6 +254,7 @@
   border-top: 1px solid var(--divider);
   line-height: 1.5;
   overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 .household-choice {
   display: inline-flex;
