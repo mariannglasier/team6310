@@ -37,7 +37,12 @@ const households: PublishedHouseholds = {
   versionId: 'v1',
   versionNumber: 1,
   personas: [
-    persona('p1', 'Alex', 'Finding His Footing', 35000),
+    {
+      ...persona('p1', 'Alex', 'Finding His Footing', 35000),
+      description:
+        'Age: 24\nHousing: Shared apartment ($999/month)\nHousehold: lives with a friend\nStarting balance: $999\n\nCircumstance: Alex is looking for work.',
+      monthlyRent: usdCents(78399),
+    },
     persona('p2', 'Jordan & Maya', 'A Parent Rebuilding', 85000),
     persona('p3', 'Patricia', 'Starting Over', 120000),
     persona('p4', 'Sofia', 'Years of Experience', 60000),
@@ -72,13 +77,21 @@ it('shows approved households with no default selection and no jobs, without sta
   expect(
     screen.getByRole('heading', { name: 'Every household has a story.' }),
   ).toBeInTheDocument()
-  expect(await screen.findByText('Finding His Footing')).toBeInTheDocument()
+  expect(
+    await screen.findByRole('button', { name: 'Choose Alex' }),
+  ).toBeInTheDocument()
   expect(radios()).toHaveLength(4)
   expect(
     radios().some((radio) => radio.getAttribute('aria-pressed') === 'true'),
   ).toBe(false)
   expect(screen.getByText('$350.00')).toBeInTheDocument()
-  expect(screen.getByText('$850.00', { selector: 'b' })).toBeInTheDocument()
+  expect(screen.getByText('$850.00')).toBeInTheDocument()
+  const alex = screen.getByRole('button', { name: 'Choose Alex' })
+  expect(alex).toHaveTextContent('Age: 24')
+  expect(alex).toHaveTextContent('Housing: Shared apartment ($783.99/month)')
+  expect(alex).toHaveTextContent('Household: lives with a friend')
+  expect(alex).toHaveTextContent('Circumstance: Alex is looking for work.')
+  expect(alex).not.toHaveTextContent('$999')
   // Job selection belongs to Day 1, not this page.
   expect(contentService.loadJobs).not.toHaveBeenCalled()
   expect(screen.queryByText(/Fast Food/)).not.toBeInTheDocument()
@@ -89,7 +102,7 @@ it('shows approved households with no default selection and no jobs, without sta
 
 it('renders an illustrated avatar for each household', async () => {
   const { container } = renderPage()
-  await screen.findByText('Finding His Footing')
+  await screen.findByRole('button', { name: 'Choose Alex' })
   for (const key of ['alex', 'jordan', 'patricia', 'sofia'])
     expect(container.querySelector(`.persona-avatar--${key}`)).not.toBeNull()
   expect(container.querySelector('.persona-avatar--generic')).toBeNull()
@@ -102,7 +115,7 @@ it('renders an illustrated avatar for each household', async () => {
 it('keeps Continue disabled until a household is chosen, then opens Review without a support step', async () => {
   const user = userEvent.setup()
   renderPage()
-  await screen.findByText('Finding His Footing')
+  await screen.findByRole('button', { name: 'Choose Alex' })
   const next = screen.getByRole('button', { name: 'Start simulation' })
   expect(next).toBeDisabled()
   await user.click(screen.getByRole('button', { name: /^Choose Alex/ }))
@@ -123,7 +136,7 @@ it('keeps Continue disabled until a household is chosen, then opens Review witho
 it('moves between households with arrows, dots, and keyboard while keeping focus', async () => {
   const user = userEvent.setup()
   renderPage()
-  await screen.findByText('Finding His Footing')
+  await screen.findByRole('button', { name: 'Choose Alex' })
   expect(screen.getByRole('button', { name: /^Choose Alex/ })).toBeEnabled()
   await user.click(screen.getByRole('button', { name: 'Show next household' }))
   expect(screen.getByRole('button', { name: /^Choose Jordan/ })).toBeEnabled()
@@ -177,7 +190,9 @@ it('shows a safe error with retry when households cannot load', async () => {
   await userEvent.click(
     screen.getByRole('button', { name: 'Retry loading households' }),
   )
-  expect(await screen.findByText('Finding His Footing')).toBeInTheDocument()
+  expect(
+    await screen.findByRole('button', { name: 'Choose Alex' }),
+  ).toBeInTheDocument()
 })
 
 it('explains when nothing has been published', async () => {

@@ -8,7 +8,7 @@ import {
   isBeforeEmploymentEnd,
 } from '../services/employmentGameplay'
 import type { LoadedPlaythrough } from '../types/playthrough'
-import { loadPlaythrough } from '../services/loadPlaythrough'
+import { loadPlaythroughStatus } from '../services/loadPlaythrough'
 import {
   SetupContext,
   type CreatedPlaythrough,
@@ -90,12 +90,12 @@ export function SetupProvider({ children }: { children: ReactNode }) {
     await restoration.current
     const id = selectedRun.current?.id
     if (!id) return
-    const saved = await loadPlaythrough(id)
+    const status = await loadPlaythroughStatus(id)
     if (selectedRun.current?.id !== id)
       throw new Error('The selected playthrough changed. Please retry.')
-    if (saved?.status === 'completed' || saved?.status === 'ended') {
+    if (status === 'completed' || status === 'ended') {
       await leavePlaythrough()
-    } else if (saved?.status !== 'active') {
+    } else if (status !== 'active') {
       throw new Error('Unable to verify saved progress. Please retry.')
     }
   }

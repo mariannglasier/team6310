@@ -77,7 +77,7 @@ The legacy `/simulation/introduction` URL redirects to `/simulation/individual`.
 
 ## 3. Household selection
 
-Display household cards with name, description, household composition, housing, transportation, and starting money from approved persona content. No household is selected by default. The player must choose one before continuing. Category and scenario availability are determined by approved persona-category and scenario-persona links.
+Display each household card with the persona name, age, housing with monthly rent, household composition, starting balance, and circumstance in that order. Use the published description for age and household when those lines are present, with the supplied persona defaults otherwise. Read rent from the published rent bill and starting balance from the published persona. Show the circumstance below the summary. No household is selected by default. The player must choose one before continuing. Category and scenario availability are determined by approved persona-category and scenario-persona links.
 
 Start simulation confirms the explicit household selection, creates the run through the protected start operation, and opens the pre-game job search. Disable setup controls while creation is pending; retain the selection and show an error if creation fails. Back returns to the landing page. The heading, label and introduction are centered above the carousel. Production values come from approved content.
 

@@ -21,6 +21,27 @@ function nullableText(value: unknown): string | null {
   return value === null ? null : text(value)
 }
 
+export async function loadPlaythroughStatus(
+  id: string,
+): Promise<string | null> {
+  try {
+    const client = await getSupabaseClient()
+    const owner = await individualPlayerId()
+    const { data: row, error } = await client
+      .from('playthroughs')
+      .select('playthrough_id,owner_user_id,status')
+      .eq('playthrough_id', id)
+      .maybeSingle()
+    if (error) throw error
+    if (!row) return null
+    if (row.owner_user_id !== owner || row.playthrough_id !== id)
+      throw new Error('Unexpected playthrough')
+    return nullableText(row.status)
+  } catch (error) {
+    throw new PlaythroughLoadError({ cause: error })
+  }
+}
+
 export async function loadPlaythrough(
   id: string,
 ): Promise<LoadedPlaythrough | null> {
