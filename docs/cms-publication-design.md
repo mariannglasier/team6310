@@ -336,3 +336,11 @@ The [route regression](../supabase/tests/publication-review-routes.sql)
 compares both hiring paths and the full reachable-event list. The rehearsal
 also confirmed that reachable invalid choice text still blocks publication,
 nonstaff review is denied, and a valid draft can be reviewed and published.
+
+## Configured bills and optional facts
+
+The [configured bills and optional facts migration](../supabase/migrations/20261202180000_use_configured_bill_schedule_and_optional_facts.sql)
+makes Review use every configured individual bill occurrence, matching new run
+creation. It removes the missing-fact finding. A recap with zero facts is valid
+and shows no fact cards. Validation of stored fact rows and the warning for
+reused CAC facts remain in place.
