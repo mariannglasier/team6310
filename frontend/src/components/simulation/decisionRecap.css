@@ -48,9 +48,8 @@
 }
 .decision-summary__story h2 {
   font-size: clamp(25px, 2.6vw, 38px);
-  line-height: 1.15;
+  line-height: 1.2;
   margin: 0 0 14px;
-  letter-spacing: -0.025em;
 }
 .decision-summary__story > p {
   line-height: 1.65;
@@ -96,7 +95,6 @@
   border-top: 2px solid #ddd;
   transform: rotate(2deg);
   text-align: center;
-  font-family: ui-monospace, 'Courier New', monospace;
 }
 .decision-receipt svg {
   width: 26px;

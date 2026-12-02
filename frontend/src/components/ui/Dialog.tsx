@@ -8,6 +8,10 @@ interface DialogProps {
   description: string
   onDismiss: () => void
   children?: ReactNode
+  content?: ReactNode
+  headerAside?: ReactNode
+  className?: string
+  focusTitle?: boolean
   dismissLabel?: string
   dismissDisabled?: boolean
 }
@@ -18,11 +22,16 @@ export function Dialog({
   description,
   onDismiss,
   children,
+  content,
+  headerAside,
+  className,
+  focusTitle = false,
   dismissLabel = 'Close',
   dismissDisabled = false,
 }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const dismissRef = useRef<HTMLButtonElement>(null)
+  const titleRef = useRef<HTMLHeadingElement>(null)
   const id = useId()
   useEffect(() => {
     const dialog = ref.current
@@ -32,16 +41,17 @@ export function Dialog({
         ? document.activeElement
         : null
     dialog.showModal()
-    dismissRef.current?.focus()
+    if (focusTitle) titleRef.current?.focus()
+    else dismissRef.current?.focus()
     return () => {
       if (dialog.open) dialog.close()
       if (trigger?.isConnected) trigger.focus()
     }
-  }, [open])
+  }, [open, focusTitle])
   return (
     <dialog
       ref={ref}
-      className="ui-dialog"
+      className={className ? `ui-dialog ${className}` : 'ui-dialog'}
       aria-labelledby={`${id}-title`}
       aria-describedby={`${id}-description`}
       onCancel={(event) => {
@@ -49,8 +59,20 @@ export function Dialog({
         if (!dismissDisabled) onDismiss()
       }}
     >
-      <h2 id={`${id}-title`}>{title}</h2>
-      <p id={`${id}-description`}>{description}</p>
+      <div className="ui-dialog__header">
+        <div>
+          <h2
+            id={`${id}-title`}
+            ref={titleRef}
+            tabIndex={focusTitle ? -1 : undefined}
+          >
+            {title}
+          </h2>
+          <p id={`${id}-description`}>{description}</p>
+        </div>
+        {headerAside}
+      </div>
+      {content}
       <div className="ui-dialog__actions">
         <Button
           ref={dismissRef}

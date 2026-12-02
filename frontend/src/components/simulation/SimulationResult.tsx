@@ -1,5 +1,6 @@
 ﻿import { useEffect, useState } from 'react'
 import { Button, ExternalButtonLink } from '../ui/Button'
+import { AssistedReplayButton } from './AssistedReplayButton'
 import pantryPhoto from '../../assets/foodpantry2.png'
 import { externalLinks } from '../../app/externalLinks'
 import { paths } from '../../app/paths'
@@ -39,9 +40,9 @@ export function SimulationResult({
             household.
           </p>
           <div className="simulation-result__actions">
-            <Button onClick={() => onReplay(true)}>
+            <AssistedReplayButton onContinue={() => onReplay(true)}>
               Play with CAC assistance
-            </Button>
+            </AssistedReplayButton>
             <ExternalButtonLink href={externalLinks.learn}>
               Learn more about CAC
             </ExternalButtonLink>

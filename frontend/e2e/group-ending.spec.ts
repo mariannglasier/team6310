@@ -101,5 +101,8 @@ test('group ending supports keyboard review and assistance replay', async ({
   await page
     .getByRole('button', { name: 'Replay with CAC assistance', exact: true })
     .click()
+  await page
+    .getByRole('button', { name: 'Continue to assisted replay' })
+    .click()
   await expect(page.getByText('REPLAY123456', { exact: true })).toBeVisible()
 })

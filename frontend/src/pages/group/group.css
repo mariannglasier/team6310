@@ -43,18 +43,9 @@
 .group-card h1 {
   max-width: 13ch;
   margin: 0.75rem 0;
-  font-family: Georgia, 'Times New Roman', serif;
   font-size: clamp(2.4rem, 6vw, 4rem);
   line-height: 1.02;
   letter-spacing: -0.04em;
-}
-
-.group-card h2,
-.group-guide h2,
-.group-before h2,
-.group-entry-side h2,
-.group-confirmation-side h2 {
-  font-family: Georgia, 'Times New Roman', serif;
 }
 
 .group-entry-side,
@@ -263,7 +254,6 @@
   display: block;
   max-width: 100%;
   color: var(--primary);
-  font-family: Georgia, 'Times New Roman', serif;
   font-size: clamp(1.75rem, 3.5vw, 2.6rem);
   line-height: 1.1;
   letter-spacing: 0.02em;
@@ -448,10 +438,8 @@
 .group-scenario-content > h1 {
   max-width: 22ch;
   margin: 0.5rem 0 1rem;
-  font-family: Georgia, 'Times New Roman', serif;
-  font-size: clamp(2rem, 4vw, 3.5rem);
-  line-height: 1.05;
-  letter-spacing: -0.04em;
+  font-size: clamp(1.75rem, 3.5vw, 2.5rem);
+  line-height: 1.2;
 }
 
 .group-scenario-content .group-lead {

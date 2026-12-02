@@ -272,6 +272,11 @@ it.each([false, true])(
           : 'Replay from household selection',
       }),
     )
+    if (support) {
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Continue to assisted replay' }),
+      )
+    }
     expect(
       await screen.findByRole('heading', {
         name: 'Every household has a story.',
