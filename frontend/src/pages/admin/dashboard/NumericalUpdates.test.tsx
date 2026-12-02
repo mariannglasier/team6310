@@ -85,7 +85,9 @@ test('pausing a choice field keeps its separate upfront connection and reloads t
   )
   await user.click(screen.getByText(choice.choice_text))
   await user.click(screen.getByText('Balance change automatic updates'))
-  await user.click(await screen.findByRole('button', { name: 'Pause' }))
+  await user.click(
+    await screen.findByRole('button', { name: 'Disable CPI adjustment' }),
+  )
   expect(cms.setNumericalConnection).not.toHaveBeenCalled()
   await user.click(
     within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm' }),
@@ -102,7 +104,9 @@ test('pausing a choice field keeps its separate upfront connection and reloads t
     'Automatic updates paused in this draft.',
   )
   await user.click(screen.getByText('Upfront cost automatic updates'))
-  expect(await screen.findByRole('button', { name: 'Pause' })).toBeVisible()
+  expect(
+    await screen.findByRole('button', { name: 'Disable CPI adjustment' }),
+  ).toBeVisible()
   expect(await screen.findByText('Staff managed')).toBeVisible()
   expect(cms.readNumericalField).toHaveBeenCalledWith('draft', 'choice', {
     table: 'choices',
@@ -170,7 +174,9 @@ test('groups a multi-field choice once and exposes each independent status', asy
   expect(summary.querySelectorAll('.cms-numerical-dot')).toHaveLength(2)
   await user.click(object)
   await user.click(screen.getByText('Upfront cost', { exact: true }))
-  expect(await screen.findByRole('button', { name: 'Unpause' })).toBeVisible()
+  expect(
+    await screen.findByRole('button', { name: 'Enable CPI adjustment' }),
+  ).toBeVisible()
   await user.click(
     screen.getByText('Connection audit · this field in this edition'),
   )
@@ -491,4 +497,164 @@ test('distinguishes an unchanged accepted wage from an applied wage change', asy
     ),
   ).toBeVisible()
   expect(screen.queryByText(/Last applied/)).toBeNull()
+})
+
+test('saves a catalog CPI selection and displays the saved calculation after reopening', async () => {
+  const user = userEvent.setup()
+  const loaded: cms.CmsContent = {
+    workspace: { ...workspace, revision: 5 },
+    scenarios: [],
+    personas: [],
+    categories: [],
+  }
+  const options = [
+    calculation,
+    { key: 'rent', label: 'Market rent', provider: 'RentCast' },
+  ]
+  vi.mocked(cms.readNumericalField).mockResolvedValue({
+    ...field,
+    status: null,
+    connected: null,
+    calculations: options,
+  })
+  vi.mocked(cms.setNumericalConnection).mockResolvedValue(5)
+  vi.mocked(cms.readCmsDraft).mockResolvedValue(loaded)
+  const controls = {
+    workspace,
+    perform: async (action: () => Promise<void>) => action(),
+    onSaved: vi.fn(),
+  }
+  const destination = { table: 'choices', column: 'upfront_cost' } as const
+  const panel = render(
+    <NumericalFieldPanel
+      controls={controls}
+      row="choice"
+      destination={destination}
+      initiallyOpen
+    />,
+  )
+  const select = await screen.findByRole('combobox', { name: 'Calculation' })
+  expect(
+    screen.queryByRole('button', { name: 'Enable CPI adjustment' }),
+  ).toBeNull()
+  expect(
+    within(
+      screen.getByRole('group', { name: 'CPI price adjustments' }),
+    ).getByRole('option'),
+  ).toHaveValue('transport')
+  await user.selectOptions(select, 'transport')
+  await user.click(
+    screen.getByRole('button', { name: 'Enable CPI adjustment' }),
+  )
+  await user.click(
+    within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm' }),
+  )
+  expect(cms.setNumericalConnection).toHaveBeenCalledExactlyOnceWith(
+    workspace,
+    'choice',
+    destination,
+    'confirm',
+    'transport',
+  )
+  expect(controls.onSaved).toHaveBeenCalledWith(
+    loaded,
+    'Calculation confirmed in this draft.',
+  )
+  panel.unmount()
+  vi.mocked(cms.readNumericalField).mockResolvedValue({
+    ...field,
+    calculations: options,
+  })
+  render(
+    <NumericalFieldPanel
+      controls={{ ...controls, workspace: loaded.workspace }}
+      row="choice"
+      destination={destination}
+      initiallyOpen
+    />,
+  )
+  expect(
+    await screen.findByText(/Configured CPI calculation · Transport price/),
+  ).toBeVisible()
+  expect(screen.getByRole('combobox', { name: 'Calculation' })).toHaveValue(
+    'transport',
+  )
+})
+
+test('clothing price saves independently from the current CPI connection', async () => {
+  const user = userEvent.setup()
+  const loaded: cms.CmsContent = {
+    workspace: { ...workspace, revision: 5 },
+    scenarios: [],
+    personas: [],
+    categories: [],
+  }
+  vi.mocked(cms.readNumericalField).mockResolvedValue({ ...field, value: 60 })
+  vi.mocked(cms.saveCmsClothingPrice).mockResolvedValue(5)
+  vi.mocked(cms.readCmsDraft).mockResolvedValue(loaded)
+  const onSaved = vi.fn()
+  render(
+    <NumericalFieldPanel
+      controls={{ workspace, perform: async (action) => action(), onSaved }}
+      row="draft"
+      destination={{
+        table: 'scenario_edition_prices',
+        column: 'clothing_cost',
+      }}
+      initiallyOpen
+    />,
+  )
+  const price = await screen.findByLabelText('Current clothing price (USD)')
+  await user.clear(price)
+  await user.type(price, '66.25')
+  expect(
+    screen.getByRole('button', { name: 'Disable CPI adjustment' }),
+  ).toBeDisabled()
+  await user.click(screen.getByRole('button', { name: 'Save clothing price' }))
+  expect(cms.saveCmsClothingPrice).toHaveBeenCalledExactlyOnceWith(
+    workspace,
+    expect.any(String),
+    '66.25',
+  )
+  expect(cms.setNumericalConnection).not.toHaveBeenCalled()
+  expect(onSaved).toHaveBeenCalledWith(
+    loaded,
+    'Clothing price saved in this draft.',
+  )
+})
+
+test('reopening the same numerical panel reuses its read until the draft revision changes', async () => {
+  const user = userEvent.setup()
+  vi.mocked(cms.readNumericalField).mockResolvedValue(field)
+  const controls = {
+    workspace,
+    perform: async (action: () => Promise<void>) => action(),
+    onSaved: vi.fn(),
+  }
+  const destination = { table: 'choices', column: 'balance_change' } as const
+  const panel = render(
+    <NumericalFieldPanel
+      controls={controls}
+      row="choice"
+      destination={destination}
+    />,
+  )
+  const summary = screen.getByText('Balance change automatic updates')
+  expect(cms.readNumericalField).not.toHaveBeenCalled()
+  await user.click(summary)
+  await screen.findByRole('combobox', { name: 'Calculation' })
+  expect(cms.readNumericalField).toHaveBeenCalledTimes(1)
+  await user.click(summary)
+  await user.click(summary)
+  await screen.findByRole('combobox', { name: 'Calculation' })
+  expect(cms.readNumericalField).toHaveBeenCalledTimes(1)
+  panel.rerender(
+    <NumericalFieldPanel
+      controls={{ ...controls, workspace: { ...workspace, revision: 5 } }}
+      row="choice"
+      destination={destination}
+    />,
+  )
+  await screen.findByRole('combobox', { name: 'Calculation' })
+  expect(cms.readNumericalField).toHaveBeenCalledTimes(2)
 })

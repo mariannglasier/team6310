@@ -14,6 +14,21 @@ const canonical = (value) =>
         ? value.map((v) => JSON.parse(canonical(v ?? null)))
         : value,
   );
+function isSubstitutedCpi(definition, freshness) {
+  const calculation = definition?.formula === "refund-minus-fee"
+    ? definition.calculation?.refund
+    : definition?.calculation;
+  const actual = freshness?.observationSeries;
+  return calculation?.source === "cpi" && actual && actual !== calculation.series;
+}
+
+// Older ready plans may contain an all-items fallback for a different series.
+export function hasSubstitutedCpiObservation(payload) {
+  return payload?.observations?.some(({ provenance }) =>
+    isSubstitutedCpi(provenance?.association_definition, provenance?.freshness)
+  ) ?? false;
+}
+
 export function maintenancePayload(
   state,
   numerical,
@@ -80,7 +95,10 @@ export function maintenancePayload(
         observation: numerical.sources.rentcast,
       };
     } else if (d.kind === "slot" || d.kind === "tax") {
-      if (numerical.freshness[d.key]?.status === "current") {
+      if (
+        numerical.freshness[d.key]?.status === "current" &&
+        !isSubstitutedCpi(d, numerical.freshness[d.key])
+      ) {
         value = numerical.values[d.key];
         if (d.kind === "tax" && d.formula === "refund-minus-fee") {
           value =

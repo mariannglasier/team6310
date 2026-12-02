@@ -1,5 +1,5 @@
 import catalog from "../_shared/game-data-catalog.json" with { type: "json" };
-import { maintenancePayload } from "../_shared/maintenance-refresh.mjs";
+import { hasSubstitutedCpiObservation, maintenancePayload } from "../_shared/maintenance-refresh.mjs";
 import { refreshCatalog } from "../_shared/game-data.mjs";
 import { fetchCensusFacts } from "../_shared/census-facts.mjs";
 
@@ -139,7 +139,8 @@ Deno.serve(async (request: Request) => {
     if (
       !dryRun &&
       previous?.status === "ready" &&
-      previous.result?.projection?.payload
+      previous.result?.projection?.payload &&
+      !hasSubstitutedCpiObservation(previous.result.projection.payload)
     ) {
       // Recover the exact committed operation even if its publication advanced
       // the head before the HTTP reply/status update was lost.
@@ -207,7 +208,9 @@ Deno.serve(async (request: Request) => {
     // A ready result is bound to the source head and association revision. Its
     // exact payload (including operation/observation IDs) survives a lost reply.
     const reusable =
-      previous?.status === "ready" && previous.result?.policy === policy;
+      previous?.status === "ready" &&
+      previous.result?.policy === policy &&
+      !hasSubstitutedCpiObservation(previous.result.projection?.payload);
     const numerical = reusable
       ? previous.result.numerical
       : await refreshCatalog(catalog, env, {
