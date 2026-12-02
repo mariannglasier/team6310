@@ -312,3 +312,27 @@ for the minimum-only fixture. Structural/reference/financial errors, insufficien
 usable personas/jobs, historical dependencies, stale reviews and overtaken editions
 still block as documented. Group gameplay remediation remains a separately
 unauthorized milestone; publication approval does not establish group demo readiness.
+
+## Review schedule reuse
+
+The forward migration [reuse_publication_review_routes.sql](../supabase/migrations/20261202170000_reuse_publication_review_routes.sql)
+builds each household's ordinary schedule once per review. Both hiring paths
+share Day 1 and Days 4–30. Only the Day 2 hire path can include an ordinary
+event on Day 3, and scheduled bills still take precedence. Review also builds
+the reachable-event list once, retaining the hiring path on each event so
+checks can still distinguish which events can occur together. The snapshots
+live only for the duration of the validator call.
+
+The migration preserves the installed validator rules and aborts if it cannot
+locate the expected schedule and event queries. It applies to an existing CMS
+installation as a single transaction. The existing-database installer remains
+the prerequisite for databases without CMS. Hosted application and verification
+are separate from the local rehearsal.
+
+On a disposable PostgreSQL 17 database with the existing-database installer
+and synthetic content, the same staff Review call returned an identical
+report in 0.32 seconds after the change, compared with 2.55 seconds before.
+The [route regression](../supabase/tests/publication-review-routes.sql)
+compares both hiring paths and the full reachable-event list. The rehearsal
+also confirmed that reachable invalid choice text still blocks publication,
+nonstaff review is denied, and a valid draft can be reviewed and published.
