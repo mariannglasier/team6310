@@ -194,4 +194,29 @@ begin
 end
 $$;
 reset role;
+do $$
+declare
+  sid uuid := current_setting('test.finance_session')::uuid;
+  choice public.choices;
+  result jsonb;
+begin
+  select c.* into strict choice
+  from public.choices c join public.group_sessions gs on gs.version_id = c.version_id
+  where gs.session_id = sid and group_private.choice_balance_change(c) < -0.01
+  order by c.choice_id limit 1;
+  insert into public.group_session_questions(session_id, position, scenario_id)
+    values (sid, 15, choice.scenario_id), (sid, 16, null);
+  insert into public.group_votes(session_id, scenario_id, participant_id, choice_id)
+    select sid, choice.scenario_id, participant_id, choice.choice_id
+    from public.group_participants where session_id = sid limit 1;
+  update public.group_sessions
+    set current_question_number = 15, current_scenario_id = choice.scenario_id,
+      shared_balance = 0.01
+    where session_id = sid;
+  result := public.control_group_session(sid, 'next');
+  assert result->>'roundState' = 'completed' and result->>'currentDay' = '15';
+  assert (result->>'sharedBalance')::numeric = 0;
+  assert public.control_group_session(sid, 'next')->>'error' is not null;
+end
+$$;
 rollback;

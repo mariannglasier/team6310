@@ -62,8 +62,8 @@ it('keeps simultaneous bills independent and prevents departure before each is r
   expect(screen.getAllByText(bill.description!)).toHaveLength(2)
   expect(action).toHaveBeenCalledWith('rent', 'ignore')
   expect(
-    screen.getByRole('button', { name: 'Continue to next day' }),
-  ).toBeDisabled()
+    screen.queryByRole('button', { name: 'Continue to next day' }),
+  ).toBeNull()
   rerender(
     <DueBillsPanel
       snapshot={{

@@ -235,14 +235,15 @@ export function DueBillsPanel({
           busy={busy}
         />
       ))}
-      <div className="scenario-continue">
-        {' '}
-        <Button disabled={busy || !resolved} onClick={onContinue}>
-          {snapshot.run.currentDay === 30
-            ? 'Finish Day 30'
-            : 'Continue to next day'}
-        </Button>
-      </div>
+      {resolved && (
+        <div className="scenario-continue">
+          <Button disabled={busy} onClick={onContinue}>
+            {snapshot.run.currentDay === 30
+              ? 'Finish Day 30'
+              : 'Continue to next day'}
+          </Button>
+        </div>
+      )}
     </section>
   )
 }

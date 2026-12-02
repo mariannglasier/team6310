@@ -421,8 +421,8 @@ it('resolves an income transition to a bill day without rendering a scenario pla
     ).toBeEnabled(),
   )
   expect(
-    screen.getByRole('button', { name: 'Continue to next day' }),
-  ).toBeDisabled()
+    screen.queryByRole('button', { name: 'Continue to next day' }),
+  ).toBeNull()
   expect(loadScenario).not.toHaveBeenCalled()
   expect(submitEmployment).toHaveBeenCalledOnce()
 })
@@ -473,8 +473,8 @@ it.each(['bill', 'scenario'] as const)(
       ).toBeVisible()
       expect(screen.queryByRole('button', { name: 'Next' })).toBeNull()
       expect(
-        screen.getByRole('button', { name: 'Continue to next day' }),
-      ).toBeDisabled()
+        screen.queryByRole('button', { name: 'Continue to next day' }),
+      ).toBeNull()
       expect(loadScenario).not.toHaveBeenCalled()
       return
     }
