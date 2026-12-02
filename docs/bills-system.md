@@ -4,11 +4,16 @@ Main bill events show their stored descriptions. Activating a bill option immedi
 
 For now, CAC-enabled individual runs can use CAC assistance to pay any due or overdue bill in full, including incurred late fees, with no change to their cash balance. The server records the settled occurrence and the use of CAC assistance. The authorization and departure guards apply to these payments.
 
-## Six bill cap approved November 17 2026
+## Configured schedule for new individual runs
 
-New individual runs receive at most six independent bill occurrences across Days 1–30. Keep rent, then select up to five other occurrences evenly across the available due-date order, including the first and last. This gives Jordan six bills instead of twelve and the other households six instead of ten. Keep the original amounts, fees and due dates; omitted bills create no debt. Existing run snapshots and payment history remain intact. This cap concerns independent bills, not ordinary spending decisions. Group shared-expense previews are unchanged.
+New individual runs receive every configured bill occurrence through Day 30.
+This supersedes the November 17 six-bill cap. CMS Review uses the same schedule
+for bill reachability and ordinary scenario availability. Existing runs keep
+their saved bill occurrences and payment history.
 
-Implemented in `20261118000000_six_bill_run_cap.sql`, verified through the real start RPC by `supabase/tests/six-bill-cap.sql` and the full individual route regression.
+The [forward migration](../supabase/migrations/20261202180000_use_configured_bill_schedule_and_optional_facts.sql)
+retains the existing scheduler function name for compatibility and removes the
+limit from its calculation. It can be applied after the CMS review route reuse migration.
 
 ## Approved behavior
 

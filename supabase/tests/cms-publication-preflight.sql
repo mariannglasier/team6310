@@ -59,7 +59,7 @@ BEGIN
  DELETE FROM public.scenario_fact_copy WHERE version_id=v;
  report:=public.cms_publication_preflight(v);
  ASSERT (report->>'can_publish')::boolean,'Missing scenario facts do not block publication';
- ASSERT EXISTS(SELECT 1 FROM jsonb_array_elements(report->'findings') x WHERE x->>'code'='FACT-ACTIVE-ROLES' AND x->>'severity'='warning');
+ ASSERT NOT EXISTS(SELECT 1 FROM jsonb_array_elements(report->'findings') x WHERE x->>'code'='FACT-ACTIVE-ROLES'),'Missing facts do not produce a warning';
  UPDATE public.choices SET balance_change='NaN' WHERE choice_id=(SELECT choice_id FROM public.choices WHERE version_id=v LIMIT 1);
  report:=public.cms_publication_preflight(v);
  ASSERT NOT (report->>'can_publish')::boolean,'Corrupt money still blocks optional scenario content';
