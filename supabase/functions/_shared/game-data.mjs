@@ -467,7 +467,14 @@ export async function refreshCatalog(input, env, options = {}) {
             observations[binding.series] ?? [],
             binding.baselinePeriod,
           );
-        } catch {
+        } catch (error) {
+          if (options.numericalOnly) {
+            warnings.push({
+              source: key,
+              message: "Selected CPI series unavailable; keeping the saved value",
+            });
+            throw error;
+          }
           resolvedSeries = "CUUR0000SA0";
           amount = cpiPrice(
             amount,

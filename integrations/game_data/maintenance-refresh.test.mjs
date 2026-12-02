@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { maintenancePayload } from "../../supabase/functions/_shared/maintenance-refresh.mjs";
+import { hasSubstitutedCpiObservation, maintenancePayload } from "../../supabase/functions/_shared/maintenance-refresh.mjs";
 import {
   refreshCatalog,
   refreshWages,
@@ -201,4 +201,42 @@ test("approved paid-tax calculation preserves the existing refund-minus-fee form
     0,
     "baseline changes require reconfirmation",
   );
+});
+
+test("numerical CPI holds the saved value when only a different series is available", async () => {
+  const result = await refreshCatalog(catalog, {}, {
+    numericalOnly: true,
+    fetcher: async (url, init) => {
+      if (!String(url).includes("api.bls.gov")) throw new Error("offline");
+      const series = JSON.parse(init.body).seriesid.includes("CUUR0000SA0")
+        ? [{ seriesID: "CUUR0000SA0", data: [
+          { year: "2026", period: "M10", value: "100" },
+          { year: "2026", period: "M11", value: "120" },
+        ] }]
+        : [];
+      return Response.json({ status: "REQUEST_SUCCEEDED", Results: { series } });
+    },
+  });
+  const a = association({
+    table_name: "scenario_edition_prices", column_name: "clothing_cost",
+    row_id: "edition",
+    definition: {
+      contract: "numerical-provider-v1", kind: "slot", key: "clothing",
+      calculation: catalog.bindings.clothing,
+    },
+  });
+  assert.equal(result.values.clothing, undefined);
+  assert.equal(maintenancePayload(state([a]), result, "operation").payload.observations.length, 0);
+  assert.ok(result.warnings.some(({ source, message }) =>
+    source === "clothing" && message.includes("keeping the saved value")));
+});
+
+test("an older cached CPI payload cannot replay a substituted series", () => {
+  const provenance = {
+    association_definition: { calculation: catalog.bindings.clothing },
+    freshness: { observationSeries: "CUUR0000SA0" },
+  };
+  assert.equal(hasSubstitutedCpiObservation({ observations: [{ provenance }] }), true);
+  provenance.freshness.observationSeries = catalog.bindings.clothing.series;
+  assert.equal(hasSubstitutedCpiObservation({ observations: [{ provenance }] }), false);
 });

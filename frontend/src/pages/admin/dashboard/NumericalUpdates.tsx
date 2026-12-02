@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Button } from '../../../components/ui/Button'
 import { Dialog } from '../../../components/ui/Dialog'
-import { SelectField } from '../../../components/ui/FormFields'
+import { SelectField, TextField } from '../../../components/ui/FormFields'
 import {
   readCmsDraft,
   readNumericalOverview,
   readNumericalField,
+  saveCmsClothingPrice,
   setNumericalConnection,
   type CmsContent,
   type CmsDraft,
@@ -105,13 +106,18 @@ export function NumericalFieldPanel({
   initiallyOpen?: boolean
 }) {
   const [expanded, setExpanded] = useState(initiallyOpen)
+  const [openedKey, setOpenedKey] = useState<string>()
   const { version_id: version, revision } = controls.workspace
   const { column } = destination
+  const key = `${version}:${revision}:${row}:${column}`
   return (
     <details
       className="cms-numerical"
       open={expanded}
-      onToggle={(event) => setExpanded(event.currentTarget.open)}
+      onToggle={(event) => {
+        if (event.currentTarget.open || expanded) setOpenedKey(key)
+        setExpanded(event.currentTarget.open)
+      }}
     >
       <summary>
         <span className="cms-numerical-row">
@@ -131,10 +137,10 @@ export function NumericalFieldPanel({
           )}
         </span>
       </summary>
-      {expanded &&
+      {(expanded || openedKey === key) &&
         (row ? (
           <NumericalFieldDetails
-            key={`${version}:${revision}:${row}:${column}`}
+            key={key}
             controls={controls}
             row={row}
             {...destination}
@@ -145,6 +151,9 @@ export function NumericalFieldPanel({
     </details>
   )
 }
+
+const isCpi = (calculation?: NumericalCalculation | null) =>
+  calculation?.provider === 'BLS Consumer Price Index'
 
 function CalculationDescription({
   calculation,
@@ -157,8 +166,9 @@ function CalculationDescription({
     <p className="admin-muted">
       {calculation.provider}
       {table !== 'jobs' && calculation.context && ` · ${calculation.context}`}
+      {!isCpi(calculation) && ' · Direct provider update'}
       {calculation.baseline != null
-        ? `. CPI baseline: ${currency.format(calculation.baseline)} in ${calculation.baseline_period}. All-items CPI may be used when category data is unavailable.`
+        ? `. CPI baseline: ${currency.format(calculation.baseline)} in ${calculation.baseline_period}. The adjustment uses the fixed baseline price × latest index ÷ baseline index. If this series is unavailable, the saved value is kept.`
         : table === 'jobs'
           ? '. Looks up typical pay for the occupation in the selected labor market. Availability is checked during a refresh.'
           : calculation.provider === 'RentCast'
@@ -179,6 +189,9 @@ function NumericalFieldDetails({
 } & NumericalDestination) {
   const [field, setField] = useState<NumericalField>()
   const [selection, setSelection] = useState<string>()
+  const [priceDraft, setPriceDraft] = useState<string>()
+  const [priceRequest, setPriceRequest] = useState<string>()
+  const [priceError, setPriceError] = useState('')
   const [dialog, setDialog] = useState<'pause' | 'unpause' | 'confirm' | null>(
     null,
   )
@@ -236,6 +249,12 @@ function NumericalFieldDetails({
     !!field.issue,
     field.calculations.length > 0,
   )
+  const cpiOptions = field.calculations.filter(isCpi)
+  const otherOptions = field.calculations.filter((option) => !isCpi(option))
+  const cpiConnected = isCpi(field.connected)
+  const editingPrice =
+    priceDraft !== undefined && priceDraft !== String(field.value)
+  const connectionDisabled = controls.disabled || editingPrice
   const actionLabel =
     field.issue || field.status === 'ambiguous'
       ? 'Reconfirm'
@@ -243,7 +262,9 @@ function NumericalFieldDetails({
         ? 'Resume automatic updates'
         : field.status
           ? 'Change calculation'
-          : 'Connect calculation'
+          : isCpi(selected)
+            ? 'Enable CPI adjustment'
+            : 'Connect calculation'
   const editable = !controls.readOnly && field.exists
   const mayConfirm =
     selected &&
@@ -259,6 +280,62 @@ function NumericalFieldDetails({
     selected.key !== field.connected?.key
   return (
     <div className="cms-numerical__fields">
+      {editable && table === 'scenario_edition_prices' && (
+        <div className="cms-numerical-value">
+          <TextField
+            label="Current clothing price (USD)"
+            inputMode="decimal"
+            value={priceDraft ?? String(field.value ?? '')}
+            disabled={controls.disabled}
+            error={priceError || undefined}
+            onChange={(event) => {
+              setPriceDraft(event.target.value)
+              setPriceRequest(undefined)
+              setPriceError('')
+            }}
+          />
+          <Button
+            variant="secondary"
+            disabled={controls.disabled || !editingPrice}
+            onClick={() => {
+              const amount = priceDraft?.trim() ?? ''
+              if (
+                !/^[0-9]{1,6}(\.[0-9]{1,2})?$/.test(amount) ||
+                Number(amount) <= 0
+              ) {
+                setPriceError(
+                  'Enter a positive price with up to two decimal places.',
+                )
+                return
+              }
+              const request = priceRequest ?? crypto.randomUUID()
+              setPriceRequest(request)
+              void controls.perform(async () => {
+                await saveCmsClothingPrice(controls.workspace, request, amount)
+                await controls.onSaved(
+                  await readCmsDraft(version),
+                  'Clothing price saved in this draft.',
+                )
+              })
+            }}
+          >
+            Save clothing price
+          </Button>
+          {editingPrice && (
+            <Button
+              variant="text"
+              disabled={controls.disabled}
+              onClick={() => {
+                setPriceDraft(undefined)
+                setPriceRequest(undefined)
+                setPriceError('')
+              }}
+            >
+              Discard price edit
+            </Button>
+          )}
+        </div>
+      )}
       <div className="cms-numerical-heading">
         <strong>
           <StatusIndicator state={state} />
@@ -266,10 +343,10 @@ function NumericalFieldDetails({
         {editable && field.status === 'confirmed' && !field.overridden && (
           <Button
             variant="secondary"
-            disabled={controls.disabled}
+            disabled={connectionDisabled}
             onClick={() => setDialog('pause')}
           >
-            Pause
+            {cpiConnected ? 'Disable CPI adjustment' : 'Pause'}
           </Button>
         )}
         {editable &&
@@ -278,10 +355,10 @@ function NumericalFieldDetails({
           existingOption && (
             <Button
               variant="secondary"
-              disabled={controls.disabled}
+              disabled={connectionDisabled}
               onClick={() => setDialog('unpause')}
             >
-              Unpause
+              {cpiConnected ? 'Enable CPI adjustment' : 'Unpause'}
             </Button>
           )}
       </div>
@@ -289,16 +366,29 @@ function NumericalFieldDetails({
         <>
           <SelectField
             label="Calculation"
-            disabled={controls.disabled}
+            disabled={connectionDisabled}
             value={selected?.key ?? ''}
             onChange={(event) => setSelection(event.target.value)}
           >
             <option value="">Choose a calculation</option>
-            {field.calculations.map((option) => (
-              <option key={option.key} value={option.key}>
-                {option.label}
-              </option>
-            ))}
+            {cpiOptions.length > 0 && (
+              <optgroup label="CPI price adjustments">
+                {cpiOptions.map((option) => (
+                  <option key={option.key} value={option.key}>
+                    {option.label}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {otherOptions.length > 0 && (
+              <optgroup label="Direct provider updates">
+                {otherOptions.map((option) => (
+                  <option key={option.key} value={option.key}>
+                    {option.label}
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </SelectField>
           {selected && (
             <CalculationDescription calculation={selected} table={table} />
@@ -306,7 +396,7 @@ function NumericalFieldDetails({
           {mayConfirm && (
             <Button
               variant="secondary"
-              disabled={controls.disabled}
+              disabled={connectionDisabled}
               onClick={() => setDialog('confirm')}
             >
               {actionLabel}
@@ -319,6 +409,18 @@ function NumericalFieldDetails({
           <strong>{field.connected.label}</strong>
           <CalculationDescription calculation={field.connected} table={table} />
         </div>
+      )}
+      {cpiConnected && field.connected && (
+        <p>
+          Configured CPI calculation · {field.connected.label}
+          {field.status === 'paused' && ' · Disabled'}
+        </p>
+      )}
+      {editable && cpiOptions.length > 0 && (
+        <p className="admin-muted">
+          Save the current price separately. CPI uses the calculation’s fixed
+          baseline. Publish the draft to put connection changes into effect.
+        </p>
       )}
       {field.unavailable_reason && <p>{field.unavailable_reason}</p>}
       {isWage && (
@@ -436,7 +538,7 @@ function NumericalFieldDetails({
           <p className="admin-muted">{field.latest.warning}</p>
         )}
       </div>
-      {controls.disabled && editable && (
+      {connectionDisabled && editable && (
         <p>Save or discard pending edits before changing automatic updates.</p>
       )}
       {history && (
@@ -515,7 +617,7 @@ function NumericalFieldDetails({
         dismissLabel="Cancel"
       >
         <Button
-          disabled={controls.disabled}
+          disabled={connectionDisabled}
           onClick={() => {
             const action = dialog
             if (!action) return

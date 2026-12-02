@@ -702,6 +702,18 @@ export const setNumericalConnection = (
     p_calculation: calculation ?? null,
   })
 
+export const saveCmsClothingPrice = (
+  workspace: CmsDraft,
+  request: string,
+  amount: string,
+) =>
+  rpc<number>('cms_save_clothing_price', {
+    p_version: workspace.version_id,
+    p_revision: workspace.revision,
+    p_request: request,
+    p_amount: amount,
+  })
+
 export interface CmsFactObservation {
   published_text: string | null
   saved_text: string | null
