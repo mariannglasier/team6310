@@ -241,8 +241,8 @@ export function walkthroughReducer(
       return {
         ...state,
         stage: 'ended',
-        reason:
-          'You could not afford the selected professional clothing. No purchase was charged.',
+        balance: usdCents(0),
+        reason: 'You could not afford the selected professional clothing.',
       }
     const clothing =
       action.choice === 'purchase'

@@ -250,6 +250,7 @@ test('shows the Day 11 repair bill in place of the ordinary expense card', async
   ).toBeVisible()
   expect(screen.getByRole('button', { name: 'Pay bill' })).toBeVisible()
   expect(screen.getByRole('button', { name: 'Ignore bill' })).toBeVisible()
+  expect(screen.queryByRole('button', { name: /Continue to/ })).toBeNull()
   expect(
     screen.queryByRole('heading', { name: 'Unexpected expense' }),
   ).toBeNull()

@@ -101,7 +101,7 @@ Before Day 1, show eligible approved jobs, weekly income, and CAC preparation wh
 
 The non-scheduled Financial Literacy & Taxes scenario displays no refund or deduction for “Try my best.” For the paid-preparer choice, verify that the player can afford the approved fee before applying any consequence; if not, end the game before applying the fee or refund. If affordable, apply the fee and the specified $1,000 refund immediately. CAC assistance applies the specified $1,000 refund immediately without a player-paid fee. The approved preparer fee remains unresolved.
 
-If an optional choice is attempted and unaffordable, end the run even if it is the only available choice. If a required payment is missed or unaffordable, end the run. In both cases, do not display a successful deduction or invent a loan.
+In individual and group play, an unaffordable scenario choice or professional clothing purchase ends the run and leaves a $0.00 balance. An unaffordable bill payment leaves the bill open for another decision. Show Continue on decision recaps when the player or facilitator must advance, and hide it while bill choices are pending.
 
 ## 7. Simulation decision screen
 

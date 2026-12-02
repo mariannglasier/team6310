@@ -8,7 +8,7 @@ BEGIN
  rid:=public.start_individual_playthrough(pid);
  PERFORM public.submit_employment_action(rid,gen_random_uuid(),0,'{"type":"initialize"}'::jsonb);
  -- Isolate the upfront-fee guard: the positive net refund cannot fund the fee.
- UPDATE public.playthroughs SET current_day=18,current_balance=0,
+ UPDATE public.playthroughs SET current_day=18,current_balance=50,
    employment_state=jsonb_set(employment_state,'{stage}','"day"') WHERE playthrough_id=rid;
  SELECT current_scenario_id INTO STRICT sid FROM public.playthroughs WHERE playthrough_id=rid;
  SELECT choice_id INTO STRICT cid FROM public.choices WHERE scenario_id=sid AND upfront_cost=99;
@@ -24,7 +24,7 @@ BEGIN
  OR result->'run'->'employment_state'->>'stage'<>'ended'
  OR NOT public.valid_employment_document(result->'run'->'employment_state')
  OR result->'response'<>'null'::jsonb OR EXISTS(SELECT 1 FROM public.player_responses WHERE playthrough_id=rid)
- THEN RAISE EXCEPTION 'Unaffordable preparation must not apply a fee or refund'; END IF;
+ THEN RAISE EXCEPTION 'Unaffordable preparation must end at zero without applying the refund'; END IF;
  IF EXISTS(SELECT 1 FROM public.get_event_recap_facts(rid,sid::text)) THEN RAISE EXCEPTION 'Uncommitted fact read'; END IF;
 END $test$;
 SELECT 'ownership and upfront-fee guards passed; all test data rolled back' AS verification;
