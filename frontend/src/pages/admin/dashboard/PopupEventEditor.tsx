@@ -50,6 +50,15 @@ export function PopupEventEditor({
   const scenarioNames = new Map(
     content.scenarios.map((s) => [s.scenario_id, s.title]),
   )
+  const sortedChoices = [...choices].sort((first, second) => {
+    const firstScenario = first.scenario_id ?? ''
+    const secondScenario = second.scenario_id ?? ''
+    return (
+      (scenarioNames.get(firstScenario) ?? 'Scenario').localeCompare(
+        scenarioNames.get(secondScenario) ?? 'Scenario',
+      ) || firstScenario.localeCompare(secondScenario)
+    )
+  })
   const personaNames = new Map(
     content.personas.map((p) => [p.persona_id, p.name]),
   )
@@ -59,7 +68,7 @@ export function PopupEventEditor({
       ? `bill:${fields.cause_bill_expense_id}`
       : ''
   const causes = new Map([
-    ...choices.flatMap((choice) =>
+    ...sortedChoices.flatMap((choice) =>
       choice.choice_id
         ? [
             [
