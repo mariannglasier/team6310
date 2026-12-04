@@ -60,6 +60,7 @@ beforeEach(() => {
   }
   vi.mocked(cms.listCmsDrafts).mockResolvedValue([content.workspace])
   vi.mocked(cms.readCmsDraft).mockResolvedValue(content)
+  vi.mocked(cms.readNumericalOverview).mockResolvedValue([])
   vi.mocked(cms.readNumericalField).mockResolvedValue({
     exists: true,
     value: 10.25,
@@ -108,9 +109,12 @@ test('protected library searches/selects inactive jobs, retaining legacy values 
   expect(await screen.findByText(/\$384.38/)).toBeVisible()
   expect(screen.queryByRole('textbox', { name: /Weekly gross/ })).toBeNull()
   expect(screen.getByText(/37.5 saved hours per week/)).toBeVisible()
+  await user.click(
+    screen.getByRole('button', { name: /Hourly wage connection/ }),
+  )
   expect(
-    screen.getByText(/No accepted BLS observation is recorded/),
-  ).toBeVisible()
+    await screen.findByText(/No accepted BLS observation is recorded/),
+  ).toBeInTheDocument()
 })
 test('job editing saves only changed authored fields and reloads stable identity', async () => {
   const user = await select()

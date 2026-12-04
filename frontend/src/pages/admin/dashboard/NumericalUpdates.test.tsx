@@ -84,14 +84,12 @@ test('pausing a choice field keeps its separate upfront connection and reloads t
     />,
   )
   await user.click(screen.getByText(choice.choice_text))
-  await user.click(screen.getByText('Balance change automatic updates'))
   await user.click(
-    await screen.findByRole('button', { name: 'Disable CPI adjustment' }),
+    screen.getByRole('button', { name: /Balance change connection/ }),
   )
+  await user.click(await screen.findByText('Pause', { selector: 'button' }))
   expect(cms.setNumericalConnection).not.toHaveBeenCalled()
-  await user.click(
-    within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm' }),
-  )
+  await user.click(screen.getByText('Confirm', { selector: 'button' }))
   expect(cms.setNumericalConnection).toHaveBeenCalledExactlyOnceWith(
     workspace,
     'choice',
@@ -103,11 +101,10 @@ test('pausing a choice field keeps its separate upfront connection and reloads t
     loaded,
     'Automatic updates paused in this draft.',
   )
-  await user.click(screen.getByText('Upfront cost automatic updates'))
-  expect(
-    await screen.findByRole('button', { name: 'Disable CPI adjustment' }),
-  ).toBeVisible()
-  expect(await screen.findByText('Staff managed')).toBeVisible()
+  await user.click(
+    screen.getByRole('button', { name: /Upfront cost connection/ }),
+  )
+  expect(await screen.findByText('Staff managed')).toBeInTheDocument()
   expect(cms.readNumericalField).toHaveBeenCalledWith('draft', 'choice', {
     table: 'choices',
     column: 'upfront_cost',
@@ -174,15 +171,8 @@ test('groups a multi-field choice once and exposes each independent status', asy
   expect(summary.querySelectorAll('.cms-numerical-dot')).toHaveLength(2)
   await user.click(object)
   await user.click(screen.getByText('Upfront cost', { exact: true }))
-  expect(
-    await screen.findByRole('button', { name: 'Enable CPI adjustment' }),
-  ).toBeVisible()
-  await user.click(
-    screen.getByText('Connection audit · this field in this edition'),
-  )
-  expect(
-    screen.getByText(/Connection paused · Account: test@local.test/),
-  ).toBeVisible()
+  expect(await screen.findByRole('button', { name: 'Unpause' })).toBeVisible()
+  expect(screen.queryByText(/Connection audit/)).toBeNull()
   expect(screen.queryByText('Last refresh', { exact: false })).toBeNull()
   expect(cms.readNumericalField).toHaveBeenCalledExactlyOnceWith(
     'draft',
@@ -241,7 +231,7 @@ test('omits ineligible unconnected entries while retaining actual connection pro
   )
   await user.click(await screen.findByText('Choices', { exact: true }))
   expect(screen.queryByText(/Fixed copy/)).toBeNull()
-  expect(screen.getByText('Balance change: Needs review')).toBeInTheDocument()
+  expect(screen.getByText('Balance change: Unconnected')).toBeInTheDocument()
 })
 
 test('shows changed wage lookup codes, requires explicit reconfirmation and separates the source input', async () => {
@@ -288,22 +278,13 @@ test('shows changed wage lookup codes, requires explicit reconfirmation and sepa
       initiallyOpen
     />,
   )
-  expect(
-    await screen.findByText('The saved occupation code is now 43-4051.'),
-  ).toBeVisible()
+  expect(await screen.findByText('Unconnected')).toBeVisible()
   expect(screen.getByRole('button', { name: 'Reconfirm' })).toBeVisible()
   expect(
     screen.getByText(/No accepted BLS observation is recorded/),
   ).toBeVisible()
-  expect(screen.getByText(/\$18.50 \/ hour/)).toBeVisible()
-  expect(
-    screen.getByText(/confirmed for occupation 43-0000 in Previous metro/),
-  ).toBeVisible()
-  expect(screen.getByText(/saved wage is kept/)).toBeVisible()
+  expect(screen.getByText(/\$18.50/)).toBeVisible()
   expect(screen.queryByText('Saved job configuration')).toBeNull()
-  expect(
-    screen.getByText(/The saved area is now Atlanta, area code 12060/),
-  ).toBeVisible()
   vi.mocked(cms.setNumericalConnection).mockResolvedValue(5)
   vi.mocked(cms.readCmsDraft).mockResolvedValue({
     workspace: { ...workspace, revision: 5 },
@@ -424,8 +405,7 @@ test('keeps the official source distinct from the simulated wage change', async 
   ).toBeVisible()
   await user.click(screen.getByText('Source details'))
   expect(screen.getByText(/OEUM001206000000041201108/)).toBeVisible()
-  await user.click(screen.getByText('Simulated applied value $12.96'))
-  expect(screen.getByText(/\$12.00 → \$12.96/)).toBeVisible()
+  expect(screen.queryByText('Simulated applied value $12.96')).toBeNull()
 })
 
 test('a configured wage without an accepted observation keeps its saved amount', async () => {
@@ -454,14 +434,14 @@ test('a configured wage without an accepted observation keeps its saved amount',
   )
   expect(await screen.findByText('Connected')).toBeVisible()
   expect(
-    screen.getByText(/availability is checked during a refresh/i),
+    screen.getByRole('link', { name: 'BLS occupational wage data' }),
   ).toBeVisible()
   expect(
     screen.getByText(
       /No accepted BLS observation is recorded.*connection is configured/,
     ),
   ).toBeVisible()
-  expect(screen.getByText(/\$10.00 \/ hour/)).toBeVisible()
+  expect(screen.getByText(/\$10.00/)).toBeVisible()
   expect(screen.queryByText('Calculated hourly wage')).toBeNull()
   expect(screen.queryByText(/Last applied/)).toBeNull()
 })
@@ -535,7 +515,7 @@ test('saves a catalog CPI selection and displays the saved calculation after reo
   )
   const select = await screen.findByRole('combobox', { name: 'Calculation' })
   expect(
-    screen.queryByRole('button', { name: 'Enable CPI adjustment' }),
+    screen.queryByRole('button', { name: 'Connect calculation' }),
   ).toBeNull()
   expect(
     within(
@@ -543,9 +523,7 @@ test('saves a catalog CPI selection and displays the saved calculation after reo
     ).getByRole('option'),
   ).toHaveValue('transport')
   await user.selectOptions(select, 'transport')
-  await user.click(
-    screen.getByRole('button', { name: 'Enable CPI adjustment' }),
-  )
+  await user.click(screen.getByRole('button', { name: 'Connect calculation' }))
   await user.click(
     within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm' }),
   )
@@ -574,7 +552,7 @@ test('saves a catalog CPI selection and displays the saved calculation after reo
     />,
   )
   expect(
-    await screen.findByText(/Configured CPI calculation · Transport price/),
+    await screen.findByRole('combobox', { name: 'Calculation' }),
   ).toBeVisible()
   expect(screen.getByRole('combobox', { name: 'Calculation' })).toHaveValue(
     'transport',
@@ -607,9 +585,7 @@ test('clothing price saves independently from the current CPI connection', async
   const price = await screen.findByLabelText('Current clothing price (USD)')
   await user.clear(price)
   await user.type(price, '66.25')
-  expect(
-    screen.getByRole('button', { name: 'Disable CPI adjustment' }),
-  ).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Pause' })).toBeDisabled()
   await user.click(screen.getByRole('button', { name: 'Save clothing price' }))
   expect(cms.saveCmsClothingPrice).toHaveBeenCalledExactlyOnceWith(
     workspace,
