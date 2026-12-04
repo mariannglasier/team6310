@@ -67,7 +67,7 @@ export function maintenancePayload(
     const d = a.definition;
     if (d.kind === "general-cpi") {
       const anchor = a.context?.cpi_anchor;
-      const reading = numerical.observations?.CUUR0000SA0?.[0];
+      const reading = numerical.observations?.[d.calculation?.series]?.[0];
       if (!anchor || !Number.isSafeInteger(anchor.price_cents) ||
           !Number.isFinite(reading?.value) || reading.value <= 0 ||
           (anchor.index != null && (!Number.isFinite(anchor.index) || anchor.index <= 0 ||

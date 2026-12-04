@@ -38,7 +38,7 @@ BEGIN
   staff_claims:=jsonb_build_object('role','authenticated','sub',staff,'is_anonymous',false)::text;
   base:=(cms_private.publication_heads()->>'individual')::uuid;
   DELETE FROM cms_private.latest_numerical_observations
-    WHERE query='{"provider":"cpi","series":"CUUR0000SA0"}';
+    WHERE query='{"provider":"cpi","series":"CUUR0000SEEB"}';
   PERFORM set_config('request.jwt.claims',staff_claims,true);
   draft:=public.cms_create_draft(base,'General CPI publication rehearsal',gen_random_uuid());
   SELECT c.choice_id, c.balance_change*100 INTO STRICT choice, price_cents
@@ -48,7 +48,19 @@ BEGIN
   AND NOT EXISTS(SELECT FROM cms_private.numerical_associations a
     WHERE a.version_id=draft AND a.row_id=c.choice_id AND a.column_name='balance_change')
   ORDER BY c.choice_id LIMIT 1;
-  PERFORM public.cms_set_numerical_connection(draft,0,'choices',choice,'balance_change','confirm','general-cpi');
+  details:=public.cms_numerical_field_details(draft,'choices',choice,'balance_change');
+  IF jsonb_array_length(details->'calculations')<>16 OR NOT EXISTS (
+    SELECT FROM jsonb_array_elements(details->'calculations') option
+    WHERE option->>'key'='general-cpi' AND option->>'label'='(SA0) General Item Adjustment'
+      AND option->>'series'='CUUR0000SA0')
+  THEN RAISE EXCEPTION 'Expected 16 reusable CPI choices with the existing SA0 key'; END IF;
+  BEGIN
+    PERFORM public.cms_set_numerical_connection(draft,0,'choices',choice,'balance_change','confirm','D040-BUY');
+    RAISE EXCEPTION 'A retired fixed-baseline CPI option accepted a new connection';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM NOT LIKE 'This calculation is unavailable%' THEN RAISE; END IF;
+  END;
+  PERFORM public.cms_set_numerical_connection(draft,0,'choices',choice,'balance_change','confirm','general-cpi-SEEB');
   BEGIN
     UPDATE public.choices SET balance_change=balance_change-1 WHERE choice_id=choice;
     RAISE EXCEPTION 'Active numerical amount accepted a manual edit';
@@ -74,7 +86,8 @@ BEGIN
     evidence:=jsonb_build_object('period',observed_period,'value',observed_index);
     PERFORM public.record_provider_observation(operation,'simulation-numerical-v1',
       jsonb_build_object('checkedAt',clock_timestamp(),'observations',
-        jsonb_build_object('CUUR0000SA0',jsonb_build_array(evidence))));
+        jsonb_build_object('CUUR0000SEEB',jsonb_build_array(evidence),
+          'CUUR0000SA0',jsonb_build_array(evidence||jsonb_build_object('value',200)))));
     payload:=jsonb_build_object('contract','cms-numerical-v2','request_id',operation,
       'source_version',source_state->'source_version','configuration_fingerprint',source_state->'configuration_fingerprint',
       'observations',jsonb_build_array(jsonb_build_object('source_id',item.source_id,
@@ -134,7 +147,7 @@ BEGIN
   draft:=public.cms_create_draft(paused,'Rebase General CPI rehearsal',gen_random_uuid());
   SELECT row_id INTO STRICT choice FROM cms_private.numerical_associations
     WHERE version_id=draft AND association_id=item.association_id;
-  PERFORM public.cms_set_numerical_connection(draft,0,'choices',choice,'balance_change','confirm','general-cpi');
+  PERFORM public.cms_set_numerical_connection(draft,0,'choices',choice,'balance_change','confirm','general-cpi-SEEB');
   IF (SELECT context#>>'{cpi_anchor,index}' FROM cms_private.numerical_associations
     WHERE version_id=draft AND association_id=item.association_id) IS DISTINCT FROM '100'
   THEN RAISE EXCEPTION 'Unchanged pause must preserve the anchor'; END IF;
@@ -143,7 +156,7 @@ BEGIN
   IF EXISTS(SELECT FROM cms_private.numerical_associations
     WHERE version_id=draft AND association_id=item.association_id AND overridden)
   THEN RAISE EXCEPTION 'Editing a paused amount created an override'; END IF;
-  PERFORM public.cms_set_numerical_connection(draft,2,'choices',choice,'balance_change','confirm','general-cpi');
+  PERFORM public.cms_set_numerical_connection(draft,2,'choices',choice,'balance_change','confirm','general-cpi-SEEB');
   IF (SELECT context->'cpi_anchor' FROM cms_private.numerical_associations
     WHERE version_id=draft AND association_id=item.association_id) IS DISTINCT FROM
     '{"price_cents":-3700,"index":105,"period":"2026-11"}'::jsonb
@@ -237,5 +250,70 @@ BEGIN
   PERFORM public.cms_delete_draft(target,1);
   IF EXISTS(SELECT FROM public.content_versions WHERE version_id=target)
   THEN RAISE EXCEPTION 'Protected draft deletion did not complete'; END IF;
+
+  target:=public.cms_create_draft(draft,'Disconnect rehearsal',gen_random_uuid());
+  SELECT a.row_id INTO STRICT choice FROM cms_private.numerical_associations a
+    WHERE a.version_id=target AND a.definition->>'key'='general-cpi-SEEB';
+  SELECT balance_change*100 INTO STRICT price_cents FROM public.choices WHERE choice_id=choice;
+  PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',gen_random_uuid())::text,true);
+  BEGIN
+    PERFORM public.cms_set_numerical_connection(target,0,'choices',choice,'balance_change','remove',NULL);
+    RAISE EXCEPTION 'Ordinary user disconnected a field';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  PERFORM set_config('request.jwt.claims',staff_claims,true);
+  BEGIN
+    PERFORM public.cms_set_numerical_connection(target,1,'choices',choice,'balance_change','remove',NULL);
+    RAISE EXCEPTION 'Stale disconnect succeeded';
+  EXCEPTION WHEN serialization_failure THEN NULL;
+  END;
+  IF public.cms_set_numerical_connection(target,0,'choices',choice,'balance_change','remove',NULL)<>1
+    OR (SELECT balance_change*100 FROM public.choices WHERE choice_id=choice)<>price_cents
+    OR NOT EXISTS (SELECT FROM cms_private.numerical_associations WHERE version_id=draft AND definition->>'key'='general-cpi-SEEB')
+  THEN RAISE EXCEPTION 'Disconnect changed the saved amount or its published source'; END IF;
+  details:=public.cms_numerical_field_details(target,'choices',choice,'balance_change');
+  IF details->>'status' IS NOT NULL THEN RAISE EXCEPTION 'Removed connection remains visible'; END IF;
+  PERFORM public.cms_set_numerical_connection(target,1,'choices',choice,'balance_change','confirm','general-cpi-SEEB');
+  PERFORM public.cms_set_numerical_connection(target,2,'choices',choice,'balance_change','pause',NULL);
+  PERFORM public.cms_set_numerical_connection(target,3,'choices',choice,'balance_change','remove',NULL);
+  report:=public.cms_publication_preflight(target);
+  IF NOT (report->>'can_publish')::boolean THEN RAISE EXCEPTION 'Disconnected draft cannot publish: %',report; END IF;
+  PERFORM public.cms_publish_draft(target,4,gen_random_uuid(),report->>'validator',report->'heads');
+  BEGIN
+    PERFORM public.cms_set_numerical_connection(draft,4,'jobs',job,'median_hourly_wage','remove',NULL);
+    RAISE EXCEPTION 'Published edition accepted disconnect';
+  EXCEPTION WHEN serialization_failure THEN NULL;
+  END;
+  PERFORM set_config('request.jwt.claims','{"role":"service_role"}',true);
+  source_state:=public.numerical_refresh_state();
+  IF (source_state->>'source_version')::uuid IS DISTINCT FROM target
+    OR EXISTS (SELECT FROM jsonb_array_elements(source_state->'associations') a WHERE a->>'row_id'=choice::text)
+  THEN RAISE EXCEPTION 'Disconnect was not reflected in the published refresh state'; END IF;
+
+  PERFORM set_config('request.jwt.claims',staff_claims,true);
+  paused:=public.cms_create_draft(target,'Legacy CPI compatibility rehearsal',gen_random_uuid());
+  SELECT c.choice_id INTO STRICT choice FROM public.choices c
+  LEFT JOIN public.scenario_library_metadata m USING(version_id,scenario_id)
+  WHERE c.version_id=paused AND c.balance_change<>0 AND m.library_key IS DISTINCT FROM 'D005'
+  AND NOT EXISTS(SELECT FROM cms_private.numerical_associations a
+    WHERE a.version_id=paused AND a.row_id=c.choice_id AND a.column_name='balance_change')
+  ORDER BY c.choice_id LIMIT 1;
+  PERFORM public.cms_set_numerical_connection(paused,0,'choices',choice,'balance_change','confirm','general-cpi');
+  -- Model an association saved before the old option was retired.
+  UPDATE cms_private.numerical_associations a SET definition=legacy.option->'definition',
+    context=a.context-'cpi_anchor'
+  FROM jsonb_array_elements(cms_private.staff_calculation_catalog()) legacy(option)
+  WHERE a.version_id=paused AND a.row_id=choice AND a.column_name='balance_change'
+    AND legacy.option->>'key'='D040-BUY' AND legacy.option->>'field'='balance_change';
+  details:=public.cms_numerical_field_details(paused,'choices',choice,'balance_change');
+  IF details#>>'{connected,key}' IS DISTINCT FROM 'D040-BUY'
+    OR details->>'issue' IS NOT NULL
+  THEN RAISE EXCEPTION 'An existing fixed-baseline connection lost its definition'; END IF;
+  PERFORM public.cms_set_numerical_connection(paused,1,'choices',choice,'balance_change','pause',NULL);
+  PERFORM public.cms_set_numerical_connection(paused,2,'choices',choice,'balance_change','confirm','D040-BUY');
+  PERFORM public.cms_set_numerical_connection(paused,3,'choices',choice,'balance_change','confirm','general-cpi-SAA');
+  details:=public.cms_numerical_field_details(paused,'choices',choice,'balance_change');
+  IF EXISTS(SELECT FROM jsonb_array_elements(details->'calculations') option WHERE option->>'key'='D040-BUY')
+  THEN RAISE EXCEPTION 'Replaced fixed-baseline connection is still selectable'; END IF;
 END $test$;
 ROLLBACK;

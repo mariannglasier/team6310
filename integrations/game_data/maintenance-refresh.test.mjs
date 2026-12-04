@@ -264,6 +264,22 @@ test("General CPI uses an independent signed anchor and exact cent rounding", ()
   assert.equal(run({ ...general, effective_cents: -106 }).plan.publish, false);
   assert.equal(run({ ...general, status: "paused" }).payload.observations.length, 0);
   assert.equal(run(general, numerical).payload.observations.length, 0);
+  const tuition = {
+    ...general,
+    definition: {
+      ...general.definition,
+      key: "general-cpi-SEEB",
+      calculation: { source: "cpi", series: "CUUR0000SEEB" },
+    },
+  };
+  assert.equal(run(tuition).payload.observations.length, 0);
+  assert.equal(run(tuition, {
+    ...input,
+    observations: {
+      ...input.observations,
+      CUUR0000SEEB: [{ period: "2026-10", value: 120 }],
+    },
+  }).payload.observations[0].value_cents, -120);
   const pending = {
     ...general,
     effective_cents: -100,

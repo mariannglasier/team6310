@@ -288,8 +288,9 @@ function CalculationDescription({
       {calculation.provider}
       {table !== 'jobs' && calculation.context && ` · ${calculation.context}`}
       {!isCpi(calculation) && ' · Direct provider update'}
-      {calculation.key === 'general-cpi'
-        ? '. Adjusts the price using the change in the BLS all-items index since this connection’s starting price was set.'
+      {calculation.key === 'general-cpi' ||
+      calculation.key.startsWith('general-cpi-')
+        ? '. Adjusts the price using the change in the selected BLS index since this connection’s starting price was set.'
         : calculation.baseline != null
           ? `. CPI baseline: ${currency.format(calculation.baseline)} in ${calculation.baseline_period}. The adjustment uses the fixed baseline price × latest index ÷ baseline index. If this series is unavailable, the saved value is kept.`
           : table === 'jobs'
@@ -323,9 +324,9 @@ function NumericalFieldDetails({
   const [priceDraft, setPriceDraft] = useState<string>()
   const [priceRequest, setPriceRequest] = useState<string>()
   const [priceError, setPriceError] = useState('')
-  const [dialog, setDialog] = useState<'pause' | 'unpause' | 'confirm' | null>(
-    null,
-  )
+  const [dialog, setDialog] = useState<
+    'pause' | 'unpause' | 'confirm' | 'remove' | null
+  >(null)
   const [error, setError] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const version = controls.workspace.version_id
@@ -578,6 +579,15 @@ function NumericalFieldDetails({
             {actionLabel}
           </Button>
         )}
+      {!controls.readOnly && field.status && (
+        <Button
+          variant="secondary"
+          disabled={connectionDisabled}
+          onClick={() => setDialog('remove')}
+        >
+          Remove connection
+        </Button>
+      )}
       {isWage && !newCalculation && (
         <>
           <hr />
@@ -591,14 +601,18 @@ function NumericalFieldDetails({
             ? 'Pause this connection?'
             : dialog === 'unpause'
               ? 'Unpause this connection?'
-              : `${actionLabel}?`
+              : dialog === 'remove'
+                ? 'Remove this connection?'
+                : `${actionLabel}?`
         }
         description={
           dialog === 'pause'
             ? 'This holds the connection in this draft and keeps its saved value.'
-            : reviewingWage
-              ? `This confirms the saved occupation and metropolitan area in this draft. The hourly wage stays as saved. After publication, a future refresh can look up a wage for this setup. ${field.overridden ? 'This also clears the manual override.' : ''}`.trim()
-              : `This changes the connection in this draft and keeps its saved value. ${field.overridden ? 'This also clears the manual override. ' : ''}It can receive new calculations after publication.`
+            : dialog === 'remove'
+              ? 'The saved amount stays the same. Publishing this draft stops automatic updates for this field.'
+              : reviewingWage
+                ? `This confirms the saved occupation and metropolitan area in this draft. The hourly wage stays as saved. After publication, a future refresh can look up a wage for this setup. ${field.overridden ? 'This also clears the manual override.' : ''}`.trim()
+                : `This changes the connection in this draft and keeps its saved value. ${field.overridden ? 'This also clears the manual override. ' : ''}It can receive new calculations after publication.`
         }
         onDismiss={() => setDialog(null)}
         dismissLabel="Cancel"
@@ -614,7 +628,7 @@ function NumericalFieldDetails({
                 controls.workspace,
                 row,
                 { table, column } as NumericalDestination,
-                action === 'pause' ? 'pause' : 'confirm',
+                action === 'unpause' ? 'confirm' : action,
                 action === 'unpause'
                   ? existingOption?.key
                   : action === 'confirm'
@@ -632,7 +646,9 @@ function NumericalFieldDetails({
                   ? 'Automatic updates paused in this draft.'
                   : action === 'unpause'
                     ? 'Connection unpaused. The saved amount is unchanged.'
-                    : 'Calculation confirmed in this draft.',
+                    : action === 'remove'
+                      ? 'Connection removed from this draft. The saved amount is unchanged.'
+                      : 'Calculation confirmed in this draft.',
               )
             })
           }}

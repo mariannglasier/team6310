@@ -224,6 +224,12 @@ Deno.serve(async (request: Request) => {
       ? previous.result.numerical
       : await refreshCatalog(catalog, env, {
           numericalOnly: true,
+          cpiSeries: state.associations
+            .filter((a: { definition?: { kind?: string; calculation?: { series?: string } } }) =>
+              a.definition?.kind === "general-cpi" &&
+              /^CUUR0000[A-Z0-9]+$/.test(a.definition.calculation?.series ?? ""))
+            .map((a: { definition: { calculation: { series: string } } }) =>
+              a.definition.calculation.series),
           jobs,
           rentcastZipCache: Object.fromEntries(
             zipCacheRows
