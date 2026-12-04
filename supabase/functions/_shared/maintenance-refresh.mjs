@@ -29,6 +29,24 @@ export function hasSubstitutedCpiObservation(payload) {
   ) ?? false;
 }
 
+// Compare decimal index points as integers so half-cent results agree with SQL numeric.
+function generalCpiCents(anchor, latest) {
+  const decimal = (value) => {
+    const [significand, exponent = "0"] = String(value).split("e");
+    const [whole, fraction = ""] = significand.split(".");
+    return [BigInt(whole + fraction), Number(exponent) - fraction.length];
+  };
+  const price = BigInt(anchor.price_cents);
+  if (anchor.index == null) return Number(price);
+  const [current, currentExponent] = decimal(latest);
+  const [baseline, baselineExponent] = decimal(anchor.index);
+  const exponent = currentExponent - baselineExponent;
+  const numerator = (price < 0n ? -price : price) * current * 10n ** BigInt(Math.max(exponent, 0));
+  const denominator = baseline * 10n ** BigInt(Math.max(-exponent, 0));
+  const rounded = (numerator * 2n + denominator) / (denominator * 2n);
+  return Number(price < 0n ? -rounded : rounded);
+}
+
 export function maintenancePayload(
   state,
   numerical,
@@ -47,6 +65,38 @@ export function maintenancePayload(
       continue;
     }
     const d = a.definition;
+    if (d.kind === "general-cpi") {
+      const anchor = a.context?.cpi_anchor;
+      const reading = numerical.observations?.CUUR0000SA0?.[0];
+      if (!anchor || !Number.isSafeInteger(anchor.price_cents) ||
+          !Number.isFinite(reading?.value) || reading.value <= 0 ||
+          (anchor.index != null && (!Number.isFinite(anchor.index) || anchor.index <= 0 ||
+            reading.period < anchor.period))) {
+        blocked.push(a.association_id);
+        continue;
+      }
+      const cents = generalCpiCents(anchor, reading.value);
+      if (!Number.isSafeInteger(cents) || Math.abs(cents) >= 1_000_000_000_000 ||
+          (a.column_name !== "balance_change" && cents < 0) ||
+          (a.column_name === "clothing_cost" && cents === 0)) {
+        blocked.push(a.association_id);
+        continue;
+      }
+      if (observations.has(a.source_id))
+        throw new Error("General CPI connections require independent source identities");
+      observations.set(a.source_id, {
+        observation_id: id(),
+        source_id: a.source_id,
+        value_cents: cents,
+        provenance: {
+          association_definition: d,
+          provider: "bls-cpi",
+          period: reading.period,
+          general_cpi: { period: reading.period, value: reading.value },
+        },
+      });
+      continue;
+    }
     const calculation =
       d.kind === "rent"
         ? {
@@ -143,7 +193,9 @@ export function maintenancePayload(
   }
   const plan = numericalRefreshPlan({
     sourceVersion: state.source_version,
-    associationRevision: state.association_revision,
+    ...(state.contract === "cms-numerical-v2"
+      ? { configurationFingerprint: state.configuration_fingerprint }
+      : { associationRevision: state.association_revision }),
     associations: state.associations.map((a) => ({
       id: a.association_id,
       versionId: a.version_id,
@@ -171,10 +223,11 @@ export function maintenancePayload(
   return {
     plan,
     payload: {
-      contract: "cms-numerical-v1",
+      ...(state.contract === "cms-numerical-v2"
+        ? { contract: state.contract, configuration_fingerprint: state.configuration_fingerprint }
+        : { contract: "cms-numerical-v1", association_revision: state.association_revision }),
       request_id: requestId,
       source_version: state.source_version,
-      association_revision: state.association_revision,
       observations: [...observations.values()].sort((a, b) =>
         a.source_id.localeCompare(b.source_id),
       ),

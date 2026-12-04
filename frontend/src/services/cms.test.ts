@@ -103,7 +103,7 @@ test.each([
   ['P0001', 'Explicit boolean skills required', 'Explicit boolean skills'],
   ['55P03', 'Lock timeout', 'retry the same save'],
   ['P0002', 'Missing workspace', 'no longer available'],
-  ['', 'Fetch failed', 'Retry Save Changes'],
+  ['', 'Fetch failed', 'Check save'],
 ])(
   'persona error %s is actionable and never reports success',
   async (code, message, expected) => {

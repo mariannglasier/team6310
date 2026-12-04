@@ -240,3 +240,55 @@ test("an older cached CPI payload cannot replay a substituted series", () => {
   provenance.freshness.observationSeries = catalog.bindings.clothing.series;
   assert.equal(hasSubstitutedCpiObservation({ observations: [{ provenance }] }), false);
 });
+
+test("General CPI uses an independent signed anchor and exact cent rounding", () => {
+  const general = association({
+    table_name: "choices",
+    column_name: "balance_change",
+    effective_cents: -105,
+    definition: {
+      contract: "numerical-provider-v1",
+      kind: "general-cpi",
+      key: "general-cpi",
+      calculation: { source: "cpi", series: "CUUR0000SA0" },
+    },
+    context: { cpi_anchor: { price_cents: -100, index: 100, period: "2026-09" } },
+  });
+  const input = {
+    ...numerical,
+    observations: { CUUR0000SA0: [{ period: "2026-10", value: 105.5 }] },
+  };
+  const run = (a, data = input) =>
+    maintenancePayload(state([a]), data, "operation", () => "observation");
+  assert.equal(run(general).payload.observations[0].value_cents, -106);
+  assert.equal(run({ ...general, effective_cents: -106 }).plan.publish, false);
+  assert.equal(run({ ...general, status: "paused" }).payload.observations.length, 0);
+  assert.equal(run(general, numerical).payload.observations.length, 0);
+  const pending = {
+    ...general,
+    effective_cents: -100,
+    context: { cpi_anchor: { price_cents: -100, index: null, period: null } },
+  };
+  const first = run(pending);
+  assert.equal(first.plan.publish, false);
+  assert.equal(first.payload.observations[0].value_cents, -100);
+  assert.deepEqual(first.payload.observations[0].provenance.general_cpi, {
+    period: "2026-10",
+    value: 105.5,
+  });
+});
+
+test("v2 publication carries the database configuration fingerprint", () => {
+  const snapshot = {
+    ...state([association()]),
+    contract: "cms-numerical-v2",
+    configuration_fingerprint: "76b8fd5f65255b2cd0171f387a66e343",
+  };
+  delete snapshot.association_revision;
+  const { payload, plan } = maintenancePayload(snapshot, numerical, "operation", () => "observation");
+  assert.equal(plan.configurationFingerprint, snapshot.configuration_fingerprint);
+  assert.equal(payload.contract, snapshot.contract);
+  assert.equal(payload.configuration_fingerprint, snapshot.configuration_fingerprint);
+  assert.equal("association_revision" in payload, false);
+  assert.equal(payload.observations[0].value_cents, 1500);
+});

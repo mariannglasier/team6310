@@ -106,3 +106,39 @@ The overview still has four expandable levels and the existing categories. An in
 CPI price adjustments use the calculation's fixed dollar baseline and compare the selected index at its baseline month and latest available month. A direct provider connection uses the provider-derived wage, rent, or electricity amount. Editing the current draft price does not change a CPI definition's baseline. One edition, destination, and field may have one association. Changing the calculation replaces its definition in the same draft association. Existing title and response text is preserved.
 
 The numerical destination eligibility migration changes the publisher and staff RPC definitions, so the original installation-time verifier may report intentional definition drift after this follow-up migration. The active publication runtime pin is updated for the replacement publisher. Historical receipts and the gated foundation remain unchanged.
+
+### Explicit pause and General CPI verification
+
+The forward migration `20261203000200_numerical_explicit_pause.sql` converts confirmed manual overrides into paused connections. Connections already held for a missing destination or changed context stay held. The database rejects manual changes to active fields. Paused fields can be saved without creating an override, and a maintenance publication can still apply its authorized update.
+
+`supabase/tests/general-cpi-publication.sql` is a rollback-only PostgreSQL rehearsal for an owned, disposable clone with the General CPI and explicit-pause migrations. The database must have the `cac.fixture_id=general-cpi` server setting and a publishable local edition with an active staff fixture. It records deterministic CPI readings through the maintenance RPC, then checks first-read anchoring, publication, retries, stale refresh rejection, and both kinds of resume. It uses fixture JWT claims inside SQL and makes no provider requests.
+
+### Version 2 numerical publication
+
+The worker uses the configuration fingerprint returned by the database with `cms-numerical-v2`. Publication checks the fingerprint and both publication heads under the publication lock. A changed edition keeps a compact receipt on its workspace, keyed by the refresh request ID. An unchanged refresh creates neither an edition nor a publication operation or calculated observation row. The worker can still advance pending CPI anchors and accepted wage reporting floors.
+
+The `20261203000300_numerical_publication_fingerprint.sql` upgrade follows the explicit-pause migration. The worker can negotiate with either installed database contract, while the upgraded publisher requires v2. Deploy the compatible worker together with the database upgrade. Changed-publication and provider evidence remain available to their existing readers until those readers move to the current-state model.
+
+### Cache-backed evidence and history retirement
+
+The December 4 forward migrations switch the shared connection editor and fact evidence preview to the latest-observation cache. Wage evidence retains the original source input and citation when the adapter recorded them. CPI fact previews retain a complete year-over-year pair. The migration replays usable retained provider inputs into the cache and excludes fixture observations. A test database upgraded through these migrations will no longer display simulated operation history as source evidence.
+
+The follow-up migration keeps each wage connection's accepted reporting floor, then removes the association audit, provider envelopes, numerical observations, effects, and operation history from the live storage path. The publisher verifies expected graph differences directly from the transaction's authorized changes. A resulting edition still carries its compact retry receipt. The original installation artifacts and historical verification fixtures document the preceding contract.
+
+The disposable General CPI rehearsal now runs after both December 4 migrations. It verifies CPI anchoring and publication, stale refresh rejection, exact retries, wage floor retention, source evidence, and fact previews with no numerical history tables.
+
+### Draft copy and configuration storage
+
+The December 4 cleanup removes `choice_order`, `association_revisions`, and `lineage`. The draft editor reads choices in the same ID order as gameplay. Staff mutations still compare the expected workspace revision, and the v2 worker uses the published connection fingerprint.
+
+Edition copying uses a temporary mapping for IDs and relationships. Unpublished workspaces retain only the immediate scenario pointers used by the fact preview. Deleting a scenario removes its pointer, and publication clears those pointers. The disposable rehearsal covers copying, the published fact comparison, and protected draft deletion after the old tables are removed.
+
+### Draft-save recovery
+
+The final December 4 migration removes the draft mutation receipt table. Draft saves and deletes still lock the workspace and check the expected revision. If a save succeeded before its reply was lost, submitting the old revision again fails before a second change can commit. Staff can reload the draft, and the job and persona editors offer **Check save** to read the current revision before attempting any resubmission. Draft creation and publication still use their own request identities.
+
+### End-to-end General CPI rehearsal
+
+Chromium verified staff sign-in, General CPI selection, the amount lock, pause, the save-before-unpause warning, and draft publication. The wrench and selector were also checked at 390 px. The disposable clone used the repository definitions for the legacy refresh bookkeeping objects that the local review snapshot lacked.
+
+The actual refresh handler used mocked BLS readings through local PostgREST. The first reading anchored a $60 choice cost at index 100 without publishing an edition. Index 105 published a $63 cost. A deliberately lost success response recovered the same publication without another provider read. The rehearsal compared the prior edition's choices and prices, existing playthroughs and expenses, and group sessions before and after the run. It also checked that the retired tables remained absent.

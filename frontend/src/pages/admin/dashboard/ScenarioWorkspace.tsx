@@ -708,7 +708,11 @@ export function ScenarioWorkspace({
                               )
                               const loaded = await readCmsDraft(
                                 content.workspace.version_id,
-                              )
+                              ).catch(() => {
+                                throw new Error(
+                                  'The scenario save may have completed. Reload the draft to check before saving again.',
+                                )
+                              })
                               setContent(loaded)
                               const saved = loaded.scenarios.find(
                                 (s) => s.scenario_id === result.scenario_id,

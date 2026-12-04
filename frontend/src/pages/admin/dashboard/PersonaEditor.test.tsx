@@ -74,6 +74,7 @@ beforeEach(() => {
   }
   vi.mocked(cms.listCmsDrafts).mockResolvedValue([content.workspace])
   vi.mocked(cms.readCmsDraft).mockResolvedValue(content)
+  vi.mocked(cms.readNumericalOverview).mockResolvedValue([])
 })
 async function open() {
   const user = userEvent.setup()
@@ -222,7 +223,7 @@ test('shared discard guard protects persona switching, tab switching, reload and
   await user.click(screen.getByRole('button', { name: 'Discard changes' }))
   expect(screen.getByLabelText(/^Persona name/)).toHaveValue('Second household')
 })
-test('uncertain readback retains identical request, original revision and form until retry succeeds', async () => {
+test('uncertain readback retains the form and reloads the committed persona without resubmitting', async () => {
   const user = await selectLegacy()
   await user.type(screen.getByLabelText(/^Persona name/), ' saved')
   vi.mocked(cms.saveCmsPersona).mockResolvedValue({
@@ -243,11 +244,9 @@ test('uncertain readback retains identical request, original revision and form u
     workspace: { ...content.workspace, revision: 1 },
     personas: [{ ...legacy, name: 'Legacy household saved' }, second],
   })
-  await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+  await user.click(screen.getByRole('button', { name: 'Check save' }))
   await screen.findByText('Saved and reloaded from the database.')
-  expect(vi.mocked(cms.saveCmsPersona).mock.calls[0]).toEqual(
-    vi.mocked(cms.saveCmsPersona).mock.calls[1],
-  )
+  expect(cms.saveCmsPersona).toHaveBeenCalledTimes(1)
 })
 test('stale and unauthorized save errors retain edits; refresh reopens persisted values explicitly', async () => {
   const user = await selectLegacy()
