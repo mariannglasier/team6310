@@ -224,11 +224,11 @@ async function rpc<T>(
       )
     if (name === 'cms_save_job')
       throw new CmsJobSaveUncertain(
-        'Unable to confirm the job save. Retry Save Changes to recover the same request before editing further.',
+        'Unable to confirm the job save. Use Check save to reload the draft.',
       )
     if (name === 'cms_save_persona_bundle')
       throw new CmsPersonaSaveUncertain(
-        'Unable to confirm the persona save. Retry Save Changes to recover the same request before editing further.',
+        'Unable to confirm the persona save. Use Check save to reload the draft.',
       )
     throw failure
   }
@@ -339,7 +339,7 @@ async function rpc<T>(
         )
       if (error.code !== '40001' && name === 'cms_save_job')
         throw new CmsJobSaveUncertain(
-          'Unable to confirm the job save. Retry Save Changes before editing further.',
+          'Unable to confirm the job save. Use Check save to reload the draft.',
         )
     }
     if (error.code === '40001')
@@ -373,7 +373,7 @@ async function rpc<T>(
           `Persona could not be saved: ${error.message}. Your edits are still here.`,
         )
       throw new CmsPersonaSaveUncertain(
-        'Unable to confirm the persona save. Your edits are still here. Retry Save Changes; if it already saved, the same request will recover it.',
+        'Unable to confirm the persona save. Your edits are still here. Use Check save to reload the draft.',
       )
     }
     if (name === 'cms_set_numerical_connection') {
@@ -670,6 +670,10 @@ export interface NumericalField {
   last_applied_evidence?: NumericalSourceEvidence | null
   connected: NumericalCalculation | null
   calculations: NumericalCalculation[]
+  cached_results?: Record<
+    string,
+    { cents: number; period: string; recorded_at: string }
+  >
   observation: {
     simulated?: boolean
     cents: number

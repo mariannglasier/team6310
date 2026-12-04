@@ -496,6 +496,13 @@ test('saves a catalog CPI selection and displays the saved calculation after reo
     status: null,
     connected: null,
     calculations: options,
+    cached_results: {
+      transport: {
+        cents: 2875,
+        period: '2026-11',
+        recorded_at: '2026-12-01T00:00:00Z',
+      },
+    },
   })
   vi.mocked(cms.setNumericalConnection).mockResolvedValue(5)
   vi.mocked(cms.readCmsDraft).mockResolvedValue(loaded)
@@ -523,6 +530,9 @@ test('saves a catalog CPI selection and displays the saved calculation after reo
     ).getByRole('option'),
   ).toHaveValue('transport')
   await user.selectOptions(select, 'transport')
+  expect(screen.getByText(/\$28\.75 · 2026-11/)).toBeVisible()
+  expect(cms.setNumericalConnection).not.toHaveBeenCalled()
+  expect(cms.readNumericalField).toHaveBeenCalledTimes(1)
   await user.click(screen.getByRole('button', { name: 'Connect calculation' }))
   await user.click(
     within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm' }),

@@ -118,7 +118,19 @@ export function NumericalAmountField({
       const editorBox = editor?.getBoundingClientRect() ?? fieldBox
       panel.style.left = `${editorBox.left}px`
       panel.style.width = `${editorBox.width}px`
-      panel.style.top = `${fieldBox.bottom}px`
+      const spaceBelow = window.innerHeight - fieldBox.bottom - 8
+      const spaceAbove = fieldBox.top - 8
+      const fieldInView =
+        fieldBox.bottom > 0 && fieldBox.top < window.innerHeight
+      const openAbove =
+        fieldInView && spaceBelow < 240 && spaceAbove > spaceBelow
+      panel.style.top = openAbove ? 'auto' : `${fieldBox.bottom}px`
+      panel.style.bottom = openAbove
+        ? `${window.innerHeight - fieldBox.top}px`
+        : 'auto'
+      panel.style.maxHeight = fieldInView
+        ? `min(50vh, 32rem, ${Math.max(0, openAbove ? spaceAbove : spaceBelow)}px)`
+        : ''
     }
     align()
     window.addEventListener('scroll', align, true)
@@ -189,6 +201,7 @@ export function NumericalAmountField({
                 key={`${controls.workspace.version_id}:${controls.workspace.revision}:${row}`}
                 controls={controls}
                 row={row}
+                draftAmount={input.value}
                 {...destination}
               />
             ) : (
@@ -275,13 +288,15 @@ function CalculationDescription({
       {calculation.provider}
       {table !== 'jobs' && calculation.context && ` · ${calculation.context}`}
       {!isCpi(calculation) && ' · Direct provider update'}
-      {calculation.baseline != null
-        ? `. CPI baseline: ${currency.format(calculation.baseline)} in ${calculation.baseline_period}. The adjustment uses the fixed baseline price × latest index ÷ baseline index. If this series is unavailable, the saved value is kept.`
-        : table === 'jobs'
-          ? '. Looks up typical pay for the occupation in the selected labor market using the job’s SOC, Area code, Geography level, and Minimum acceptable wage reporting year.'
-          : calculation.provider === 'RentCast'
-            ? '. Uses local rental listings for the selected bedroom count and household share.'
-            : '. Uses Georgia residential electricity revenue and customer counts.'}
+      {calculation.key === 'general-cpi'
+        ? '. Adjusts the price using the change in the BLS all-items index since this connection’s starting price was set.'
+        : calculation.baseline != null
+          ? `. CPI baseline: ${currency.format(calculation.baseline)} in ${calculation.baseline_period}. The adjustment uses the fixed baseline price × latest index ÷ baseline index. If this series is unavailable, the saved value is kept.`
+          : table === 'jobs'
+            ? '. Looks up typical pay for the occupation in the selected labor market using the job’s SOC, Area code, Geography level, and Minimum acceptable wage reporting year.'
+            : calculation.provider === 'RentCast'
+              ? '. Uses local rental listings for the selected bedroom count and household share.'
+              : '. Uses Georgia residential electricity revenue and customer counts.'}
       {table === 'jobs' && (
         <>
           {' '}
@@ -297,9 +312,11 @@ function NumericalFieldDetails({
   row,
   table,
   column,
+  draftAmount,
 }: {
   controls: NumericalControls
   row: string
+  draftAmount?: ComponentProps<typeof TextField>['value']
 } & NumericalDestination) {
   const [field, setField] = useState<NumericalField>()
   const [selection, setSelection] = useState<string>()
@@ -367,7 +384,15 @@ function NumericalFieldDetails({
   const otherOptions = field.calculations.filter((option) => !isCpi(option))
   const editingPrice =
     priceDraft !== undefined && priceDraft !== String(field.value)
-  const connectionDisabled = controls.disabled || editingPrice
+  const amountText =
+    draftAmount === undefined ? undefined : String(draftAmount).trim()
+  const editingAmount =
+    amountText !== undefined &&
+    (amountText === ''
+      ? field.value !== null
+      : field.value !== Number(amountText))
+  const mustSaveAmount = editingPrice || editingAmount
+  const connectionDisabled = controls.disabled || mustSaveAmount
   const actionLabel =
     field.issue || field.status === 'ambiguous'
       ? 'Reconfirm'
@@ -386,6 +411,9 @@ function NumericalFieldDetails({
     selection !== undefined &&
     selected !== undefined &&
     selected.key !== field.connected?.key
+  const cachedResult = selected && field.cached_results?.[selected.key]
+  const displayedResult =
+    cachedResult ?? (!newCalculation ? field.observation : null)
   return (
     <div className="cms-numerical__fields">
       {editable && table === 'scenario_edition_prices' && (
@@ -470,6 +498,11 @@ function NumericalFieldDetails({
             </Button>
           )}
       </div>
+      {editable && mustSaveAmount && (
+        <p role="status" className="cms-connection-warning">
+          Save the amount before changing or unpausing this connection.
+        </p>
+      )}
       {editable && field.calculations.length > 0 && (
         <>
           <SelectField
@@ -516,31 +549,35 @@ function NumericalFieldDetails({
       {selected && (
         <p>
           <strong>Calculated value</strong> ·{' '}
-          {!newCalculation && field.observation
-            ? currency.format(field.observation.cents / 100)
+          {displayedResult
+            ? currency.format(displayedResult.cents / 100)
             : 'No recorded calculation'}
+          {cachedResult && ` · ${cachedResult.period}`}
         </p>
       )}
       {!newCalculation &&
         field.status === 'confirmed' &&
         !field.overridden &&
-        field.observation &&
-        !field.observation.simulated &&
-        field.latest?.available &&
-        field.observation.cents / 100 !== field.value && (
+        !field.issue &&
+        displayedResult &&
+        (cachedResult ||
+          (field.latest?.available && !field.observation?.simulated)) &&
+        displayedResult.cents / 100 !== field.value && (
           <p className="cms-connection-warning">
             This will replace the current value
           </p>
         )}
-      {editable && mayConfirm && (
-        <Button
-          variant="secondary"
-          disabled={connectionDisabled}
-          onClick={() => setDialog('confirm')}
-        >
-          {actionLabel}
-        </Button>
-      )}
+      {editable &&
+        (mayConfirm ||
+          (field.status === 'paused' && mustSaveAmount && selected)) && (
+          <Button
+            variant="secondary"
+            disabled={connectionDisabled}
+            onClick={() => setDialog('confirm')}
+          >
+            {actionLabel}
+          </Button>
+        )}
       {isWage && !newCalculation && (
         <>
           <hr />

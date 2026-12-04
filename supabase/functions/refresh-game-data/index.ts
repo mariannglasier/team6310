@@ -122,8 +122,15 @@ Deno.serve(async (request: Request) => {
       });
     }
     const state = await admin("rpc/numerical_refresh_state", "POST", {});
+    const configuration = state.contract === "cms-numerical-v2"
+      ? (/^[0-9a-f]{32}$/.test(state.configuration_fingerprint)
+        ? state.configuration_fingerprint : null)
+      : (state.contract === "cms-numerical-v1" && Number.isSafeInteger(state.association_revision)
+        ? state.association_revision : null);
+    if (configuration === null)
+      return reply({ error: "Unsupported numerical refresh contract" }, 503);
     const previous = (await admin(`${row}&select=*`))[0];
-    const policy = `cms-numerical-v1:${state.source_version}:${state.association_revision}`;
+    const policy = `${state.contract}:${state.source_version}:${configuration}`;
     if (previous?.status === "published" && previous.result?.policy === policy)
       return reply({
         status: "unchanged",
@@ -139,7 +146,7 @@ Deno.serve(async (request: Request) => {
     if (
       !dryRun &&
       previous?.status === "ready" &&
-      previous.result?.projection?.payload &&
+      previous.result?.projection?.payload?.contract === state.contract &&
       !hasSubstitutedCpiObservation(previous.result.projection.payload)
     ) {
       // Recover the exact committed operation even if its publication advanced
@@ -159,6 +166,7 @@ Deno.serve(async (request: Request) => {
         await admin(row, "PATCH", {
           status: "published",
           published_version: versionId,
+          ...(state.contract === "cms-numerical-v2" ? { result: { policy: saved.policy } } : {}),
         });
         return reply({
           status:
@@ -210,6 +218,7 @@ Deno.serve(async (request: Request) => {
     const reusable =
       previous?.status === "ready" &&
       previous.result?.policy === policy &&
+      previous.result?.projection?.payload?.contract === state.contract &&
       !hasSubstitutedCpiObservation(previous.result.projection?.payload);
     const numerical = reusable
       ? previous.result.numerical
@@ -272,6 +281,7 @@ Deno.serve(async (request: Request) => {
     await admin(row, "PATCH", {
       status: "published",
       published_version: versionId,
+      ...(state.contract === "cms-numerical-v2" ? { result: { policy } } : {}),
     });
     return reply({
       status: versionId === state.source_version ? "unchanged" : "published",
