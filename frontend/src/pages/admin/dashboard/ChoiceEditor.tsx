@@ -7,7 +7,10 @@ import {
   SelectField,
 } from '../../../components/ui/FormFields'
 import type { CmsChoice, CmsScenario } from '../../../services/cms'
-import { NumericalFieldPanel, type NumericalControls } from './NumericalUpdates'
+import {
+  NumericalAmountField,
+  type NumericalControls,
+} from './NumericalUpdates'
 export function ChoiceEditor({
   choices,
   scenarios,
@@ -21,43 +24,14 @@ export function ChoiceEditor({
 }) {
   const update = (i: number, patch: Partial<CmsChoice>) =>
     onChange(choices.map((c, n) => (n === i ? { ...c, ...patch } : c)))
-  const move = (i: number, d: number) => {
-    const next = [...choices]
-    ;[next[i], next[i + d]] = [next[i + d], next[i]]
-    onChange(next)
-  }
   return (
     <section className="cms-choice-section">
-      <div className="cms-info-heading">
-        <h3>Choices</h3>{' '}
-        <Info
-          label="Choices"
-          text="Order is saved for the CMS. Gameplay currently orders choices by ID."
-        />
-      </div>
+      <h3>Choices</h3>
       {choices.map((c, i) => (
         <article
           className="admin-card cms-choice"
           key={c.choice_id ?? `new-${i}`}
         >
-          <div className="cms-choice-moves">
-            <Button
-              variant="text"
-              disabled={i === 0}
-              onClick={() => move(i, -1)}
-              aria-label={`Move choice ${i + 1} up`}
-            >
-              ↑
-            </Button>
-            <Button
-              variant="text"
-              disabled={i === choices.length - 1}
-              onClick={() => move(i, 1)}
-              aria-label={`Move choice ${i + 1} down`}
-            >
-              ↓
-            </Button>
-          </div>
           <details>
             <summary>
               <strong>{c.choice_text || 'New choice'}</strong>
@@ -76,7 +50,10 @@ export function ChoiceEditor({
                 onChange={(e) => update(i, { choice_text: e.target.value })}
               />
               <div className="cms-inline">
-                <TextField
+                <NumericalAmountField
+                  controls={numerical}
+                  row={c.choice_id}
+                  destination={{ table: 'choices', column: 'balance_change' }}
                   label="Balance change (USD)"
                   type="number"
                   step="0.01"
@@ -103,7 +80,10 @@ export function ChoiceEditor({
                   />
                 </div>
                 <div>
-                  <TextField
+                  <NumericalAmountField
+                    controls={numerical}
+                    row={c.choice_id}
+                    destination={{ table: 'choices', column: 'upfront_cost' }}
                     label="Upfront cost (USD)"
                     labelAction={
                       <Info
@@ -122,20 +102,7 @@ export function ChoiceEditor({
                   />
                 </div>
               </div>
-              {numerical && (
-                <>
-                  <NumericalFieldPanel
-                    controls={numerical}
-                    row={c.choice_id}
-                    destination={{ table: 'choices', column: 'balance_change' }}
-                  />
-                  <NumericalFieldPanel
-                    controls={numerical}
-                    row={c.choice_id}
-                    destination={{ table: 'choices', column: 'upfront_cost' }}
-                  />
-                </>
-              )}
+
               <div>
                 <TextAreaField
                   label={`Choice ${i + 1} response`}

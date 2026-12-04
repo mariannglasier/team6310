@@ -24,6 +24,8 @@ import {
   listCmsPublications,
   type CmsPublishedEdition,
   readCmsDraft,
+  readNumericalOverview,
+  type NumericalOverviewObject,
   saveCmsScenario,
   type CmsContent,
   type CmsDraft,
@@ -222,11 +224,40 @@ export function ScenarioWorkspace({
     setDrafts(await listCmsDrafts())
   }
   const isPublished = content?.edition?.status === 'published'
+  const numericalVersion = content?.workspace.version_id
+  const numericalRevision = content?.workspace.revision
+  const [connectionSummary, setConnectionSummary] = useState<{
+    version: string
+    revision: number | undefined
+    objects: NumericalOverviewObject[]
+  }>()
+  useEffect(() => {
+    if (!numericalVersion) return
+    let current = true
+    void readNumericalOverview(numericalVersion)
+      .then((objects) => {
+        if (current)
+          setConnectionSummary({
+            version: numericalVersion,
+            revision: numericalRevision,
+            objects,
+          })
+      })
+      .catch(() => undefined)
+    return () => {
+      current = false
+    }
+  }, [numericalVersion, numericalRevision])
   const numerical: NumericalControls | undefined = content
     ? {
         workspace: content.workspace,
         disabled: busy || dirty,
         readOnly: isPublished,
+        summary:
+          connectionSummary?.version === numericalVersion &&
+          connectionSummary?.revision === numericalRevision
+            ? connectionSummary?.objects
+            : undefined,
         perform,
         onSaved: saveNumerical,
       }

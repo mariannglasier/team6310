@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useRef, useState, type ComponentProps } from 'react'
 import { Button } from '../../../components/ui/Button'
 import { Dialog } from '../../../components/ui/Dialog'
 import { SelectField, TextField } from '../../../components/ui/FormFields'
@@ -22,6 +22,7 @@ export interface NumericalControls {
   workspace: CmsDraft
   disabled?: boolean
   readOnly?: boolean
+  summary?: NumericalOverviewObject[]
   perform: (action: () => Promise<void>) => Promise<void>
   onSaved: (content: CmsContent, message: string) => Promise<void>
 }
@@ -56,14 +57,12 @@ function connectionState(
   needsReview: boolean,
   available: boolean,
 ) {
-  if (status === 'missing')
-    return { label: 'Destination missing', color: 'red' }
-  if (status === 'ambiguous' || needsReview)
-    return { label: 'Needs review', color: 'red' }
-  if (overridden) return { label: 'Manually overridden', color: 'yellow' }
-  if (status === 'paused') return { label: 'Paused', color: 'yellow' }
+  if (overridden || status === 'paused')
+    return { label: 'Paused', color: 'yellow' }
+  if (status === 'missing' || status === 'ambiguous' || needsReview)
+    return { label: 'Unconnected', color: 'red' }
   if (status === 'confirmed') return { label: 'Connected', color: 'green' }
-  if (!available) return { label: 'Unavailable', color: 'red' }
+  if (!available) return { label: 'Unconnected', color: 'red' }
   return { label: 'Staff managed', color: 'neutral' }
 }
 
@@ -89,6 +88,115 @@ function StatusIndicator({
         state.label
       )}
     </span>
+  )
+}
+
+export function NumericalAmountField({
+  controls,
+  row,
+  destination,
+  ...input
+}: ComponentProps<typeof TextField> & {
+  controls?: NumericalControls
+  row: string | null
+  destination: NumericalDestination
+}) {
+  const panelId = useId()
+  const [opened, setOpened] = useState(false)
+  const [visible, setVisible] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!visible) return
+    const field = triggerRef.current?.closest('[data-numerical-field]')
+    const panel = panelRef.current
+    if (!field || !panel) return
+    const editor = field.closest('.cms-editor-fields, .cms-job-editor, form')
+    const align = () => {
+      const fieldBox = field.getBoundingClientRect()
+      const editorBox = editor?.getBoundingClientRect() ?? fieldBox
+      panel.style.left = `${editorBox.left}px`
+      panel.style.width = `${editorBox.width}px`
+      panel.style.top = `${fieldBox.bottom}px`
+    }
+    align()
+    window.addEventListener('scroll', align, true)
+    window.addEventListener('resize', align)
+    return () => {
+      window.removeEventListener('scroll', align, true)
+      window.removeEventListener('resize', align)
+    }
+  }, [visible])
+
+  const field = controls?.summary
+    ?.find((entry) => entry.kind === destination.table && entry.id === row)
+    ?.fields.find((entry) => entry.column === destination.column)
+  const active =
+    field?.status === 'confirmed' && !field.overridden && !field.needs_review
+  const paused = field?.status === 'paused' || field?.overridden
+  const label = fields[destination.column]
+  return (
+    <div data-numerical-field>
+      <TextField
+        {...input}
+        readOnly={
+          input.readOnly || active || (!!controls && !!row && !controls.summary)
+        }
+        labelAction={
+          <>
+            {input.labelAction}
+            {controls && (
+              <button
+                type="button"
+                className="cms-connection-wrench"
+                data-state={
+                  active ? 'active' : paused ? 'paused' : 'unconnected'
+                }
+                aria-label={`${label} connection, ${active ? 'connected' : paused ? 'paused' : 'unconnected'}`}
+                popoverTarget={panelId}
+                ref={triggerRef}
+                aria-expanded={visible}
+                onClick={() => setOpened(true)}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  width="36"
+                  height="36"
+                  aria-hidden="true"
+                >
+                  <path d="M14.7 6.3a5 5 0 0 0-6.2 6.2l-5 5a2.1 2.1 0 0 0 3 3l5-5a5 5 0 0 0 6.2-6.2l-3 3-3-3z" />
+                </svg>
+              </button>
+            )}
+          </>
+        }
+      />
+      {controls && (
+        <div
+          id={panelId}
+          ref={panelRef}
+          onToggle={(event) =>
+            setVisible(event.currentTarget.matches(':popover-open'))
+          }
+          popover="auto"
+          className="cms-connection-popover"
+          aria-label={`${label} connection settings`}
+        >
+          {opened &&
+            (row ? (
+              <NumericalFieldDetails
+                key={`${controls.workspace.version_id}:${controls.workspace.revision}:${row}`}
+                controls={controls}
+                row={row}
+                {...destination}
+              />
+            ) : (
+              <p>Save this item before connecting a calculation.</p>
+            ))}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -170,10 +278,16 @@ function CalculationDescription({
       {calculation.baseline != null
         ? `. CPI baseline: ${currency.format(calculation.baseline)} in ${calculation.baseline_period}. The adjustment uses the fixed baseline price × latest index ÷ baseline index. If this series is unavailable, the saved value is kept.`
         : table === 'jobs'
-          ? '. Looks up typical pay for the occupation in the selected labor market. Availability is checked during a refresh.'
+          ? '. Looks up typical pay for the occupation in the selected labor market using the job’s SOC, Area code, Geography level, and Minimum acceptable wage reporting year.'
           : calculation.provider === 'RentCast'
             ? '. Uses local rental listings for the selected bedroom count and household share.'
             : '. Uses Georgia residential electricity revenue and customer counts.'}
+      {table === 'jobs' && (
+        <>
+          {' '}
+          <a href="https://www.bls.gov/oes/">BLS occupational wage data</a>
+        </>
+      )}
     </p>
   )
 }
@@ -251,20 +365,15 @@ function NumericalFieldDetails({
   )
   const cpiOptions = field.calculations.filter(isCpi)
   const otherOptions = field.calculations.filter((option) => !isCpi(option))
-  const cpiConnected = isCpi(field.connected)
   const editingPrice =
     priceDraft !== undefined && priceDraft !== String(field.value)
   const connectionDisabled = controls.disabled || editingPrice
   const actionLabel =
     field.issue || field.status === 'ambiguous'
       ? 'Reconfirm'
-      : field.overridden
-        ? 'Resume automatic updates'
-        : field.status
-          ? 'Change calculation'
-          : isCpi(selected)
-            ? 'Enable CPI adjustment'
-            : 'Connect calculation'
+      : field.status
+        ? 'Change calculation'
+        : 'Connect calculation'
   const editable = !controls.readOnly && field.exists
   const mayConfirm =
     selected &&
@@ -273,7 +382,6 @@ function NumericalFieldDetails({
       field.issue ||
       field.status === 'ambiguous' ||
       selected.key !== field.connected?.key)
-  const history = field.history[0]
   const newCalculation =
     selection !== undefined &&
     selected !== undefined &&
@@ -346,11 +454,11 @@ function NumericalFieldDetails({
             disabled={connectionDisabled}
             onClick={() => setDialog('pause')}
           >
-            {cpiConnected ? 'Disable CPI adjustment' : 'Pause'}
+            Pause
           </Button>
         )}
         {editable &&
-          field.status === 'paused' &&
+          (field.status === 'paused' || field.overridden) &&
           !field.issue &&
           existingOption && (
             <Button
@@ -358,7 +466,7 @@ function NumericalFieldDetails({
               disabled={connectionDisabled}
               onClick={() => setDialog('unpause')}
             >
-              {cpiConnected ? 'Enable CPI adjustment' : 'Unpause'}
+              Unpause
             </Button>
           )}
       </div>
@@ -393,15 +501,6 @@ function NumericalFieldDetails({
           {selected && (
             <CalculationDescription calculation={selected} table={table} />
           )}
-          {mayConfirm && (
-            <Button
-              variant="secondary"
-              disabled={connectionDisabled}
-              onClick={() => setDialog('confirm')}
-            >
-              {actionLabel}
-            </Button>
-          )}
         </>
       )}
       {(!editable || field.calculations.length === 0) && field.connected && (
@@ -410,192 +509,43 @@ function NumericalFieldDetails({
           <CalculationDescription calculation={field.connected} table={table} />
         </div>
       )}
-      {cpiConnected && field.connected && (
+      <p>
+        <strong>Saved value</strong> ·{' '}
+        {field.value === null ? '—' : currency.format(field.value)}
+      </p>
+      {selected && (
         <p>
-          Configured CPI calculation · {field.connected.label}
-          {field.status === 'paused' && ' · Disabled'}
+          <strong>Calculated value</strong> ·{' '}
+          {!newCalculation && field.observation
+            ? currency.format(field.observation.cents / 100)
+            : 'No recorded calculation'}
         </p>
       )}
-      {editable && cpiOptions.length > 0 && (
-        <p className="admin-muted">
-          Save the current price separately. CPI uses the calculation’s fixed
-          baseline. Publish the draft to put connection changes into effect.
-        </p>
-      )}
-      {field.unavailable_reason && <p>{field.unavailable_reason}</p>}
-      {isWage && (
-        <section
-          className="cms-numerical-value"
-          aria-label="Configuration used"
+      {!newCalculation &&
+        field.status === 'confirmed' &&
+        !field.overridden &&
+        field.observation &&
+        !field.observation.simulated &&
+        field.latest?.available &&
+        field.observation.cents / 100 !== field.value && (
+          <p className="cms-connection-warning">
+            This will replace the current value
+          </p>
+        )}
+      {editable && mayConfirm && (
+        <Button
+          variant="secondary"
+          disabled={connectionDisabled}
+          onClick={() => setDialog('confirm')}
         >
-          <p>
-            <strong>Configuration used</strong>
-          </p>
-          <p>
-            BLS matches the job’s occupation code (SOC) and metropolitan area
-            code to a wage series. The area name is for display.
-          </p>
-          <p>
-            The job must use Metropolitan area geography. The minimum reporting
-            year sets the earliest year the updater can accept.
-          </p>
-        </section>
+          {actionLabel}
+        </Button>
       )}
-      {reviewingWage ? (
-        <WageReview context={field.wage_context} canReconfirm={!!selected} />
-      ) : (
-        field.issue && <p>{field.issue}</p>
-      )}
-      {!newCalculation && isWage && (
-        <WageObservation field={field} reviewing={reviewingWage} />
-      )}
-      <div className="cms-numerical-value">
-        {isWage && (
-          <p>
-            <strong>Saved result</strong>
-          </p>
-        )}
-        <p>
-          <strong>
-            {field.overridden
-              ? table === 'jobs'
-                ? 'Retained manual wage'
-                : 'Retained manual value'
-              : table === 'jobs'
-                ? 'Saved hourly wage'
-                : 'Saved value'}
-          </strong>
-          {' · '}
-          {field.value === null
-            ? 'Unavailable'
-            : `${currency.format(field.value)}${table === 'jobs' ? ' / hour' : ''}`}
-        </p>
-        {!isWage && (
-          <p className="admin-muted">
-            {controls.readOnly
-              ? 'Stored for this edition.'
-              : 'Stored on this draft. Publication uses this amount.'}
-          </p>
-        )}
-        {field.overridden && (
-          <p>
-            Automatic updates are held for this field.
-            {editable &&
-              ` Choose ${field.status === 'paused' && !field.issue ? 'Unpause' : actionLabel} to clear the hold.`}
-          </p>
-        )}
-        {field.status === 'paused' && (
-          <p>
-            This field is paused in this draft. Unpausing keeps the saved
-            amount.
-          </p>
-        )}
-        {!newCalculation && !isWage && (
-          <>
-            {field.observation ? (
-              <p>
-                <strong>
-                  {field.observation.simulated
-                    ? 'Simulated calculation'
-                    : 'Latest recorded calculation'}
-                </strong>
-                {' · '}
-                {currency.format(field.observation.cents / 100)}
-                {field.observation.period && ` · ${field.observation.period}`}
-                {field.value !== field.observation.cents / 100 &&
-                  ' · Differs from saved value'}
-              </p>
-            ) : (
-              field.status && (
-                <p>No recorded calculation for this connection.</p>
-              )
-            )}
-            {field.observation &&
-              (field.source_evidence ? (
-                <SourceEvidence evidence={field.source_evidence} />
-              ) : (
-                <p>Source input unavailable in the stored records.</p>
-              ))}
-          </>
-        )}
-        {newCalculation && (
-          <p>
-            The selected calculation will be available for future refreshes
-            after it is saved and published.
-          </p>
-        )}
-        {field.status === 'confirmed' &&
-          !field.overridden &&
-          field.latest &&
-          !field.latest.available &&
-          !newCalculation && (
-            <p>
-              The most recent check had no valid result. The saved amount was
-              kept.
-            </p>
-          )}
-        {field.latest?.warning && !newCalculation && (
-          <p className="admin-muted">{field.latest.warning}</p>
-        )}
-      </div>
-      {connectionDisabled && editable && (
-        <p>Save or discard pending edits before changing automatic updates.</p>
-      )}
-      {history && (
-        <details>
-          <summary>
-            {history.simulated
-              ? 'Simulated applied value'
-              : isWage
-                ? 'Applied wage history · Last applied'
-                : 'Last applied'}{' '}
-            {currency.format(history.after_cents / 100)}
-          </summary>
-          <ul>
-            {field.history.map((change) => (
-              <li key={change.version_id}>
-                {date(change.recorded_at)} ·{' '}
-                {currency.format(change.before_cents / 100)} →{' '}
-                {currency.format(change.after_cents / 100)}
-                {change.period && ` · Observation ${change.period}`}
-                {change.simulated && ' · Local test fixture'}
-              </li>
-            ))}
-          </ul>
-          {field.last_applied_evidence &&
-            (newCalculation ||
-              !field.source_evidence ||
-              field.source_evidence.accepted_at !==
-                field.last_applied_evidence.accepted_at) &&
-            (isWage ? (
-              <WageSourceEvidence
-                evidence={field.last_applied_evidence}
-                context={field.wage_context}
-              />
-            ) : (
-              <SourceEvidence evidence={field.last_applied_evidence} />
-            ))}
-        </details>
-      )}
-      {field.events.length > 0 && (
-        <details>
-          <summary>Connection audit · this field in this edition</summary>
-          <p className="admin-muted">
-            The account identifies the saved change. A test script can also use
-            an authorized account.
-          </p>
-          <ul>
-            {field.events.map((event, index) => (
-              <li key={event.event_id ?? index}>
-                <time dateTime={event.recorded_at}>
-                  {date(event.recorded_at)}
-                </time>{' '}
-                · {event.action ?? 'Connection details updated'}
-                {event.actor && ` · Account: ${event.actor}`}
-              </li>
-            ))}
-          </ul>
-        </details>
+      {isWage && !newCalculation && (
+        <>
+          <hr />
+          <WageObservation field={field} reviewing={reviewingWage} />
+        </>
       )}
       <Dialog
         open={dialog !== null}
@@ -653,67 +603,6 @@ function NumericalFieldDetails({
           Confirm
         </Button>
       </Dialog>
-    </div>
-  )
-}
-
-function WageReview({
-  context,
-  canReconfirm,
-}: {
-  context: NumericalWageContext | null | undefined
-  canReconfirm: boolean
-}) {
-  const previous = context?.previous
-  const area = (value: NonNullable<NumericalWageContext['previous']>) =>
-    [
-      value.area_name,
-      value.area && `area code ${value.area}`,
-      value.geography === 'STATE' ? 'state' : null,
-    ]
-      .filter(Boolean)
-      .join(', ') || 'unavailable'
-  const areaChanged =
-    context &&
-    previous &&
-    (previous.area !== context.area || previous.geography !== context.geography)
-
-  return (
-    <div
-      className="admin-notice"
-      aria-label="Why the wage connection needs review"
-    >
-      {previous && context ? (
-        <>
-          <p>
-            This connection was confirmed for occupation{' '}
-            {previous.soc ?? 'unavailable'}
-            {' in '}
-            {area(previous)}.
-          </p>
-          {previous.soc !== context.soc && (
-            <p>The saved occupation code is now {context.soc ?? 'missing'}.</p>
-          )}
-          {areaChanged && <p>The saved area is now {area(context)}.</p>}
-          {previous.soc === context.soc && !areaChanged && (
-            <p>The saved record gives no further reason for the hold.</p>
-          )}
-        </>
-      ) : (
-        <p>
-          The earlier occupation and area could not be recovered from this
-          connection.
-        </p>
-      )}
-      <p>
-        Different occupations and areas can have different BLS wages. Automatic
-        updates are held and the saved wage is kept.
-      </p>
-      <p>
-        {canReconfirm
-          ? 'Check that the saved occupation code describes this job and the metropolitan area is the one you intend. Reconfirm to use that setup after publication.'
-          : 'Check the saved occupation and area in Jobs. Save a wage and valid metropolitan area details before reconfirming.'}
-      </p>
     </div>
   )
 }
@@ -876,74 +765,6 @@ function WageSourceEvidence({
   )
 }
 
-function SourceEvidence({ evidence }: { evidence: NumericalSourceEvidence }) {
-  const heading = evidence.simulated
-    ? 'Simulated source evidence'
-    : 'Source observation'
-  const inputLabel =
-    evidence.unit === 'index'
-      ? 'Consumer price index'
-      : evidence.unit === 'market_rent'
-        ? 'Weighted market rent'
-        : 'Average monthly residential bill'
-  return (
-    <section className="cms-numerical-evidence" aria-label={heading}>
-      <p>
-        <strong>{heading}</strong>
-      </p>
-      <p>
-        {evidence.simulated ? 'Local test fixture' : evidence.provider}
-        {evidence.period && ` · ${evidence.period}`}
-      </p>
-      {evidence.input == null ? (
-        <p>
-          {evidence.simulated
-            ? 'No original provider input is attached to this fixture.'
-            : 'The original provider input is unavailable in the stored records.'}
-        </p>
-      ) : (
-        <p>
-          {inputLabel} ·{' '}
-          {evidence.unit === 'index'
-            ? evidence.input
-            : currency.format(evidence.input)}
-        </p>
-      )}
-      {evidence.baseline_index != null && (
-        <p>
-          Baseline index · {evidence.baseline_index}
-          {evidence.baseline_period && ` · ${evidence.baseline_period}`}
-        </p>
-      )}
-      {evidence.listings != null && (
-        <p>
-          {evidence.listings} listings
-          {evidence.zip_count != null &&
-            ` across ${evidence.zip_count} ZIP codes`}
-        </p>
-      )}
-      {evidence.citation && (
-        <p>
-          <a href={evidence.citation} target="_blank" rel="noreferrer">
-            {evidence.series
-              ? `Source series ${evidence.series}`
-              : 'Recorded BLS series reference (input unconfirmed)'}
-          </a>
-        </p>
-      )}
-      {!evidence.citation && evidence.series && (
-        <p>Series · {evidence.series}</p>
-      )}
-      {evidence.accepted_at && (
-        <p className="admin-muted">
-          {evidence.simulated ? 'Recorded for testing' : 'Accepted'} ·{' '}
-          {date(evidence.accepted_at)}
-        </p>
-      )}
-    </section>
-  )
-}
-
 export function NumericalUpdates({
   controls,
 }: {
@@ -976,12 +797,8 @@ export function NumericalUpdates({
         <StatusIndicator
           state={connectionState('confirmed', false, false, true)}
         />
-        <StatusIndicator
-          state={{ label: 'Paused or overridden', color: 'yellow' }}
-        />
-        <StatusIndicator
-          state={{ label: 'Needs review or unavailable', color: 'red' }}
-        />
+        <StatusIndicator state={{ label: 'Paused', color: 'yellow' }} />
+        <StatusIndicator state={{ label: 'Unconnected', color: 'red' }} />
         <StatusIndicator state={connectionState(null, false, false, true)} />
       </div>
       {error ? (

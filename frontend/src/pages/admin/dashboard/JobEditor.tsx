@@ -1,4 +1,7 @@
-import { NumericalFieldPanel, type NumericalControls } from './NumericalUpdates'
+import {
+  NumericalAmountField,
+  type NumericalControls,
+} from './NumericalUpdates'
 import { useEffect, useState } from 'react'
 import { Button } from '../../../components/ui/Button'
 import { DeleteControl } from '../../../components/ui/DeleteControl'
@@ -430,6 +433,36 @@ export function JobEditor({
                               ))}
                             </SelectField>
                           )
+                        if (field.key === 'median_hourly_wage')
+                          return (
+                            <NumericalAmountField
+                              {...common}
+                              key={field.key}
+                              inputMode="decimal"
+                              controls={
+                                numerical
+                                  ? {
+                                      ...numerical,
+                                      disabled:
+                                        numerical.disabled || dirty || busy,
+                                      onSaved: async (loaded, message) => {
+                                        const item = loaded.jobs?.find(
+                                          (item) =>
+                                            item.job_id === draft.job?.job_id,
+                                        )
+                                        if (item) edit(item, loaded, false)
+                                        await onSaved(loaded, message)
+                                      },
+                                    }
+                                  : undefined
+                              }
+                              row={draft.job?.job_id ?? null}
+                              destination={{
+                                table: 'jobs',
+                                column: 'median_hourly_wage',
+                              }}
+                            />
+                          )
                         return 'multiline' in field ? (
                           <TextAreaField {...common} key={field.key} rows={3} />
                         ) : (
@@ -465,28 +498,6 @@ export function JobEditor({
                             )}
                           </div>
                         </div>
-                        {numerical && (
-                          <NumericalFieldPanel
-                            key={draft.job?.job_id ?? 'new-job'}
-                            initiallyOpen
-                            controls={{
-                              ...numerical,
-                              disabled: numerical.disabled || dirty || busy,
-                              onSaved: async (loaded, message) => {
-                                const item = loaded.jobs?.find(
-                                  (item) => item.job_id === draft.job?.job_id,
-                                )
-                                if (item) edit(item, loaded, false)
-                                await onSaved(loaded, message)
-                              },
-                            }}
-                            row={draft.job?.job_id ?? null}
-                            destination={{
-                              table: 'jobs',
-                              column: 'median_hourly_wage',
-                            }}
-                          />
-                        )}
                       </div>
                     )}
                   </section>

@@ -3,7 +3,10 @@ import { DeleteControl } from '../../../components/ui/DeleteControl'
 import { TextField, SelectField } from '../../../components/ui/FormFields'
 import type { CmsExpenseInput } from '../../../services/cms'
 
-import { NumericalFieldPanel, type NumericalControls } from './NumericalUpdates'
+import {
+  NumericalAmountField,
+  type NumericalControls,
+} from './NumericalUpdates'
 import { expenseKey, chronologicalExpenses } from './personaExpenses'
 
 // Presentation only: all state and persistence belong to the enclosing Persona form.
@@ -74,7 +77,13 @@ export function PersonaExpenseCards({
                   onChange={(e) => update(key, { name: e.target.value })}
                 />
                 <div className="cms-inline">
-                  <TextField
+                  <NumericalAmountField
+                    controls={numerical}
+                    row={expense.expense_id}
+                    destination={{
+                      table: 'persona_expenses',
+                      column: 'amount',
+                    }}
                     label="Expense amount (USD)"
                     labelAction={
                       <FieldInfo
@@ -87,7 +96,13 @@ export function PersonaExpenseCards({
                     value={expense.amount}
                     onChange={(e) => update(key, { amount: e.target.value })}
                   />
-                  <TextField
+                  <NumericalAmountField
+                    controls={numerical}
+                    row={expense.expense_id}
+                    destination={{
+                      table: 'persona_expenses',
+                      column: 'late_fee_amount',
+                    }}
                     label="Fixed late fee (USD)"
                     labelAction={
                       <FieldInfo
@@ -164,26 +179,7 @@ export function PersonaExpenseCards({
                     />
                   )}
                 </div>
-                {numerical && (
-                  <>
-                    <NumericalFieldPanel
-                      controls={numerical}
-                      row={expense.expense_id}
-                      destination={{
-                        table: 'persona_expenses',
-                        column: 'amount',
-                      }}
-                    />
-                    <NumericalFieldPanel
-                      controls={numerical}
-                      row={expense.expense_id}
-                      destination={{
-                        table: 'persona_expenses',
-                        column: 'late_fee_amount',
-                      }}
-                    />
-                  </>
-                )}
+
                 {Number(expense.first_due_day) > 30 && (
                   <p className="admin-muted">
                     No occurrences within Days 1–30.
