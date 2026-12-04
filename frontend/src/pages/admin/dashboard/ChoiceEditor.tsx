@@ -6,15 +6,21 @@ import {
   TextAreaField,
   SelectField,
 } from '../../../components/ui/FormFields'
-import type { CmsChoice, CmsScenario } from '../../../services/cms'
+import type {
+  CmsChoice,
+  CmsPopupEvent,
+  CmsScenario,
+} from '../../../services/cms'
 import { NumericalFieldPanel, type NumericalControls } from './NumericalUpdates'
 export function ChoiceEditor({
   choices,
   scenarios,
   onChange,
   numerical,
+  popupEvents = [],
 }: {
   numerical?: NumericalControls
+  popupEvents?: CmsPopupEvent[]
   choices: CmsChoice[]
   scenarios: CmsScenario[]
   onChange: (choices: CmsChoice[]) => void
@@ -174,10 +180,25 @@ export function ChoiceEditor({
               </div>
             </div>
           </details>
-          <DeleteControl
-            label={`Remove choice ${i + 1}`}
-            onClick={() => onChange(choices.filter((_, n) => n !== i))}
-          />
+          {c.choice_id &&
+          popupEvents.some((event) => event.cause_choice_id === c.choice_id) ? (
+            <p>
+              Used by{' '}
+              {popupEvents
+                .filter((event) => event.cause_choice_id === c.choice_id)
+                .map(
+                  (event) =>
+                    `${event.visible ? 'visible' : 'hidden'} popup after ${event.delay_in_days} day(s)`,
+                )
+                .join(', ')}
+              . Update the trigger in Popup Events to remove this choice.
+            </p>
+          ) : (
+            <DeleteControl
+              label={`Remove choice ${i + 1}`}
+              onClick={() => onChange(choices.filter((_, n) => n !== i))}
+            />
+          )}
         </article>
       ))}
       <Button
