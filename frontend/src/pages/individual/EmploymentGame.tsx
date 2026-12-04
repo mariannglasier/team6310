@@ -23,6 +23,7 @@ const headings = {
   reapply: 'A different opportunity.',
   'reapply-result': 'Your application is in.',
   income: 'Your weekly pay has arrived.',
+  popup: 'An unexpected event',
   complete: 'You reached Day 30.',
   ended: 'Simulation ended early.',
 } as const
@@ -55,7 +56,7 @@ export function EmploymentGame({
       state.stage === 'day'
         ? `Day ${state.day} | CAC Poverty Simulation`
         : `${headings[state.stage]} | CAC Poverty Simulation`
-  }, [state.stage, state.day])
+  }, [state.stage, state.day, state.popup?.id])
   const advance = () => dispatch({ type: 'continue' })
   const target = state.jobs.find((item) => item.job.id === state.targetId)?.job
   const finished = state.stage === 'complete' || state.stage === 'ended'
@@ -67,7 +68,7 @@ export function EmploymentGame({
   }
   return (
     <div
-      key={`${state.stage}:${state.day}:${state.targetId ?? ''}`}
+      key={`${state.stage}:${state.day}:${state.popup?.id ?? state.targetId ?? ''}`}
       className="employment-game"
     >
       <div className="employment-layout">
@@ -91,6 +92,14 @@ export function EmploymentGame({
           >
             {headings[state.stage]}
           </h2>
+          {state.stage === 'popup' && state.popup && (
+            <>
+              <p>{state.popup.description}</p>
+              <Button className="scenario-continue" onClick={advance}>
+                Continue
+              </Button>
+            </>
+          )}
           {(state.stage === 'board' || state.stage === 'reapply') && (
             <JobBoard
               key={state.stage}

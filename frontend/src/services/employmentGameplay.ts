@@ -64,6 +64,7 @@ const stages = [
   'reapply',
   'reapply-result',
   'income',
+  'popup',
   'complete',
   'ended',
 ]
@@ -135,12 +136,23 @@ export function documentState(value: unknown): Record<string, unknown> {
           'creditedDays',
           'reason',
           'clothingCost',
+          'popup',
         ].includes(k),
     )
   )
     throw new UnsupportedEmploymentDocumentError(
       'Unfamiliar employment document',
     )
+  if (s.stage === 'popup') {
+    const popup = s.popup as Record<string, unknown> | null | undefined
+    if (
+      !popup ||
+      typeof popup.id !== 'string' ||
+      typeof popup.description !== 'string' ||
+      typeof popup.endsRun !== 'boolean'
+    )
+      throw new UnsupportedEmploymentDocumentError('Invalid saved popup event')
+  }
   // Hosted edition prices are positive USD strings below $1,000,000.
   // Bounding the digits also keeps conversion to integer cents exact and safe.
   if (
@@ -320,6 +332,7 @@ export async function employmentSnapshot(
     initialTargetId: s.initialTargetId as string | null,
     hiredDay: s.hiredDay as number | null,
     weeklyIncome: parseUsdCents(s.weeklyIncome, 'weeklyIncome'),
+    popup: s.stage === 'popup' ? (s.popup as Walkthrough['popup']) : undefined,
     assistanceUsed: s.assistanceUsed as boolean,
     reason:
       run.status === 'ended'

@@ -2,6 +2,7 @@ import { ensureParticipantSession } from './participantSession'
 import { getSupabaseClient } from './supabase'
 
 export interface GroupSession {
+  popup?: { id: string; description: string } | null
   roundFacts?: GroupRoundFact[]
   sessionId: string
   joinCode: string
@@ -50,6 +51,7 @@ export interface GroupSession {
   interviewHired: boolean | null
   weeklyIncome: number | string
   lastPayday?: number | null
+  lastPaycheckAmount?: number | string | null
   activeBill?: GroupBillRound | null
   isBillDay?: boolean
   overdueBills?: GroupBill[]
@@ -350,7 +352,7 @@ export const groupSessionService = {
     }),
   control: (
     sessionId: string,
-    action: 'start' | 'end_voting' | 'next' | 'close',
+    action: 'start' | 'end_voting' | 'next' | 'close' | `popup:${string}`,
   ) =>
     request('control_group_session', {
       p_session_id: sessionId,

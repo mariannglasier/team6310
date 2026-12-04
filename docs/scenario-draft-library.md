@@ -548,6 +548,8 @@ Fee and refund remain separate components, even if their net is stored on the re
 
 **Type / category:** bill / Childcare & Youth. **Persona intent:** JORDAN. **Eligibility:** Approved billed obligation; not paid, ignored or charged already; no job event on this day.
 
+**Employment rule:** Keep the childcare bill on its configured schedule. Show the existing work-related scenario description only while Jordan is employed. A pending missed-work popup is canceled if Jordan is unemployed when it is due.
+
 **Situation:** Maya’s agreed childcare arrangement has an invoice due. Paying it uses money you had hoped to keep available for the rest of the month.
 
 **Timing:** scheduled; approved occurrence due day UNRESOLVED. No automatic day number is invented. Exclude Day 2 and conditional interview Day 3.
@@ -831,28 +833,30 @@ Removed at the user's request. No replacement. Historical published editions ret
 
 ## D025 — Childcare falls through
 
-**Type / category:** shock / Childcare & Youth. **Persona intent:** JORDAN. **Eligibility:** Employed; Maya attends school; usual after-school caregiver unavailable for two school days; both replacement arrangements and any work-schedule change explicitly approved.
+**Type / category:** shock / Childcare & Youth. **Persona intent:** JORDAN. **Eligibility:** Employed.
 
-**Situation:** “The person who usually watches Maya after school is sick and cannot care for her for the next two school days. Your shifts end after school lets out, so you need another plan.”
+**Situation:** The family friend who usually picks Maya up from her childcare center and watches her while you work is sick and cannot help for the next two days. Because the center closes before your shift ends, your quick solution is to book a last-minute babysitter through an on-demand care app who can drive to pick Maya up and watch her at home.
 
-**Timing:** non_scheduled; eligible ordinary day selected by the approved route. No automatic day number is invented. Exclude Day 2 and conditional interview Day 3.
+**Timing:** non_scheduled; eligible ordinary day selected by the approved route. Exclude Day 2 and conditional interview Day 3.
 
-**All numerical amounts in this table are DRAFT assumptions requiring approval.** Every row is a submitted answer.
+| Key | Choice | Immediate balance change | Result text |
+| --- | --- | --- | --- |
+| D025-AGENCY | Arrange three hours of after-school care on each of the two days | -$129.96 | You covered both afternoons in full for $129.96. Your work schedule stayed intact without asking for any favors from your manager, at a heavy cost to your balance. |
+| D025-SHORT | Arrange 90 minutes of care each day and agree on earlier shifts with your employer | -$64.98 | You cut the care bill to $64.98 and worked adjusted hours to make pickup on time. You saved $64.98, though you are nervous about future schedule flexibility at work after using this favor. |
+| D025-CALL-OUT | Call out of work for two days to watch Maya yourself | $0.00 | You avoided paying a last-minute sitter today, but missing two shifts lowers your upcoming paycheck and puts your standing at work at risk. |
 
-| Key | Choice | Immediate balance change | Proposed committed outcome | Result text |
-| --- | --- | --- | --- | --- |
-| D025-AGENCY | Arrange three hours of after-school care on each of the two days | -$120.00 | replacement_care_booked | “You arranged after-school care for both days to cover the rest of your shifts.” |
-| D025-SHORT | Arrange 90 minutes of care each day and agree on earlier shifts with your employer | -$60.00 | short_care_work_availability_changed | “You arranged shorter after-school care for both days and agreed on earlier shifts with your employer.” |
+**Popup trigger:** A committed D025-CALL-OUT choice schedules a hidden event one in-game day later. It adds two pending missed work days and leaves weekly pay and balance as they were. The next scheduled paycheck uses the pending days. The paid-care choices trigger no popup.
 
-**CAC option:** none in either mode. No service or financial effect is inferred for this expense.
+**Test case:** With weekly pay of $500 and two pending missed work days, the next paycheck deposits $300. The sidebar still shows $500 in weekly pay. The following paycheck deposits $500 if no more work days were missed. The [local staff staging script](../tools/local_sql/stage_d025_popup.sql) creates an unpublished test draft from the current edition after the popup migrations are installed.
 
-**Cost bindings:** Proposed simulation assumption: USD 20.00 per hour. Full coverage: 2 school days x 3 hours x $20.00 = $120.00. Shorter coverage: 2 school days x 1.5 hours x $20.00 = $60.00. These are draft assumptions, not market estimates. Charge the selected two-day total once on submission; do not repeat it on the second day. Confirm school dismissal, shift times, caregiver suitability and availability. The shorter option requires an employer-approved shift change that preserves the configured paid hours; do not infer wage loss or an extra wage credit. Reconcile this period with D013 to avoid charging the same care twice. **State/routing:** the chosen row commits its proposed outcome; recap then Continue to the next day. No hidden financial penalty or automatic follow-up.
+**CAC option:** none in either mode.
 
-**Facts:** general `G-D025` = UNRESOLVED. Source an approved child-household, school-cost or care-access observation matching the need, child population and geography; do not imply CAC daycare coverage. CAC `K-D025` = UNRESOLVED — no suitable topic-matched CAC observation assigned; no assistance inferred. Exactly these two roles; missing facts block publication.
+**Cost bindings:** Keep the existing D025-AGENCY and D025-SHORT price bindings and charge the chosen two-day total once. Confirm school dismissal, shift times, caregiver suitability and availability. The shorter option preserves configured paid hours. Reconcile this period with D013 to avoid charging the same care twice.
+
+**General fact:** A Census Bureau study of U.S. households found that problems finding adequate childcare were accompanied by time away from work.
 
 **CAC fact gap:** No replacement-childcare or daycare-access fact. [Gap review](scenario-cac-fact-pairings.md#d025).
 
-**Review blockers:** actual edition/scenario/category/persona/choice IDs; both approved facts; supported transitions and state predicates; approve all draft prices and circumstances, alternative feasibility and financial consequences; Both alternatives must be feasible; never imply unsupervised care is acceptable. No CAC daycare benefit..
 
 ## D026 — Time for new tires
 
@@ -1445,6 +1449,8 @@ Removed at the user's request. No replacement. Historical editions retain their 
 ## D051 — A chance to learn
 
 **Type / category:** everyday / Employment & Adult Education. **Persona intent:** ALL. **Eligibility:** Approved non-CAC workshop, attendance feasible, no qualification effect.
+
+**Employment rule:** D051 requires an active job, as do D021, D025, D027, D029, and D046.
 
 **Situation:** There is a skills workshop you would like to attend. The fee would leave less money for other needs.
 

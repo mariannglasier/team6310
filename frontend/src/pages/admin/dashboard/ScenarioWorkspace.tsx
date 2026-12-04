@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { ScenarioFactsEditor } from './ScenarioFactsEditor'
 import { ChoiceEditor } from './ChoiceEditor'
 import { PersonaEditor } from './PersonaEditor'
+import { PopupEventEditor } from './PopupEventEditor'
 import { JobEditor } from './JobEditor'
 import { PublicationReview } from './PublicationReview'
 import { AdminTabs } from '../../../components/admin/AdminTabs'
@@ -47,6 +48,7 @@ export function ScenarioWorkspace({
   const [section, setSection] = useState('scenarios')
   const [personaDirty, setPersonaDirty] = useState(false)
   const [jobDirty, setJobDirty] = useState(false)
+  const [popupDirty, setPopupDirty] = useState(false)
   const [personaSession, setPersonaSession] = useState(0)
   const [removingScenario, setRemovingScenario] = useState<{
     scenario: CmsScenario
@@ -90,6 +92,7 @@ export function ScenarioWorkspace({
     (editing && JSON.stringify(input) !== baseline) ||
     personaDirty ||
     jobDirty ||
+    popupDirty ||
     publicationPending
   useEffect(() => {
     onDirtyChange?.(dirty)
@@ -166,6 +169,7 @@ export function ScenarioWorkspace({
     setPersonaSession((value) => value + 1)
     setPersonaDirty(false)
     setJobDirty(false)
+    setPopupDirty(false)
     setPublicationPending(false)
     setEditing(false)
     setSelected(null)
@@ -496,6 +500,11 @@ export function ScenarioWorkspace({
                     label: 'Jobs',
                     count: content.jobs?.length ?? 0,
                   },
+                  {
+                    id: 'popups',
+                    label: 'Popup Events',
+                    count: content.popup_events?.length ?? 0,
+                  },
                   { id: 'automatic', label: 'Automatic updates' },
                 ]}
                 active={section}
@@ -508,6 +517,7 @@ export function ScenarioWorkspace({
                     setSelected(null)
                     setPersonaDirty(false)
                     setJobDirty(false)
+                    setPopupDirty(false)
                     setNotice('')
                     setError('')
                   })
@@ -515,6 +525,22 @@ export function ScenarioWorkspace({
               >
                 {section === 'automatic' && numerical ? (
                   <NumericalUpdates controls={numerical} />
+                ) : section === 'popups' ? (
+                  <PopupEventEditor
+                    key={`${content.workspace.version_id}:${content.workspace.revision}:${personaSession}`}
+                    content={content}
+                    busy={busy || publicationPending}
+                    navigate={navigate}
+                    perform={perform}
+                    onDirtyChange={setPopupDirty}
+                    onSaved={async (loaded) => {
+                      setDrafts(await listCmsDrafts())
+                      setContent(loaded)
+                      setNotice(
+                        'Popup events saved and reloaded from the database.',
+                      )
+                    }}
+                  />
                 ) : section === 'personas' ? (
                   <PersonaEditor
                     key={`${content.workspace.version_id}:${personaSession}`}
@@ -843,6 +869,7 @@ export function ScenarioWorkspace({
                             />
                             <ChoiceEditor
                               numerical={numerical}
+                              popupEvents={content.popup_events}
                               choices={input.choices ?? []}
                               scenarios={content.scenarios}
                               onChange={(choices) =>
@@ -923,6 +950,7 @@ export function ScenarioWorkspace({
                 setContent(null)
                 setPersonaDirty(false)
                 setJobDirty(false)
+                setPopupDirty(false)
                 setEditing(false)
                 setSelected(null)
               }
