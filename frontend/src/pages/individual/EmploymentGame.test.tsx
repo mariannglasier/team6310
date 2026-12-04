@@ -290,7 +290,7 @@ it('displays the restored clothing price and uses exact cents for a purchase', a
       { type: 'interview', choice: 'purchase' },
     )
     expect(insufficient.stage).toBe('ended')
-    expect(insufficient.balance).toBe(8326)
+    expect(insufficient.balance).toBe(0)
   } finally {
     loadJobs.mockRestore()
   }

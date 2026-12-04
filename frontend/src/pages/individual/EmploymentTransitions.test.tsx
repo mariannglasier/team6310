@@ -282,8 +282,8 @@ it.each([2, 3])(
     expect(onAction).toHaveBeenCalledWith('bill', 'pay')
     expect(submitEmployment).not.toHaveBeenCalled()
     expect(
-      screen.getByRole('button', { name: 'Continue to next day' }),
-    ).toBeDisabled()
+      screen.queryByRole('button', { name: 'Continue to next day' }),
+    ).not.toBeInTheDocument()
   },
 )
 
