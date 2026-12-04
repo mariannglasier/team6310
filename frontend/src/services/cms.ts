@@ -160,6 +160,22 @@ export class CmsPublicationBlocked extends Error {
     this.report = report
   }
 }
+export interface CmsPopupFields {
+  cause_choice_id: string | null
+  cause_bill_expense_id: string | null
+  delay_in_days: string | number
+  visible: boolean
+  description: string | null
+  missed_work_days: string | number
+  weekly_pay_effect: 'unchanged' | 'zero' | 'add' | 'percent'
+  weekly_pay_change: string | number
+  balance_change: string | number
+}
+
+export interface CmsPopupEvent extends CmsPopupFields {
+  popup_event_id: string
+}
+
 export interface CmsContent {
   workspace: CmsDraft
   edition?: {
@@ -175,6 +191,7 @@ export interface CmsContent {
   scenarios: CmsScenario[]
   personas: CmsPersona[]
   expenses?: CmsPersonaExpense[]
+  popup_events?: CmsPopupEvent[]
   bill_links?: { expense_id: string; scenario_id: string; version_id: string }[]
   categories: { category_id: string; name: string }[]
 }
@@ -217,6 +234,22 @@ async function rpc<T>(
   }
   const { data, error } = response
   if (error) {
+    if (name === 'cms_write_popup_event') {
+      if (error.code === '40001') {
+        throw new Error(
+          'The draft changed. Reload it before editing popup events.',
+        )
+      }
+      if (
+        ['23502', '23503', '23514', '22P02', '22003', 'P0001'].includes(
+          error.code,
+        )
+      ) {
+        throw new Error(
+          'Check the selected trigger, delay, description, and effect amounts.',
+        )
+      }
+    }
     if (
       [
         'cms_publication_preflight',
@@ -359,6 +392,20 @@ async function rpc<T>(
 export const listCmsDrafts = () => rpc<CmsDraft[]>('cms_list_drafts')
 export const readCmsDraft = (id: string) =>
   rpc<CmsContent>('cms_read_draft', { p_version: id })
+export const writeCmsPopupEvent = (
+  version: string,
+  revision: number,
+  request: string,
+  event: string | null,
+  fields: CmsPopupFields | null,
+) =>
+  rpc<{ popup_event_id: string; revision: number }>('cms_write_popup_event', {
+    p_version: version,
+    p_revision: revision,
+    p_request: request,
+    p_event: event,
+    p_fields: fields,
+  })
 export const createCmsDraft = (source: string, name: string, request: string) =>
   rpc<string>('cms_create_draft', {
     p_source: source,

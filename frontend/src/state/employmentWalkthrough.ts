@@ -16,6 +16,7 @@ export type Stage =
   | 'reapply'
   | 'reapply-result'
   | 'income'
+  | 'popup'
   | 'complete'
   | 'ended'
 export type Clothing = 'purchase' | 'current' | 'cac' | 'owned'
@@ -43,6 +44,7 @@ export interface Walkthrough {
   readonly initialTargetId: string | null
   readonly hiredDay: number | null
   readonly weeklyIncome: UsdCents
+  readonly popup?: { id: string; description: string }
   readonly assistanceUsed: boolean
   readonly history: readonly Entry[]
   readonly reason: string | null

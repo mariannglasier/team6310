@@ -412,6 +412,7 @@ function GroupScenarioShell({
                   ? 'Pending vote'
                   : weeklyPay(session.sharedBalance)}
               </strong>
+              <span>Weekly pay: {weeklyPay(session.weeklyIncome)}</span>
               <span>
                 {session.cacSupportEnabled
                   ? 'Playing with CAC support'
@@ -419,7 +420,10 @@ function GroupScenarioShell({
               </span>
               {session.lastPayday === session.currentDay && (
                 <span role="status">
-                  Paycheck deposited: {weeklyPay(session.weeklyIncome)}
+                  Paycheck deposited:{' '}
+                  {weeklyPay(
+                    session.lastPaycheckAmount ?? session.weeklyIncome,
+                  )}
                 </span>
               )}
             </section>
@@ -588,7 +592,7 @@ export function HostPage() {
   const sessionId = session?.status === 'open' ? session.sessionId : undefined
   const stale = useGroupPolling(sessionId, busy, setSession)
   async function control(
-    action: 'start' | 'end_voting' | 'next' | 'close',
+    action: 'start' | 'end_voting' | 'next' | 'close' | `popup:${string}`,
     exitToHome = false,
   ) {
     if (!session || busy) return
@@ -747,6 +751,24 @@ export function HostPage() {
     )
   }
 
+  if (session.popup) {
+    const popup = session.popup
+    return (
+      <GroupScenarioShell session={session} role="host">
+        <section className="group-scenario-content" key={popup.id}>
+          <h1 id="page-heading">An unexpected event</h1>
+          <p>{popup.description}</p>
+          {error && <p role="alert">{error}</p>}
+          <Button
+            loading={busy}
+            onClick={() => void control(`popup:${popup.id}`)}
+          >
+            Continue
+          </Button>
+        </section>
+      </GroupScenarioShell>
+    )
+  }
   if (session.roundState !== 'lobby') {
     const question = session.question
     return (
@@ -1239,6 +1261,18 @@ export function JoinPage() {
             setError('')
           }}
         />
+      )
+    }
+    if (session.popup) {
+      return (
+        <GroupScenarioShell session={session} role="participant">
+          <section className="group-scenario-content" key={session.popup.id}>
+            <h1 id="page-heading">An unexpected event</h1>
+            <p>{session.popup.description}</p>
+            <p role="status">Waiting for the host to continue.</p>
+            {stale && <GroupConnectionNotice />}
+          </section>
+        </GroupScenarioShell>
       )
     }
     if (session.roundState !== 'lobby') {

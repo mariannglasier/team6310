@@ -210,7 +210,7 @@ export function FinancialTracking({
                   : 'Unavailable'}
               </small>
               <small className="finance-profile-detail">
-                Weekly income:{' '}
+                Weekly pay:{' '}
                 {committed ? formatUsd(committed.weeklyIncome) : 'Unavailable'}
               </small>
               {support === true && (

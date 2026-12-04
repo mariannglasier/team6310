@@ -86,6 +86,65 @@ const endedSession: GroupSession = {
   sharedBalance: 123.45,
 }
 
+const popupSession: GroupSession = {
+  ...session,
+  currentDay: 7,
+  roundState: 'results',
+  popup: { id: 'saved-popup', description: 'Your work schedule changed.' },
+  weeklyIncome: 500,
+  sharedBalance: 100,
+}
+
+test('the host continues the saved popup and sees actual paycheck and weekly pay separately', async () => {
+  const user = userEvent.setup()
+  vi.mocked(groupSessionService.restore).mockResolvedValue(popupSession)
+  vi.mocked(groupSessionService.control).mockResolvedValue({
+    ...popupSession,
+    popup: null,
+    roundState: 'voting',
+    lastPayday: 7,
+    lastPaycheckAmount: 300,
+    sharedBalance: 400,
+  })
+  render(
+    <MemoryRouter>
+      <HostPage />
+    </MemoryRouter>,
+  )
+  expect(await screen.findByText('Your work schedule changed.')).toBeVisible()
+  expect(screen.queryByText(/Paycheck deposited/)).not.toBeInTheDocument()
+  expect(screen.getByText('Weekly pay: $500.00')).toBeVisible()
+  await user.click(screen.getByRole('button', { name: 'Continue' }))
+  expect(groupSessionService.control).toHaveBeenCalledWith(
+    session.sessionId,
+    'popup:saved-popup',
+  )
+  expect(await screen.findByText('Paycheck deposited: $300.00')).toBeVisible()
+  expect(screen.getByText('Weekly pay: $500.00')).toBeVisible()
+})
+
+test('the participant sees the shared popup and waits for the host', async () => {
+  const user = userEvent.setup()
+  vi.mocked(groupSessionService.join).mockResolvedValue({
+    ...popupSession,
+    isHost: false,
+    participantId: 'member',
+  })
+  render(
+    <MemoryRouter>
+      <JoinPage />
+    </MemoryRouter>,
+  )
+  await user.type(screen.getByLabelText(/Session code/), session.joinCode)
+  await user.click(screen.getByRole('button', { name: /Join session/ }))
+  expect(await screen.findByText('Your work schedule changed.')).toBeVisible()
+  expect(screen.getByText('Waiting for the host to continue.')).toBeVisible()
+  expect(
+    screen.queryByRole('button', { name: 'Continue' }),
+  ).not.toBeInTheDocument()
+  expect(groupSessionService.control).not.toHaveBeenCalled()
+})
+
 test('explains unanswered votes and gives a discussion prompt when no one votes', () => {
   render(
     <GroupRoundDebrief
