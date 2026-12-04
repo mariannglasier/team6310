@@ -348,6 +348,7 @@ export async function refreshCatalog(input, env, options = {}) {
   const cpiIds = [
     ...new Set([
       "CUUR0000SA0",
+      ...(options.cpiSeries ?? []),
       ...Object.values(result.bindings)
         .filter((b) => b.source === "cpi" && b.amount > 0)
         .map((b) => b.series),

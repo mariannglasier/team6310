@@ -644,3 +644,51 @@ test('reopening the same numerical panel reuses its read until the draft revisio
   await screen.findByRole('combobox', { name: 'Calculation' })
   expect(cms.readNumericalField).toHaveBeenCalledTimes(2)
 })
+
+test('removing a paused connection requires confirmation and reloads the saved draft', async () => {
+  const user = userEvent.setup()
+  const loaded: cms.CmsContent = {
+    workspace: { ...workspace, revision: 5 },
+    scenarios: [],
+    personas: [],
+    categories: [],
+  }
+  vi.mocked(cms.readNumericalField).mockResolvedValue({
+    ...field,
+    status: 'paused',
+  })
+  vi.mocked(cms.setNumericalConnection).mockResolvedValue(5)
+  vi.mocked(cms.readCmsDraft).mockResolvedValue(loaded)
+  const controls = {
+    workspace,
+    perform: async (action: () => Promise<void>) => action(),
+    onSaved: vi.fn(),
+  }
+  const destination = { table: 'choices', column: 'balance_change' } as const
+  render(
+    <NumericalFieldPanel
+      controls={controls}
+      row="choice"
+      destination={destination}
+      initiallyOpen
+    />,
+  )
+  const remove = await screen.findByRole('button', {
+    name: 'Remove connection',
+  })
+  await user.click(remove)
+  const dialog = screen.getByRole('dialog', { name: 'Remove this connection?' })
+  expect(cms.setNumericalConnection).not.toHaveBeenCalled()
+  await user.click(within(dialog).getByRole('button', { name: 'Confirm' }))
+  expect(cms.setNumericalConnection).toHaveBeenCalledExactlyOnceWith(
+    workspace,
+    'choice',
+    destination,
+    'remove',
+    undefined,
+  )
+  expect(controls.onSaved).toHaveBeenCalledWith(
+    loaded,
+    'Connection removed from this draft. The saved amount is unchanged.',
+  )
+})

@@ -740,7 +740,7 @@ export const setNumericalConnection = (
   workspace: CmsDraft,
   row: string,
   destination: NumericalDestination,
-  action: 'pause' | 'confirm',
+  action: 'pause' | 'confirm' | 'remove',
   calculation?: string,
 ) =>
   rpc<number>('cms_set_numerical_connection', {

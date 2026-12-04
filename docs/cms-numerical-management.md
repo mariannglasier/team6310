@@ -142,3 +142,19 @@ The final December 4 migration removes the draft mutation receipt table. Draft s
 Chromium verified staff sign-in, General CPI selection, the amount lock, pause, the save-before-unpause warning, and draft publication. The wrench and selector were also checked at 390 px. The disposable clone used the repository definitions for the legacy refresh bookkeeping objects that the local review snapshot lacked.
 
 The actual refresh handler used mocked BLS readings through local PostgREST. The first reading anchored a $60 choice cost at index 100 without publishing an edition. Index 105 published a $63 cost. A deliberately lost success response recovered the same publication without another provider read. The rehearsal compared the prior edition's choices and prices, existing playthroughs and expenses, and group sessions before and after the run. It also checked that the retired tables remained absent.
+
+### Removing a connection
+
+Use **Remove connection** in the wrench panel or Automatic Updates and confirm. The draft keeps the saved amount and removes just that field's association. Publishing the draft stops automatic updates for that field in the resulting edition. Use **Pause** to keep the calculation attached for later resumption. Selecting a calculation after removal creates a new connection, and General CPI uses a new anchor.
+
+### Existing calculation compatibility rehearsal
+
+In a disposable copy of the local review database, staff confirmed the existing `D040-BUY` apparel CPI and occupational wage connections through PostgREST and published the draft. The real refresh handler then used deterministic BLS responses. Apparel CPI series `CUUR0000SAA` moved from 100 to 105 and produced a signed choice effect of −$63 from the catalog's $60 baseline. The wage observation produced $27 per hour. Authored hours were preserved and weekly gross was derived from the new wage. The staff read model returned the calculated choice value and the wage's original amount and series reference.
+
+Repeating the readings in a fresh refresh window created no edition. Removing the selected apparel series from the next response held the saved price even with an all-items reading present. The earlier edition's checked values and existing gameplay records were preserved. This rehearsal used local services and mocked BLS responses.
+
+### Reusable CPI series
+
+The connection editor offers 16 predefined, unadjusted U.S. city average CPI series. **(SA0) General Item Adjustment** keeps the original General CPI key and existing anchors. Tuition uses `CUUR0000SEEB`, and the Services option uses `CUUR0000SAS`. Each connection uses the saved amount and the reading for its own selected series. Changing series sets a new anchor from the saved amount. A missing selected series leaves the value in place.
+
+Existing fixed-baseline CPI connections retain their definitions and can still pause, resume, or be removed. A field that has never used one of these calculations, or has replaced or removed it in the current draft, cannot select it as a new connection. Keep the legacy worker catalog entries for refresh compatibility. Release `20261204000600_general_cpi_series.sql` with the updated worker so newly selected series are requested and validated against their own readings.
