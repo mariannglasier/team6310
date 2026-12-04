@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { chronologicalExpenses } from './personaExpenses'
+import { alphabeticalExpenses } from './personaExpenses'
 import type { CmsExpenseInput } from '../../../services/cms'
 const base: CmsExpenseInput = {
   expense_id: 'a',
@@ -11,7 +11,7 @@ const base: CmsExpenseInput = {
   first_due_day: 6,
   repeat_interval_days: null,
 }
-test('expense order is chronological, then name, then stable identity; invalid new days sort last', () => {
+test('bills are sorted by name and stable identity, with unnamed bills last', () => {
   const input: CmsExpenseInput[] = [
     base,
     { ...base, expense_id: 'z', name: 'Alpha' },
@@ -26,7 +26,7 @@ test('expense order is chronological, then name, then stable identity; invalid n
     },
   ]
   expect(
-    chronologicalExpenses(input).map((e) => e.expense_id ?? e.client_key),
-  ).toEqual(['early', 'z', 'a', 'b', 'new'])
+    alphabeticalExpenses(input).map((e) => e.expense_id ?? e.client_key),
+  ).toEqual(['z', 'a', 'b', 'early', 'new'])
   expect(input[0]).toBe(base)
 })

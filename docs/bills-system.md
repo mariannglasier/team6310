@@ -4,16 +4,15 @@ Main bill events show their stored descriptions. Activating a bill option immedi
 
 For now, CAC-enabled individual runs can use CAC assistance to pay any due or overdue bill in full, including incurred late fees, with no change to their cash balance. The server records the settled occurrence and the use of CAC assistance. The authorization and departure guards apply to these payments.
 
-## Configured schedule for new individual runs
+## Bill draws for new individual and group runs
 
-New individual runs receive every configured bill occurrence through Day 30.
-This supersedes the November 17 six-bill cap. CMS Review uses the same schedule
-for bill reachability and ordinary scenario availability. Existing runs keep
+Rent (D006) occupies Day 6. Each new run draws up to five distinct non-rent
+bills from its selected household and edition, then assigns them to Days 4,
+11, 16, 23, and 29. The draw uses the run ID. Group play makes one draw for the
+winning household and shares it across the session. Authored first due days
+and repeat intervals do not determine the drawn days. CMS Review uses a
+representative draw with the same occupied days. Existing runs keep
 their saved bill occurrences and payment history.
-
-The [forward migration](../supabase/migrations/20261202180000_use_configured_bill_schedule_and_optional_facts.sql)
-retains the existing scheduler function name for compatibility and removes the
-limit from its calculation. It can be applied after the CMS review route reuse migration.
 
 ## Approved behavior
 

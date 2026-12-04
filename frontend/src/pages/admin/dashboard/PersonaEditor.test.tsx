@@ -105,9 +105,9 @@ test('library selects and searches draft personas; employment stays read-only an
   expect(
     screen.queryByRole('textbox', { name: /Weekly income|Starting job/ }),
   ).toBeNull()
-  expect(
-    screen.getByRole('region', { name: 'Scheduled expenses' }),
-  ).toHaveTextContent('Preserved rent')
+  expect(screen.getByRole('region', { name: 'Bills' })).toHaveTextContent(
+    'Preserved rent',
+  )
   expect(screen.getByRole('button', { name: 'Add expense' })).toBeVisible()
   expect(
     screen.queryByRole('button', { name: 'Back to persona library' }),
@@ -355,7 +355,7 @@ test('expense creation and editing join the persona save and remain dirty across
   await user.type(own.getByLabelText(/^Expense name/), 'Earlier expense')
   await user.type(own.getByLabelText(/^Expense amount/), '10.25')
   await user.type(own.getByLabelText(/^Fixed late fee/), '0')
-  await user.type(own.getByLabelText(/^First due day/), '2')
+  expect(own.queryByLabelText(/^First due day/)).not.toBeInTheDocument()
   expect(
     [...document.querySelectorAll('.cms-expense summary strong')].map(
       (e) => e.textContent,
@@ -380,7 +380,7 @@ test('expense creation and editing join the persona save and remain dirty across
         expense_id: 'server-bill',
         name: 'Earlier expense',
         amount: '10.25',
-        first_due_day: 2,
+        first_due_day: 1,
       },
     ],
   })
@@ -402,7 +402,7 @@ test('expense creation and editing join the persona save and remain dirty across
       expect.objectContaining({
         expense_id: null,
         client_key: expect.any(String),
-        first_due_day: '2',
+        first_due_day: 1,
         amount: '10.25',
         late_fee_amount: '0',
       }),
@@ -521,31 +521,17 @@ test('persona help replaces technical details and inline descriptions, with a co
   expect(
     screen.queryByText(/Starting balance applies to future playthroughs/),
   ).toBeNull()
-  await user.click(
-    screen.getByRole('button', { name: 'About Scheduled expenses' }),
-  )
-  expect(screen.getByRole('note')).toHaveTextContent('ordered by first due day')
+  await user.click(screen.getByRole('button', { name: 'About Bills' }))
+  expect(screen.getByRole('note')).toHaveTextContent('rent on Day 6')
   await user.keyboard('{Escape}')
   await user.click(screen.getByText('Preserved rent', { exact: true }))
-  for (const [label, expected] of [
-    ['Fixed late fee (USD)', 'Ignore'],
-    ['First due day', 'first occurrence'],
-    ['Expense recurrence', 'NULL'],
-  ]) {
+  for (const [label, expected] of [['Fixed late fee (USD)', 'Ignore']]) {
     await user.click(screen.getByRole('button', { name: `About ${label}` }))
     expect(screen.getByRole('note')).toHaveTextContent(expected)
     await user.keyboard('{Escape}')
   }
-  await user.selectOptions(
-    screen.getByLabelText(/^Expense recurrence/),
-    'repeat',
-  )
-  await user.click(
-    screen.getByRole('button', { name: 'About Repeat interval (days)' }),
-  )
-  expect(screen.getByRole('note')).toHaveTextContent('not the first due date')
-  expect(screen.getByRole('note')).toHaveTextContent('3, 10, 17 and 24')
-  await user.keyboard('{Escape}')
+  expect(screen.queryByLabelText(/^Expense recurrence/)).not.toBeInTheDocument()
+  expect(screen.queryByLabelText(/^Repeat interval/)).not.toBeInTheDocument()
   expect(screen.queryByText(/Amounts apply per occurrence/)).toBeNull()
   const add = screen.getByRole('button', { name: 'Add expense' })
   expect(add).toHaveClass('ui-button--secondary')

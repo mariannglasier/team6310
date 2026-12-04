@@ -493,15 +493,12 @@ export function PersonaEditor({
                     </SelectField>
                   ))}
                 </div>
-                <section
-                  aria-label="Scheduled expenses"
-                  className="cms-expenses"
-                >
+                <section aria-label="Bills" className="cms-expenses">
                   <div className="cms-info-heading">
-                    <h4>Scheduled expenses</h4>{' '}
+                    <h4>Bills</h4>{' '}
                     <FieldInfo
-                      label="Scheduled expenses"
-                      text="Expenses are ordered by first due day, then name and stable identity. Changes save together with persona details. Amounts apply per occurrence. Enter an explicit fixed late fee, including zero when appropriate. One-time recurrence is stored as NULL; repeating expenses need a positive interval. Individual gameplay creates occurrences through Day 30; group bills use their own edition-specific calendar and amounts."
+                      label="Bills"
+                      text="New individual and group runs show rent on Day 6 and draw distinct bills for Days 4, 11, 16, 23, and 29. Each bill uses the amount and fixed late fee set here."
                     />
                   </div>
                   {draft.persona && dirty && (
@@ -588,7 +585,7 @@ export function PersonaEditor({
                               version_id: content.workspace.version_id,
                               name: '',
                               amount: '',
-                              first_due_day: '',
+                              first_due_day: 1,
                               repeat_interval_days: null,
                               late_fee_amount: '',
                             },

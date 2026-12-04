@@ -344,7 +344,7 @@ test('scenario list filters by search, category, and schedule', async () => {
   ).toBeInTheDocument()
 })
 
-test('personas show balances, skills, and scheduled expenses or an empty note', async () => {
+test('personas show balances, skills, and bills or an empty note', async () => {
   const user = userEvent.setup()
   await ready()
   await user.click(await screen.findByRole('tab', { name: /Personas/ }))
@@ -352,14 +352,12 @@ test('personas show balances, skills, and scheduled expenses or an empty note', 
   expect(alex.getByText('$350.00')).toBeInTheDocument()
   expect(alex.getByText('Alex is looking for work.')).toBeInTheDocument()
   expect(alex.getByText('1 linked scenario')).toBeInTheDocument()
-  expect(
-    alex.getByRole('row', { name: /Rent \$800.00 Day 1 Every 30 days/ }),
-  ).toBeInTheDocument()
+  expect(alex.getByRole('row', { name: /Rent \$800.00/ })).toBeInTheDocument()
   const sofia = within(screen.getByRole('article', { name: 'Persona Sofia' }))
   expect(sofia.getByText('$1,200.50')).toBeInTheDocument()
   expect(sofia.getByText('No description stored.')).toBeInTheDocument()
   expect(
-    sofia.getByText('No scheduled expenses are stored for this persona.'),
+    sofia.getByText('No bills are stored for this persona.'),
   ).toBeInTheDocument()
   expect(sofia.getAllByText('Unknown')).toHaveLength(2)
 })

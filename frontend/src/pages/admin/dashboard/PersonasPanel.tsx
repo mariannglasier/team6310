@@ -92,10 +92,10 @@ export function PersonasPanel({
                 },
               ]}
             />
-            <h4>Scheduled expenses</h4>
+            <h4>Bills</h4>
             {own.length === 0 ? (
               <p className="admin-muted">
-                No scheduled expenses are stored for this persona.
+                No bills are stored for this persona.
               </p>
             ) : (
               <div className="admin-table-wrap">
@@ -104,8 +104,6 @@ export function PersonasPanel({
                     <tr>
                       <th scope="col">Expense</th>
                       <th scope="col">Amount</th>
-                      <th scope="col">First due</th>
-                      <th scope="col">Repeats</th>
                       <th scope="col">Late fee</th>
                     </tr>
                   </thead>
@@ -114,16 +112,6 @@ export function PersonasPanel({
                       <tr key={expense.id}>
                         <th scope="row">{expense.name}</th>
                         <td>{money(expense.amount)}</td>
-                        <td>
-                          {expense.firstDueDay === null
-                            ? MISSING
-                            : `Day ${expense.firstDueDay}`}
-                        </td>
-                        <td>
-                          {expense.repeatIntervalDays
-                            ? `Every ${plural(expense.repeatIntervalDays, 'day')}`
-                            : 'One time'}
-                        </td>
                         <td>{money(expense.lateFee)}</td>
                       </tr>
                     ))}
