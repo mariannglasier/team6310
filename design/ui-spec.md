@@ -77,7 +77,7 @@ The legacy `/simulation/introduction` URL redirects to `/simulation/individual`.
 
 ## 3. Household selection
 
-Display household cards with name, description, household composition, housing, transportation, and starting money from approved persona content. No household is selected by default. The player must choose one before continuing. Category and scenario availability are determined by approved persona-category and scenario-persona links.
+Display each household card with the persona name, age, housing with monthly rent, household composition, starting balance, and circumstance in that order. Use the published description for age and household when those lines are present, with the supplied persona defaults otherwise. Read rent from the published rent bill and starting balance from the published persona. Show the circumstance below the summary. No household is selected by default. The player must choose one before continuing. Category and scenario availability are determined by approved persona-category and scenario-persona links.
 
 Start simulation confirms the explicit household selection, creates the run through the protected start operation, and opens the pre-game job search. Disable setup controls while creation is pending; retain the selection and show an error if creation fails. Back returns to the landing page. The heading, label and introduction are centered above the carousel. Production values come from approved content.
 
@@ -101,7 +101,7 @@ Before Day 1, show eligible approved jobs, weekly income, and CAC preparation wh
 
 The non-scheduled Financial Literacy & Taxes scenario displays no refund or deduction for “Try my best.” For the paid-preparer choice, verify that the player can afford the approved fee before applying any consequence; if not, end the game before applying the fee or refund. If affordable, apply the fee and the specified $1,000 refund immediately. CAC assistance applies the specified $1,000 refund immediately without a player-paid fee. The approved preparer fee remains unresolved.
 
-If an optional choice is attempted and unaffordable, end the run even if it is the only available choice. If a required payment is missed or unaffordable, end the run. In both cases, do not display a successful deduction or invent a loan.
+In individual and group play, an unaffordable scenario choice or professional clothing purchase ends the run and leaves a $0.00 balance. An unaffordable bill payment leaves the bill open for another decision. Show Continue on decision recaps when the player or facilitator must advance, and hide it while bill choices are pending.
 
 ## 7. Simulation decision screen
 

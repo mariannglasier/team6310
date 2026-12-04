@@ -223,13 +223,13 @@ describe('opening employment sequence', () => {
       )
     },
   )
-  it('ends an unaffordable purchase without a deduction or hiring', () => {
+  it('ends an unaffordable purchase at zero balance without hiring', () => {
     let state = { ...start(), balance: usdCents(5999) }
     state = act(state, { type: 'apply', jobId: 'first' })
     state = act(act(state, { type: 'continue' }), { type: 'continue' })
     state = act(state, { type: 'interview', choice: 'purchase' })
     expect(state.stage).toBe('ended')
-    expect(state.balance).toBe(5999)
+    expect(state.balance).toBe(0)
     expect(state.hiredDay).toBeNull()
     expect(state.history.some((entry) => entry.change !== 0)).toBe(false)
   })

@@ -7,7 +7,10 @@ import { useSetup } from '../../state/setupContext'
 import { AppLayout } from '../../layouts/AppLayout'
 import { EmploymentPanel } from './EmploymentPanel'
 import { IndividualPage } from './SimulationPages'
-import { loadPlaythrough } from '../../services/loadPlaythrough'
+import {
+  loadPlaythrough,
+  loadPlaythroughStatus,
+} from '../../services/loadPlaythrough'
 import { getSupabaseClient } from '../../services/supabase'
 import { createIndividualPlaythrough } from '../../services/playthroughService'
 import * as gameplay from '../../services/employmentGameplay'
@@ -20,7 +23,10 @@ vi.mock('../../services/supabase', () => ({ getSupabaseClient: vi.fn() }))
 vi.mock('../../services/resultComparisons', () => ({
   loadResultComparisons: async () => [],
 }))
-vi.mock('../../services/loadPlaythrough', () => ({ loadPlaythrough: vi.fn() }))
+vi.mock('../../services/loadPlaythrough', () => ({
+  loadPlaythrough: vi.fn(),
+  loadPlaythroughStatus: vi.fn(),
+}))
 vi.mock('../../services/playthroughService', () => ({
   createIndividualPlaythrough: vi.fn(),
 }))
@@ -128,6 +134,7 @@ beforeEach(() => {
     },
   } as unknown as Awaited<ReturnType<typeof getSupabaseClient>>)
   vi.mocked(loadPlaythrough).mockImplementation(async () => run)
+  vi.mocked(loadPlaythroughStatus).mockImplementation(async () => run.status)
   vi.mocked(gameplay.hasPending).mockResolvedValue(false)
   vi.mocked(gameplay.employmentSnapshot).mockImplementation(async (r) => ({
     run: r,
@@ -244,8 +251,8 @@ it('keeps the terminal run selected on cleanup failure and allows retry with eit
   expectPreservedRecords()
 })
 it('does not navigate until status verification and cleanup complete', async () => {
-  let resolve!: (value: LoadedPlaythrough) => void
-  vi.mocked(loadPlaythrough).mockReturnValue(
+  let resolve!: (value: string | null) => void
+  vi.mocked(loadPlaythroughStatus).mockReturnValue(
     new Promise((done) => {
       resolve = done
     }),
@@ -257,7 +264,7 @@ it('does not navigate until status verification and cleanup complete', async () 
   )
   expect(screen.getByLabelText('Current path')).toHaveTextContent('/simulation')
   expect(localStorage.getItem(locator)).toBe('run')
-  await act(async () => resolve(run))
+  await act(async () => resolve(run.status))
   expect(await screen.findByRole('heading', { name: 'Home' })).toBeVisible()
   expect(localStorage.getItem(locator)).toBeNull()
 })
@@ -272,6 +279,11 @@ it.each([false, true])(
           : 'Replay from household selection',
       }),
     )
+    if (support) {
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Continue to assisted replay' }),
+      )
+    }
     expect(
       await screen.findByRole('heading', {
         name: 'Every household has a story.',
@@ -370,7 +382,7 @@ it('waits for a pending locator save before removing the old selection', async (
   expect(localStorage.getItem(locator)).toBeNull()
 })
 it('preserves navigation and selection when the saved status cannot be verified', async () => {
-  vi.mocked(loadPlaythrough).mockRejectedValue(new Error('offline'))
+  vi.mocked(loadPlaythroughStatus).mockRejectedValue(new Error('offline'))
   show()
   await screen.findByRole('button', { name: 'Replay from household selection' })
   await userEvent.click(

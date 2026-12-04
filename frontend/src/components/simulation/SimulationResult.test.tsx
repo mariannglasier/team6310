@@ -48,6 +48,19 @@ it('offers both replay paths and shows percentages only where available', async 
   await user.click(
     screen.getByRole('button', { name: 'Play with CAC assistance' }),
   )
+  expect(screen.getByRole('dialog')).toHaveAccessibleName(
+    'You’re approved for CAC assistance',
+  )
+  expect(replay).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: 'Back to results' }))
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(replay).not.toHaveBeenCalled()
+  await user.click(
+    screen.getByRole('button', { name: 'Play with CAC assistance' }),
+  )
+  await user.click(
+    screen.getByRole('button', { name: 'Continue to assisted replay' }),
+  )
   await user.click(
     screen.getByRole('button', { name: 'Replay from household selection' }),
   )

@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { loadPlaythrough } from './loadPlaythrough'
+import { loadPlaythrough, loadPlaythroughStatus } from './loadPlaythrough'
 import { getSupabaseClient } from './supabase'
 
 vi.mock('./supabase', () => ({ getSupabaseClient: vi.fn() }))
@@ -60,6 +60,18 @@ beforeEach(() => {
     rpc,
     from,
   } as unknown as Awaited<ReturnType<typeof getSupabaseClient>>)
+})
+
+it('checks home navigation status without loading the pinned persona', async () => {
+  records.playthroughs.data = {
+    playthrough_id: 'run',
+    owner_user_id: 'owner',
+    status: 'completed',
+  }
+  records.personas = { data: null, error: new Error('Content unavailable') }
+  await expect(loadPlaythroughStatus('run')).resolves.toBe('completed')
+  expect(from).toHaveBeenCalledExactlyOnceWith('playthroughs')
+  expect(filters.playthroughs).toEqual([['playthrough_id', 'run']])
 })
 
 it('loads the owned run and its pinned persona while retaining all run fields', async () => {

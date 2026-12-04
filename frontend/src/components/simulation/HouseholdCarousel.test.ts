@@ -1,6 +1,33 @@
 import { expect, it } from 'vitest'
 import { avatarKey, avatarTone } from './avatars'
-import { splitDescription } from './householdText'
+import { householdProfile, splitDescription } from './householdText'
+
+it.each([
+  ['Alex', '23', 'Shared apartment', 'lives with his roommate'],
+  [
+    'Jordan & Maya',
+    '34',
+    'Two-bedroom apartment',
+    'lives with her 5 year old daughter, Maya',
+  ],
+  ['Patricia', '58', 'One-bedroom apartment', 'lives alone'],
+  ['Sofia', '38', 'Two-bedroom apartment', 'lives with her spouse, Avi'],
+])(
+  'uses the supplied profile defaults for %s',
+  (name, age, housing, household) => {
+    expect(
+      householdProfile(
+        name,
+        'Circumstance:\r\nFirst paragraph.\r\n\r\nSecond paragraph.',
+      ),
+    ).toEqual({
+      age,
+      housing,
+      household,
+      circumstance: 'First paragraph.\n\nSecond paragraph.',
+    })
+  },
+)
 
 it('splits the approved "Name — Tagline. Profile." description for display', () => {
   expect(

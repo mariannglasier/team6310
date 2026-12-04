@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { formatUsd } from '../../lib/money'
 import type { Persona } from '../../types/domain'
 import { avatarTone } from './avatars'
-import { splitDescription } from './householdText'
+import { householdProfile } from './householdText'
 import { PersonaAvatar } from './PersonaAvatar'
 import './household.css'
 
@@ -79,7 +79,7 @@ export function HouseholdCarousel({
           {personas.map((persona, index) => {
             const position = positionOf(index, active, total)
             const selected = selectedId === persona.id
-            const { tagline, body } = splitDescription(
+            const { age, housing, household, circumstance } = householdProfile(
               persona.name,
               persona.description,
             )
@@ -116,13 +116,34 @@ export function HouseholdCarousel({
                   </span>
                   <span className="household-card__content">
                     <strong className="household-name">{persona.name}</strong>
-                    {tagline && (
-                      <span className="household-tagline">{tagline}</span>
+                    {age && (
+                      <span className="household-detail">
+                        <b>Age:</b> {age}
+                      </span>
+                    )}
+                    {(housing || persona.monthlyRent !== undefined) && (
+                      <span className="household-detail">
+                        <b>Housing:</b> {housing}
+                        {persona.monthlyRent !== undefined &&
+                          (housing
+                            ? ` (${formatUsd(persona.monthlyRent)}/month)`
+                            : `${formatUsd(persona.monthlyRent)}/month`)}
+                      </span>
+                    )}
+                    {household && (
+                      <span className="household-detail">
+                        <b>Household:</b> {household}
+                      </span>
                     )}
                     <span className="household-detail">
-                      Starting money <b>{formatUsd(persona.startingBalance)}</b>
+                      <b>Starting balance:</b>{' '}
+                      {formatUsd(persona.startingBalance)}
                     </span>
-                    <span className="household-bio">{body}</span>
+                    {circumstance && (
+                      <span className="household-bio">
+                        <b>Circumstance:</b> {circumstance}
+                      </span>
+                    )}
                     <span className="household-choice">
                       {selected && (
                         <svg

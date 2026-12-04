@@ -20,7 +20,10 @@ import {
   type BillSnapshot,
 } from '../../services/billGameplay'
 import { contentService } from '../../services/contentService'
-import { loadPlaythrough } from '../../services/loadPlaythrough'
+import {
+  loadPlaythrough,
+  loadPlaythroughStatus,
+} from '../../services/loadPlaythrough'
 import { createIndividualPlaythrough } from '../../services/playthroughService'
 import { loadScenario } from '../../services/scenarioContent'
 import {
@@ -45,7 +48,10 @@ vi.mock('../../services/contentService', async (original) => ({
   ...(await original<typeof import('../../services/contentService')>()),
   contentService: { loadJobs: vi.fn(), loadHouseholds: vi.fn() },
 }))
-vi.mock('../../services/loadPlaythrough', () => ({ loadPlaythrough: vi.fn() }))
+vi.mock('../../services/loadPlaythrough', () => ({
+  loadPlaythrough: vi.fn(),
+  loadPlaythroughStatus: vi.fn(),
+}))
 vi.mock('../../services/playthroughService', () => ({
   createIndividualPlaythrough: vi.fn(),
 }))
@@ -250,6 +256,9 @@ beforeEach(() => {
   rpc.mockImplementation(async (_name, args) => commitEnd(args))
   vi.mocked(loadBillSnapshot).mockImplementation(async () => snapshot())
   vi.mocked(loadPlaythrough).mockImplementation(async () => databaseRun)
+  vi.mocked(loadPlaythroughStatus).mockImplementation(
+    async () => databaseRun?.status ?? null,
+  )
   vi.mocked(contentService.loadJobs).mockResolvedValue([])
   vi.mocked(contentService.loadHouseholds).mockResolvedValue({
     versionId: persona.versionId,

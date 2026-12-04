@@ -116,12 +116,18 @@ it('loads households pinned to the newest published version', async () => {
       error: null,
     },
     personas: { data: [personaRow], error: null },
+    persona_expenses: {
+      data: [{ persona_id: personaRow.persona_id, amount: '937.96' }],
+      error: null,
+    },
   })
   getSupabaseClient.mockResolvedValue(client)
   const households = await contentService.loadHouseholds()
   expect(households).toMatchObject({ versionId: 'v1', versionNumber: 1 })
   expect(households?.personas).toHaveLength(1)
+  expect(households?.personas[0].monthlyRent).toBe(93796)
   expect(calls.personas).toContainEqual(['eq', 'version_id', 'v1'])
+  expect(calls.persona_expenses).toContainEqual(['eq', 'version_id', 'v1'])
   // The household step never reads jobs, and never selects every column.
   expect(calls.jobs).toBeUndefined()
   expect(JSON.stringify(calls)).not.toContain('"*"')

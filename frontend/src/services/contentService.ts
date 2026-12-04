@@ -158,10 +158,25 @@ async function loadHouseholds(): Promise<PublishedHouseholds | null> {
       .eq('version_id', version.version_id)
       .order('name')
     if (personas.error) throw personas.error
+    const rent = await supabase
+      .from('persona_expenses')
+      .select('persona_id,amount')
+      .eq('version_id', version.version_id)
+      .eq('name', 'Rent is due')
+    if (rent.error) throw rent.error
+    const rentByPersona = new Map(
+      (rent.data ?? []).map((row) => [
+        row.persona_id,
+        parseUsdCents(row.amount, 'rent amount'),
+      ]),
+    )
     return {
       versionId: version.version_id,
       versionNumber: version.version_number,
-      personas: (personas.data ?? []).map(toPersona),
+      personas: (personas.data ?? []).map((row) => ({
+        ...toPersona(row),
+        monthlyRent: rentByPersona.get(row.persona_id),
+      })),
     }
   } catch (error) {
     return unavailable(error)

@@ -184,7 +184,13 @@ test('integrated employment keeps saved finances and supports a full local month
     } else if (url.includes('/content_versions'))
       body = [{ version_id: 'version', version_number: 1 }]
     else if (url.includes('/playthrough_expenses')) body = []
-    else if (url.includes('/persona_expenses')) {
+    else if (
+      url.includes('/persona_expenses') &&
+      new URL(url).searchParams.get('name') === 'eq.Rent is due'
+    ) {
+      expect(url).toContain('version_id=eq.version')
+      body = [{ persona_id: 'persona', amount: 900 }]
+    } else if (url.includes('/persona_expenses')) {
       expect(url).toContain('persona_id=eq.persona')
       expect(url).toContain('version_id=eq.version')
       body = [
@@ -277,7 +283,7 @@ test('integrated employment keeps saved finances and supports a full local month
   await page
     .getByRole('link', { name: 'CAC Poverty Simulation', exact: true })
     .click()
-  await expect(page).toHaveURL('http://127.0.0.1:4173/')
+  await expect(page).toHaveURL('/')
   await page.goBack()
   await expect(page.locator('.finance-balance')).toHaveText('$140.00')
   await page.reload()
@@ -379,6 +385,9 @@ test('integrated employment keeps saved finances and supports a full local month
     path: testInfo.outputPath('employment-complete.png'),
   })
   await page.getByRole('button', { name: 'Play with CAC assistance' }).click()
+  await page
+    .getByRole('button', { name: 'Continue to assisted replay' })
+    .click()
   await page.getByText('Choose this household').first().click()
   await page.getByRole('button', { name: 'Start simulation' }).click()
   await setupPreview()

@@ -13,6 +13,7 @@ import {
 } from '../../services/groupSessionService'
 import { countVotes, formatVoteTally } from './voteTally'
 import { GroupChoicePrice } from './GroupChoicePrice'
+import { AssistedReplayButton } from '../../components/simulation/AssistedReplayButton'
 
 export function GroupEnding({
   session,
@@ -170,9 +171,12 @@ export function GroupEnding({
                 everyone can join and vote for a household again.
               </p>
               <div className="group-actions">
-                <Button disabled={busy} onClick={() => void onReplay(true)}>
+                <AssistedReplayButton
+                  disabled={busy}
+                  onContinue={() => void onReplay(true)}
+                >
                   Replay with CAC assistance
-                </Button>
+                </AssistedReplayButton>
                 <Button
                   disabled={busy}
                   variant="secondary"
