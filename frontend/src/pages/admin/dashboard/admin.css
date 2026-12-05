@@ -1272,3 +1272,45 @@ button.admin-stat:hover {
   color: #493600;
   padding: 0.5rem;
 }
+
+.cms-fact-connection {
+  position: relative;
+}
+
+.cms-fact-connection-panel {
+  position: absolute;
+  inset-inline: 0;
+  z-index: 5;
+  box-sizing: border-box;
+  max-height: min(65dvh, 40rem);
+  overflow: auto;
+  background: white;
+  color: inherit;
+}
+
+.cms-fact-connection-panel[hidden] {
+  display: none;
+}
+
+.cms-fact-connection-panel > * {
+  margin-block: 0.5rem;
+}
+
+.cms-acs-fraction {
+  display: grid;
+  gap: 0.5rem;
+  padding-inline: 1rem;
+}
+
+.cms-acs-denominator {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end;
+  gap: 0.5rem;
+  border-top: 1px solid currentColor;
+  padding-top: 0.5rem;
+}
+
+.cms-acs-denominator > span {
+  place-self: center;
+}

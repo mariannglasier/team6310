@@ -1,3 +1,4 @@
+import { FactConnection } from './FactConnection'
 import { FactObservationPreview } from './FactObservationPreview'
 import { useState } from 'react'
 import { FieldInfo } from '../../../components/ui/FieldInfo'
@@ -93,19 +94,31 @@ export function ScenarioFactsEditor({
                 </span>
               </summary>
               <div className="cms-editor-fields">
-                <TextAreaField
-                  label={`${f.fact_role} fact text`}
-                  required
-                  maxLength={20000}
-                  value={f.display_text}
-                  onChange={(e) => update(i, { display_text: e.target.value })}
-                  labelAction={
-                    <FieldInfo
+                <p className="admin-muted">
+                  Semantic key: {f.semantic_key ?? 'Assigned when saved'}
+                </p>
+                <FactConnection fact={f} onChange={(patch) => update(i, patch)}>
+                  {(wrench) => (
+                    <TextAreaField
                       label={`${f.fact_role} fact text`}
-                      text={`${f.fact_role === 'general' ? 'General supporting copy appears as Community fact for fact copy, or About this decision for context copy.' : 'CAC supporting copy appears as CAC impact in supported CAC-mode recaps.'} Enter final display text, without unresolved {placeholders}. Display eligibility is controlled separately; this text does not automatically bind to statistics.`}
+                      required
+                      maxLength={20000}
+                      value={f.display_text}
+                      onChange={(e) =>
+                        update(i, { display_text: e.target.value })
+                      }
+                      labelAction={
+                        <>
+                          {wrench}
+                          <FieldInfo
+                            label={`${f.fact_role} fact text`}
+                            text={`${f.fact_role === 'general' ? 'General supporting copy appears as Community fact for fact copy, or About this decision for context copy.' : 'CAC supporting copy appears as CAC impact in supported CAC-mode recaps.'} Enter final display text, without unresolved {placeholders}. Display eligibility is controlled separately; this text does not automatically bind to statistics.`}
+                          />
+                        </>
+                      }
                     />
-                  }
-                />
+                  )}
+                </FactConnection>
                 <TextField
                   label={`${f.fact_role} source URL`}
                   labelAction={
@@ -116,7 +129,8 @@ export function ScenarioFactsEditor({
                   }
                   type="url"
                   pattern="https://[^\s]+"
-                  required
+                  required={!f.fact_source}
+                  readOnly={!!f.fact_source}
                   value={f.source_url}
                   onChange={(e) => update(i, { source_url: e.target.value })}
                 />
@@ -129,6 +143,7 @@ export function ScenarioFactsEditor({
                         text="Optional reporting-period attribution for this copy. It is stored separately from structured statistical observations."
                       />
                     }
+                    readOnly={!!f.fact_source}
                     value={f.reporting_period ?? ''}
                     onChange={(e) =>
                       update(i, { reporting_period: e.target.value || null })
@@ -173,10 +188,9 @@ export function ScenarioFactsEditor({
                 <details>
                   <summary>Technical details (read-only)</summary>
                   <p>Role: {f.fact_role}</p>
-                  <p>Semantic key: {f.semantic_key ?? 'Assigned when saved'}</p>
                   <pre>{JSON.stringify(f.evidence ?? {}, null, 2)}</pre>
                 </details>
-                {observation && f.original_role && (
+                {!f.fact_source && observation && f.original_role && (
                   <FactObservationPreview
                     key={`${observation.version}:${observation.revision}:${observation.scenario}:${f.fact_role}`}
                     version={observation.version}

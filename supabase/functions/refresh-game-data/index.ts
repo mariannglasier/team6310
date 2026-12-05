@@ -1,6 +1,7 @@
 import catalog from "../_shared/game-data-catalog.json" with { type: "json" };
 import { hasSubstitutedCpiObservation, maintenancePayload } from "../_shared/maintenance-refresh.mjs";
 import { refreshCatalog } from "../_shared/game-data.mjs";
+import { refreshFactSource } from "../_shared/scenario-fact-source.mjs";
 import { fetchCensusFacts } from "../_shared/census-facts.mjs";
 
 const headers = { "Content-Type": "application/json" };
@@ -210,6 +211,7 @@ Deno.serve(async (request: Request) => {
         (name) => [name, Deno.env.get(name)],
       ),
     );
+    const factSources = state.fact_sources ?? [];
     const zipCacheRows = await admin(
       `rentcast_monthly_zip_cache?period=eq.${period}&select=zip_code,cache`,
     );
@@ -224,12 +226,16 @@ Deno.serve(async (request: Request) => {
       ? previous.result.numerical
       : await refreshCatalog(catalog, env, {
           numericalOnly: true,
-          cpiSeries: state.associations
-            .filter((a: { definition?: { kind?: string; calculation?: { series?: string } } }) =>
-              a.definition?.kind === "general-cpi" &&
-              /^CUUR0000[A-Z0-9]+$/.test(a.definition.calculation?.series ?? ""))
-            .map((a: { definition: { calculation: { series: string } } }) =>
-              a.definition.calculation.series),
+          cpiSeries: [
+            ...state.associations
+              .filter((a: { definition?: { kind?: string; calculation?: { series?: string } } }) =>
+                a.definition?.kind === "general-cpi" &&
+                /^CUUR0000[A-Z0-9]+$/.test(a.definition.calculation?.series ?? ""))
+              .map((a: { definition: { calculation: { series: string } } }) =>
+                a.definition.calculation.series),
+            ...factSources.filter((source: { kind: string }) => source.kind === "cpi")
+              .map((source: { series: string }) => source.series),
+          ],
           jobs,
           rentcastZipCache: Object.fromEntries(
             zipCacheRows
@@ -267,6 +273,17 @@ Deno.serve(async (request: Request) => {
         blocked: projection.blocked,
         warnings: numerical.warnings,
       });
+    if (!reusable) {
+      for (const source of factSources) {
+        if (source.kind !== "acs") continue;
+        try {
+          await refreshFactSource(source, env, (name: string, payload: unknown) =>
+            admin("rpc/" + name, "POST", payload));
+        } catch {
+          numerical.warnings.push({ source: "acs-fact", message: "An ACS fact observation was unavailable." });
+        }
+      }
+    }
     const saved = {
       policy,
       catalog: { refreshPolicy: policy },
