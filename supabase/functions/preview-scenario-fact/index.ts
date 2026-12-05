@@ -1,4 +1,4 @@
-import { refreshFactSource } from "../_shared/scenario-fact-source.mjs";
+import { listAcsGeographies, refreshFactSource } from "../_shared/scenario-fact-source.mjs";
 
 const headers = {
   "Content-Type": "application/json",
@@ -20,7 +20,11 @@ Deno.serve(async (request: Request) => {
   let input;
   try {
     input = JSON.parse(await request.text());
-    if (typeof input.template !== "string" || input.template.length > 20000 ||
+    if (input?.operation === "acs-geographies") {
+      if (input.state !== undefined &&
+          (typeof input.state !== "string" || !/^[0-9]{2}$/.test(input.state)))
+        return reply({ error: "Select a Census state" }, 400);
+    } else if (!input || typeof input.template !== "string" || input.template.length > 20000 ||
         !input.source || JSON.stringify(input.source).length > 2048)
       return reply({ error: "Enter a fact source and template" }, 400);
   } catch {
@@ -33,6 +37,16 @@ Deno.serve(async (request: Request) => {
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(12000),
   });
+  if (input.operation === "acs-geographies") {
+    try {
+      const staff = await rpc("is_cac_staff", {});
+      if (!staff.ok || await staff.json() !== true) return reply({ error: "Staff access required" }, 403);
+      const options = await listAcsGeographies(input.state, { CENSUS_API_KEY: Deno.env.get("CENSUS_API_KEY") });
+      return reply({ options });
+    } catch {
+      return reply({ error: "Census locations are unavailable" }, 503);
+    }
+  }
   const preview = () => rpc("cms_preview_fact_template", { p_source: input.source, p_template: input.template });
   try {
     const first = await preview();

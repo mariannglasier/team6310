@@ -6,7 +6,53 @@ async function requestJson(url, options) {
   return response.json();
 }
 
+const sandySprings = { state: "13", place: "68516" };
+
+function censusUrl(year, env, variables, geography, state) {
+  const url = new URL("https://api.census.gov/data/" + year + "/acs/acs5");
+  url.searchParams.set("get", variables.join(","));
+  url.searchParams.set("for", geography);
+  if (state) url.searchParams.set("in", "state:" + state);
+  const key = env.CENSUS_API_KEY?.trim();
+  if (key) url.searchParams.set("key", key);
+  return url;
+}
+
+export async function listAcsGeographies(state, env, now = new Date()) {
+  if (state !== undefined && (typeof state !== "string" || !/^[0-9]{2}$/.test(state)))
+    throw new Error("Invalid Census state code");
+  for (let year = now.getUTCFullYear() - 1; year >= now.getUTCFullYear() - 3; year--) {
+    try {
+      const [columns, ...rows] = await requestJson(censusUrl(
+        year, env, ["NAME"], state === undefined ? "state:*" : "place:*", state,
+      ));
+      const nameIndex = columns.indexOf("NAME");
+      const stateIndex = columns.indexOf("state");
+      const codeIndex = state === undefined ? stateIndex : columns.indexOf("place");
+      if (nameIndex < 0 || stateIndex < 0 || codeIndex < 0 || !rows.length)
+        throw new Error("Invalid Census geography list");
+      const codePattern = state === undefined ? /^[0-9]{2}$/ : /^[0-9]{5}$/;
+      const options = rows.map((row) => {
+        const code = row[codeIndex];
+        const name = row[nameIndex];
+        if (typeof name !== "string" || !name.trim() || !codePattern.test(code) ||
+            (state !== undefined && row[stateIndex] !== state))
+          throw new Error("Invalid Census geography");
+        return { code, name };
+      });
+      return options.sort((first, second) => first.name.localeCompare(second.name));
+    } catch {
+      // The most recent release may not be available yet.
+    }
+  }
+  throw new Error("Census geography list unavailable");
+}
+
 async function fetchAcs(source, env, now) {
+  const geography = source.geography ?? sandySprings;
+  if (typeof geography.state !== "string" || !/^[0-9]{2}$/.test(geography.state) ||
+      typeof geography.place !== "string" || !/^[0-9]{5}$/.test(geography.place))
+    throw new Error("Invalid Census place");
   const estimates = (indices) => indices.map((index) =>
     source.table + "_" + String(index).padStart(3, "0") + "E");
   const numerator = estimates(source.numerator);
@@ -17,19 +63,20 @@ async function fetchAcs(source, env, now) {
   for (let year = now.getUTCFullYear() - 1; year >= now.getUTCFullYear() - 3; year--) {
     try {
       const raw = {};
+      let geographyName;
       for (let offset = 0; offset < variables.length; offset += 40) {
         const batch = variables.slice(offset, offset + 40);
-        const url = new URL("https://api.census.gov/data/" + year + "/acs/acs5");
-        url.searchParams.set("get", ["NAME", ...batch].join(","));
-        url.searchParams.set("for", "place:68516");
-        url.searchParams.set("in", "state:13");
-        if (env.CENSUS_API_KEY) url.searchParams.set("key", env.CENSUS_API_KEY);
-        const [columns, row, ...additional] = await requestJson(url);
+        const [columns, row, ...additional] = await requestJson(censusUrl(
+          year, env, ["NAME", ...batch], "place:" + geography.place, geography.state,
+        ));
         if (!Array.isArray(columns) || !Array.isArray(row) || columns.length !== row.length || additional.length)
           throw new Error("Invalid ACS response");
         const cells = Object.fromEntries(columns.map((column, index) => [column, row[index]]));
-        if (cells.state !== "13" || cells.place !== "68516" || cells.NAME !== "Sandy Springs city, Georgia")
+        if (cells.state !== geography.state || cells.place !== geography.place ||
+            typeof cells.NAME !== "string" || !cells.NAME.trim() ||
+            (geographyName !== undefined && cells.NAME !== geographyName))
           throw new Error("Invalid ACS geography");
+        geographyName = cells.NAME;
         for (const cell of batch) {
           const value = cells[cell];
           if (typeof value !== "string" || !value.trim() || !Number.isFinite(Number(value)) ||
@@ -44,7 +91,7 @@ async function fetchAcs(source, env, now) {
       if (source.average ? top <= 0 || top > 20 : bottom <= 0 || top > bottom)
         throw new Error("Invalid ACS metric");
       return { year, value: source.average ? top : 100 * top / bottom,
-        evidence: { table: source.table, numerator: top, denominator: bottom, cells: raw } };
+        evidence: { table: source.table, numerator: top, denominator: bottom, cells: raw, geography: geographyName, ...geography } };
     } catch {
       // Try the previous release when this release does not have usable cells.
     }
