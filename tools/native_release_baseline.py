@@ -49,7 +49,7 @@ def bootstrap(c):
     for function in snapshot['functions']:c.execute(function['ddl'])
     applied=[]
     for path in sorted((ROOT/'supabase/migrations').glob('*.sql')):
-        if '_cms_' in path.name or path.name.startswith(('20261125','20261126','20261127','20261201000000','20261202000000','20261203000000','20261203000100','20261203000200','20261203000300','20261204000000','20261204000100','20261204000200','20261204000300','20261204000400','20261204000500','20261204000600','20261205000000')):continue
+        if '_cms_' in path.name or path.name.startswith(('20261125','20261126','20261127','20261201000000','20261202000000','20261203000000','20261203000100','20261203000200','20261203000300','20261204000000','20261204000100','20261204000200','20261204000300','20261204000400','20261204000500','20261204000600','20261205000000','20261205000100')):continue
         for statement in sqlparse.split(path.read_text()):
             statement=clean(statement)
             if re.match(r'CREATE (OR REPLACE )?FUNCTION ',statement,re.I):
@@ -129,7 +129,7 @@ def replay_table_acl(c):
         statement=clean(raw)
         if statement.startswith('DO '):c.execute(statement)
     for path in sorted((ROOT/'supabase/migrations').glob('*.sql')):
-        if '_cms_' in path.name or path.name.startswith(('20261125','20261126','20261127','20261201000000','20261202000000','20261203000000','20261203000100','20261203000200','20261203000300','20261204000000','20261204000100','20261204000200','20261204000300','20261204000400','20261204000500','20261204000600','20261205000000')):continue
+        if '_cms_' in path.name or path.name.startswith(('20261125','20261126','20261127','20261201000000','20261202000000','20261203000000','20261203000100','20261203000200','20261203000300','20261204000000','20261204000100','20261204000200','20261204000300','20261204000400','20261204000500','20261204000600','20261205000000','20261205000100')):continue
         for raw in sqlparse.split(path.read_text()):
             statement=clean(raw)
             if re.match(r'^(GRANT|REVOKE) (ALL|SELECT|INSERT|UPDATE|DELETE)\b',statement,re.I) and not re.search(r'\b(FUNCTION|SCHEMA|SEQUENCE|DEFAULT PRIVILEGES)\b',statement,re.I):

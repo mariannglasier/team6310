@@ -13,6 +13,7 @@ export type FactSource =
   | { kind: 'eia' }
   | {
       kind: 'acs'
+      geography?: { state: string; place: string }
       table: string
       numerator: number[]
       denominator: number[]
@@ -768,10 +769,22 @@ export const listFactServiceOptions = () =>
     'cms_fact_service_options',
   )
 
+export async function listAcsGeographies(state?: string) {
+  const client = await getSupabaseClient()
+  const { data, error } = await client.functions.invoke<{
+    options: { code: string; name: string }[]
+  }>('preview-scenario-fact', { body: { operation: 'acs-geographies', state } })
+  if (error || !Array.isArray(data?.options)) {
+    throw new Error('Could not load Census locations.')
+  }
+  return data.options
+}
+
 interface ResolvedFact {
   display_text: string
   source_url: string
   reporting_period: string
+  evidence?: { geography?: string }
 }
 
 export async function previewFactTemplate(

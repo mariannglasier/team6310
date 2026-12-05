@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '../../../components/ui/Button'
 import { FieldInfo } from '../../../components/ui/FieldInfo'
 import {
@@ -7,6 +7,7 @@ import {
   TextField,
 } from '../../../components/ui/FormFields'
 import {
+  listAcsGeographies,
   listFactServiceOptions,
   previewFactTemplate,
   type CmsFact,
@@ -64,7 +65,7 @@ const sources = [
   {
     label: 'ACS',
     description:
-      'Choose a preset or enter Census ACS five-year table cells for Sandy Springs.',
+      'Choose a preset or enter Census ACS five-year table cells for the selected place.',
     initial: acs('', [], []),
   },
   {
@@ -74,6 +75,120 @@ const sources = [
     initial: { kind: 'eia' },
   },
 ] satisfies { label: string; description: string; initial: FactSource }[]
+
+const defaultGeography = { state: '13', place: '68516' }
+type AcsGeography = NonNullable<AcsSource['geography']>
+type GeographyOptions = Awaited<ReturnType<typeof listAcsGeographies>>
+
+function AcsLocation({
+  geography,
+  onChange,
+}: {
+  geography: AcsGeography
+  onChange: (geography: AcsGeography) => void
+}) {
+  const { state, place } = geography
+  const [attempt, setAttempt] = useState(0)
+  const [states, setStates] = useState<GeographyOptions>()
+  const [places, setPlaces] = useState<{
+    state: string
+    options: GeographyOptions
+  }>()
+  const [statesFailed, setStatesFailed] = useState(false)
+  const [placesFailed, setPlacesFailed] = useState<string>()
+
+  useEffect(() => {
+    let active = true
+    void listAcsGeographies()
+      .then((options) => {
+        if (active) {
+          setStates(options)
+          setStatesFailed(false)
+        }
+      })
+      .catch(() => {
+        if (active) setStatesFailed(true)
+      })
+    return () => {
+      active = false
+    }
+  }, [attempt])
+
+  useEffect(() => {
+    let active = true
+    void listAcsGeographies(state)
+      .then((options) => {
+        if (active) {
+          setPlaces({ state, options })
+          setPlacesFailed(undefined)
+        }
+      })
+      .catch(() => {
+        if (active) setPlacesFailed(state)
+      })
+    return () => {
+      active = false
+    }
+  }, [state, attempt])
+
+  const stateOptions = states ?? [{ code: '13', name: 'Georgia' }]
+  const placeOptions =
+    places?.state === state
+      ? places.options
+      : state === '13'
+        ? [{ code: '68516', name: 'Sandy Springs city, Georgia' }]
+        : []
+  const unavailable = statesFailed || placesFailed === state
+  return (
+    <div>
+      <div className="cms-acs-location">
+        <SelectField
+          label="State"
+          value={state}
+          onChange={(event) => {
+            onChange({ state: event.target.value, place: '' })
+          }}
+        >
+          {!stateOptions.some((option) => option.code === state) && (
+            <option value={state}>Census state {state}</option>
+          )}
+          {stateOptions.map((option) => (
+            <option key={option.code} value={option.code}>
+              {option.name}
+            </option>
+          ))}
+        </SelectField>
+        <SelectField
+          label="Place"
+          value={place}
+          onChange={(event) => onChange({ state, place: event.target.value })}
+        >
+          <option value="">Choose a place</option>
+          {place && !placeOptions.some((option) => option.code === place) && (
+            <option value={place}>Census place {place}</option>
+          )}
+          {placeOptions.map((option) => (
+            <option key={option.code} value={option.code}>
+              {option.name}
+            </option>
+          ))}
+        </SelectField>
+      </div>
+      {unavailable ? (
+        <p role="status">
+          Census locations could not be loaded.{' '}
+          <Button variant="text" onClick={() => setAttempt(attempt + 1)}>
+            Retry locations
+          </Button>
+        </p>
+      ) : (
+        (!states || places?.state !== state) && (
+          <p role="status">Loading Census locations…</p>
+        )
+      )}
+    </div>
+  )
+}
 
 function keywords(source: FactSource) {
   switch (source.kind) {
@@ -134,6 +249,8 @@ export function FactConnection({
   const containerRef = useRef<HTMLDivElement>(null)
   const wrenchRef = useRef<HTMLButtonElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
+  const templateRef = useRef<HTMLTextAreaElement>(null)
+  const [showTemplateError, setShowTemplateError] = useState(false)
   const [options, setOptions] =
     useState<Awaited<ReturnType<typeof listFactServiceOptions>>>()
   const [optionsError, setOptionsError] = useState(false)
@@ -143,7 +260,23 @@ export function FactConnection({
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const source = fact.fact_source
+  const template = fact.text_template ?? ''
+  const supported = source ? keywords(source) : []
+  const tokens = [...template.matchAll(/\{([a-z_]+)\}/g)]
+  const invalidKeywords =
+    /[{}]/.test(template.replace(/\{[a-z_]+\}/g, '')) ||
+    tokens.some((token) => !supported.includes(token[1]))
+  const templateError = !template.trim()
+    ? 'Enter a fact text template.'
+    : invalidKeywords
+      ? 'Invalid keywords present. Use the supported keywords listed above.'
+      : tokens.length === 0
+        ? 'Include at least one supported keyword.'
+        : ''
   const key = JSON.stringify([source, fact.text_template])
+  useLayoutEffect(() => {
+    templateRef.current?.setCustomValidity(source ? templateError : '')
+  }, [source, templateError])
   useLayoutEffect(() => {
     const container = containerRef.current
     const wrench = wrenchRef.current
@@ -169,6 +302,10 @@ export function FactConnection({
   }
   async function loadPreview() {
     if (!source) return
+    if (templateError) {
+      templateRef.current?.reportValidity()
+      return
+    }
     setBusy(true)
     setError('')
     setPreview(undefined)
@@ -312,7 +449,13 @@ export function FactConnection({
                   )}
                   onChange={(event) => {
                     const preset = presets[Number(event.target.value)]
-                    if (preset) onChange({ fact_source: preset[1] })
+                    if (preset)
+                      onChange({
+                        fact_source: {
+                          ...preset[1],
+                          geography: source.geography,
+                        },
+                      })
                   }}
                 >
                   <option value="-1">Custom binding</option>
@@ -322,6 +465,14 @@ export function FactConnection({
                     </option>
                   ))}
                 </SelectField>
+                {expanded && (
+                  <AcsLocation
+                    geography={source.geography ?? defaultGeography}
+                    onChange={(geography) =>
+                      onChange({ fact_source: { ...source, geography } })
+                    }
+                  />
+                )}
                 <TextField
                   label="ACS table"
                   labelAction={
@@ -396,23 +547,52 @@ export function FactConnection({
             )}
             <p>
               Supported keywords{' '}
-              {keywords(source).map((word) => (
+              {supported.map((word) => (
                 <code key={word}>{'{' + word + '} '}</code>
               ))}
             </p>
             <TextAreaField
               label="Fact text template"
-              value={fact.text_template ?? ''}
+              labelAction={
+                invalidKeywords && (
+                  <span
+                    className="cms-template-keyword-warning"
+                    role="img"
+                    aria-label="Invalid keywords present"
+                    tabIndex={0}
+                  >
+                    <span aria-hidden="true">!</span>
+                    <span
+                      className="cms-template-keyword-tooltip"
+                      aria-hidden="true"
+                    >
+                      Invalid keywords present
+                    </span>
+                  </span>
+                )
+              }
+              ref={templateRef}
+              required
+              aria-invalid={invalidKeywords || undefined}
+              error={showTemplateError ? templateError : undefined}
+              value={template}
               maxLength={20000}
+              onInvalid={(event) => {
+                event.preventDefault()
+                setShowTemplateError(true)
+                setExpanded(true)
+                requestAnimationFrame(() => templateRef.current?.focus())
+              }}
               onChange={(event) =>
                 onChange({ text_template: event.target.value })
               }
             />
             <Button
               variant="secondary"
-              onClick={() =>
+              onClick={() => {
+                setShowTemplateError(false)
                 onChange({ fact_source: null, text_template: null })
-              }
+              }}
             >
               Disconnect
             </Button>
@@ -439,6 +619,9 @@ export function FactConnection({
               preview && (
                 <div role="status">
                   <p>{preview.display_text}</p>
+                  {source.kind === 'acs' && preview.evidence?.geography && (
+                    <p>{preview.evidence.geography}</p>
+                  )}
                   <a href={preview.source_url}>
                     Source · {preview.reporting_period}
                   </a>
