@@ -158,3 +158,13 @@ Repeating the readings in a fresh refresh window created no edition. Removing th
 The connection editor offers 16 predefined, unadjusted U.S. city average CPI series. **(SA0) General Item Adjustment** keeps the original General CPI key and existing anchors. Tuition uses `CUUR0000SEEB`, and the Services option uses `CUUR0000SAS`. Each connection uses the saved amount and the reading for its own selected series. Changing series sets a new anchor from the saved amount. A missing selected series leaves the value in place.
 
 Existing fixed-baseline CPI connections retain their definitions and can still pause, resume, or be removed. A field that has never used one of these calculations, or has replaced or removed it in the current draft, cannot select it as a new connection. Keep the legacy worker catalog entries for refresh compatibility. Release `20261204000600_general_cpi_series.sql` with the updated worker so newly selected series are requested and validated against their own readings.
+
+### Scenario fact text connections
+
+Use the wrench in a scenario fact to select CAC, CPI, ACS, or EIA and write a template using that source's listed keywords. The Semantic key is visible and read-only. **Preview resolved text** uses the latest available result for the selected configuration and requests provider data on a cache miss. CAC previews read the selected registry entry. For CPI, use a complete U.S. city average unadjusted series ID. The CPI percentage is the absolute change and the direction shows whether the rounded result is higher, lower, or unchanged.
+
+ACS presets supply the table and cell numbers. The denominator is the sum of its cells minus the sum of the exclusion cells. The published-average mode reads one estimate cell. Both modes use Sandy Springs ACS five-year data. Write literal percent and dollar signs next to the corresponding keywords where appropriate.
+
+Save the source and template with the draft. Staff publication requires a usable reading and saves its resolved text, citation, period, and evidence. When numerical changes create an automatic edition, the same renderer updates connected facts and retains the previous resolved data when a reading is unavailable. To restore manual text editing, disconnect the fact in the draft.
+
+The schema change and the two Edge Function updates are required for a full installation. Apply the fact connection migration after the General CPI series migration, and deploy `preview-scenario-fact` and the updated `refresh-game-data`. The preview checks staff access before fetching provider data. The rollback-only publication rehearsal covers both publication paths and checks that prior displayed text is preserved.

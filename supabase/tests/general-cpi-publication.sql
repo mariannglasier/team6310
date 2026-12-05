@@ -45,6 +45,8 @@ BEGIN
   FROM public.choices c
   LEFT JOIN public.scenario_library_metadata m USING(version_id,scenario_id)
   WHERE c.version_id=draft AND c.balance_change<>0 AND m.library_key IS DISTINCT FROM 'D005'
+  AND EXISTS(SELECT FROM public.scenario_fact_copy f WHERE f.version_id=c.version_id
+    AND f.scenario_id=c.scenario_id AND f.fact_role='general')
   AND NOT EXISTS(SELECT FROM cms_private.numerical_associations a
     WHERE a.version_id=draft AND a.row_id=c.choice_id AND a.column_name='balance_change')
   ORDER BY c.choice_id LIMIT 1;
@@ -67,12 +69,30 @@ BEGIN
   EXCEPTION WHEN invalid_parameter_value THEN
     IF SQLERRM <> 'Pause automatic updates before editing this amount' THEN RAISE; END IF;
   END;
+  IF to_regprocedure('public.cms_preview_fact_template(jsonb,text)') IS NOT NULL THEN
+    SELECT scenario_id INTO STRICT scenario FROM public.choices WHERE choice_id=choice;
+    UPDATE public.scenario_fact_copy SET fact_source='{"kind":"eia"}',
+      text_template='In {period}, the average electricity bill was ${dollars}.'
+    WHERE version_id=draft AND scenario_id=scenario AND fact_role='general';
+    PERFORM set_config('request.jwt.claims','{"role":"service_role"}',true);
+    PERFORM public.record_provider_observation(gen_random_uuid(),'simulation-numerical-v1',
+      jsonb_build_object('checkedAt',clock_timestamp(),
+        'sources','{"electricity":{"amount":150,"period":"2090-01"}}'::jsonb));
+    PERFORM set_config('request.jwt.claims',staff_claims,true);
+    details:=public.cms_preview_fact_template('{"kind":"eia"}','In {period}, the average electricity bill was ${dollars}.');
+    IF details->>'display_text' IS DISTINCT FROM 'In 2090-01, the average electricity bill was $150.00.'
+    THEN RAISE EXCEPTION 'Fact preview did not render the cached reading'; END IF;
+  END IF;
   report:=public.cms_publication_preflight(draft);
   IF NOT (report->>'can_publish')::boolean THEN RAISE EXCEPTION 'Draft cannot publish: %',report; END IF;
   PERFORM public.cms_publish_draft(draft,1,gen_random_uuid(),report->>'validator',report->'heads');
   IF (SELECT fact_source_scenarios FROM cms_private.workspaces WHERE version_id=draft) <> '{}'::jsonb
   THEN RAISE EXCEPTION 'Publishing retained the draft-only source pointers'; END IF;
 
+  IF to_regprocedure('public.cms_preview_fact_template(jsonb,text)') IS NOT NULL AND NOT EXISTS (
+    SELECT FROM public.scenario_fact_copy WHERE version_id=draft AND scenario_id=scenario
+      AND display_text='In 2090-01, the average electricity bill was $150.00.'
+  ) THEN RAISE EXCEPTION 'Staff publication did not resolve connected fact'; END IF;
   PERFORM set_config('request.jwt.claims','{"role":"service_role"}',true);
   FOR step IN 1..3 LOOP
     observed_index:=CASE WHEN step=1 THEN 100 ELSE 105 END;
@@ -94,6 +114,11 @@ BEGIN
         'observation_id',gen_random_uuid(),'value_cents',expected_cents,
         'provenance',jsonb_build_object('association_definition',item.definition,'general_cpi',evidence))));
     IF step=3 THEN EXIT; END IF;
+    IF step=2 AND to_regprocedure('public.cms_preview_fact_template(jsonb,text)') IS NOT NULL THEN
+      PERFORM public.record_provider_observation(gen_random_uuid(),'simulation-numerical-v1',
+        jsonb_build_object('checkedAt',clock_timestamp(),
+          'sources','{"electricity":{"amount":155,"period":"2090-02"}}'::jsonb));
+    END IF;
     target:=public.publish_scenario_source_edition(payload);
     IF step=1 THEN
       IF target<>draft OR (SELECT context#>>'{cpi_anchor,index}' FROM cms_private.numerical_associations
@@ -117,6 +142,12 @@ BEGIN
       EXCEPTION WHEN raise_exception THEN
         IF SQLERRM <> 'Operation identity reused with different input' THEN RAISE; END IF;
       END;
+      IF to_regprocedure('public.cms_preview_fact_template(jsonb,text)') IS NOT NULL AND (
+        NOT EXISTS(SELECT FROM public.scenario_fact_copy WHERE version_id=target
+          AND display_text='In 2090-02, the average electricity bill was $155.00.')
+        OR NOT EXISTS(SELECT FROM public.scenario_fact_copy WHERE version_id=draft AND scenario_id=scenario
+          AND display_text='In 2090-01, the average electricity bill was $150.00.')
+      ) THEN RAISE EXCEPTION 'Automatic publication did not resolve or preserve the connected fact'; END IF;
       SELECT row_id INTO STRICT choice FROM cms_private.numerical_associations
       WHERE version_id=target AND association_id=item.association_id;
       IF (SELECT balance_change*100 FROM public.choices WHERE choice_id=choice)
@@ -247,7 +278,19 @@ BEGIN
   END;
   IF (SELECT count(*) FROM public.scenarios WHERE version_id=target AND title='Receipt-free rehearsal')<>1
   THEN RAISE EXCEPTION 'Retry created duplicate draft content'; END IF;
-  PERFORM public.cms_delete_draft(target,1);
+  IF to_regprocedure('public.cms_preview_fact_template(jsonb,text)') IS NOT NULL THEN
+    details:=public.cms_save_scenario_content(target,1,gen_random_uuid(),NULL,
+      'Connected fact rehearsal','A connected fact can be saved before its first preview.',category,NULL,
+      'non_scheduled',NULL,'[]',jsonb_build_array(jsonb_build_object(
+        'fact_role','general','display_text','Client-authored number','source_url','https://example.test/',
+        'copy_kind','fact','fact_source',jsonb_build_object('kind','eia'),
+        'text_template','Electricity cost ${dollars} in {period}.')));
+    IF NOT EXISTS(SELECT FROM public.scenario_fact_copy WHERE version_id=target
+      AND scenario_id=(details->>'scenario_id')::uuid AND display_text='' AND semantic_key LIKE 'cms:%'
+      AND fact_source='{"kind":"eia"}')
+    THEN RAISE EXCEPTION 'Saving a connection did not reserve display text for the renderer'; END IF;
+  END IF;
+  PERFORM public.cms_delete_draft(target,(SELECT revision FROM cms_private.workspaces WHERE version_id=target));
   IF EXISTS(SELECT FROM public.content_versions WHERE version_id=target)
   THEN RAISE EXCEPTION 'Protected draft deletion did not complete'; END IF;
 

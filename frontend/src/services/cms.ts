@@ -7,12 +7,27 @@ export interface CmsDraft {
   revision: number
   updated_at: string
 }
+export type FactSource =
+  | { kind: 'cac'; id: string }
+  | { kind: 'cpi'; series: string }
+  | { kind: 'eia' }
+  | {
+      kind: 'acs'
+      table: string
+      numerator: number[]
+      denominator: number[]
+      subtract: number[]
+      average: boolean
+    }
+
 export interface CmsFact {
   scenario_id?: string
   version_id?: string
   original_role?: 'general' | 'cac' | null
   fact_role: 'general' | 'cac'
   semantic_key?: string
+  fact_source?: FactSource | null
+  text_template?: string | null
   display_text: string
   source_url: string
   reporting_period: string | null
@@ -437,6 +452,10 @@ export const saveCmsScenario = (
         reporting_period: f.reporting_period,
         copy_kind: f.copy_kind,
         verified: f.verified,
+        ...(f.fact_source !== undefined && {
+          fact_source: f.fact_source,
+          text_template: f.text_template ?? null,
+        }),
       })),
       p_version: version,
       p_revision: revision,
@@ -790,3 +809,41 @@ export const readFactObservation = (
     p_scenario: scenario,
     p_role: role,
   })
+
+export const listFactServiceOptions = () =>
+  rpc<{ id: string; title: string; year: number | null }[]>(
+    'cms_fact_service_options',
+  )
+
+interface ResolvedFact {
+  display_text: string
+  source_url: string
+  reporting_period: string
+}
+
+export async function previewFactTemplate(
+  source: FactSource,
+  template: string,
+) {
+  const client = await getSupabaseClient()
+  const cached = await client.rpc('cms_preview_fact_template', {
+    p_source: source,
+    p_template: template,
+  })
+  if (cached.error) {
+    if (cached.error.code === 'P0001') throw new Error(cached.error.message)
+    throw new Error('Could not read the fact preview from the database.')
+  }
+  if (cached.data || source.kind === 'cac')
+    return cached.data as ResolvedFact | null
+
+  const { data, error } = await client.functions.invoke<{
+    resolved: ResolvedFact | null
+  }>('preview-scenario-fact', { body: { source, template } })
+  if (error || !data) {
+    throw new Error(
+      'No cached reading is available, and the preview service could not fetch one.',
+    )
+  }
+  return data.resolved
+}
