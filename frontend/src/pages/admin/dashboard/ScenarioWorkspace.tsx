@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { ScenarioFactsEditor } from './ScenarioFactsEditor'
 import { ChoiceEditor } from './ChoiceEditor'
 import { PersonaEditor } from './PersonaEditor'
+import { CacFactsEditor } from './CacFactsEditor'
 import { PopupEventEditor } from './PopupEventEditor'
 import { JobEditor } from './JobEditor'
 import { PublicationReview } from './PublicationReview'
@@ -51,6 +52,7 @@ export function ScenarioWorkspace({
   const [personaDirty, setPersonaDirty] = useState(false)
   const [jobDirty, setJobDirty] = useState(false)
   const [popupDirty, setPopupDirty] = useState(false)
+  const [cacDirty, setCacDirty] = useState(false)
   const [personaSession, setPersonaSession] = useState(0)
   const [removingScenario, setRemovingScenario] = useState<{
     scenario: CmsScenario
@@ -95,6 +97,7 @@ export function ScenarioWorkspace({
     personaDirty ||
     jobDirty ||
     popupDirty ||
+    cacDirty ||
     publicationPending
   useEffect(() => {
     onDirtyChange?.(dirty)
@@ -172,6 +175,7 @@ export function ScenarioWorkspace({
     setPersonaDirty(false)
     setJobDirty(false)
     setPopupDirty(false)
+    setCacDirty(false)
     setPublicationPending(false)
     setEditing(false)
     setSelected(null)
@@ -492,6 +496,7 @@ export function ScenarioWorkspace({
                   setPublicationPending(false)
                   setPersonaDirty(false)
                   setJobDirty(false)
+                  setCacDirty(false)
                   setEditing(false)
                   setSelected(null)
                   setNotice(
@@ -536,6 +541,7 @@ export function ScenarioWorkspace({
                     label: 'Popup Events',
                     count: content.popup_events?.length ?? 0,
                   },
+                  { id: 'cac', label: 'CAC facts' },
                   { id: 'automatic', label: 'Automatic updates' },
                 ]}
                 active={section}
@@ -549,6 +555,7 @@ export function ScenarioWorkspace({
                     setPersonaDirty(false)
                     setJobDirty(false)
                     setPopupDirty(false)
+                    setCacDirty(false)
                     setNotice('')
                     setError('')
                   })
@@ -556,6 +563,22 @@ export function ScenarioWorkspace({
               >
                 {section === 'automatic' && numerical ? (
                   <NumericalUpdates controls={numerical} />
+                ) : section === 'cac' ? (
+                  <CacFactsEditor
+                    key={`${content.workspace.version_id}:${personaSession}`}
+                    content={content}
+                    busy={busy || publicationPending}
+                    navigate={navigate}
+                    perform={perform}
+                    onDirtyChange={setCacDirty}
+                    onSaved={async (loaded) => {
+                      setDrafts(await listCmsDrafts())
+                      setContent(loaded)
+                      setNotice(
+                        'CAC facts saved and reloaded from the database.',
+                      )
+                    }}
+                  />
                 ) : section === 'popups' ? (
                   <PopupEventEditor
                     key={`${content.workspace.version_id}:${personaSession}`}
@@ -888,6 +911,7 @@ export function ScenarioWorkspace({
                               }
                             />
                             <ScenarioFactsEditor
+                              version={content.workspace.version_id}
                               observation={
                                 selected
                                   ? {
@@ -986,6 +1010,7 @@ export function ScenarioWorkspace({
                 setPersonaDirty(false)
                 setJobDirty(false)
                 setPopupDirty(false)
+                setCacDirty(false)
                 setEditing(false)
                 setSelected(null)
               }

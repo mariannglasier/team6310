@@ -56,6 +56,22 @@ async function fetchAll(
   }
 }
 
+const SERVICE_FACT_COLUMNS =
+  'fact_id, service_key, fact_key, fact_title, value, unit, reporting_year'
+
+// The last-updated stamp arrives with a later migration; read without it until it exists.
+async function fetchServiceFacts(): Promise<Row[]> {
+  try {
+    return await fetchAll(
+      'cac_service_facts',
+      `${SERVICE_FACT_COLUMNS}, last_updated_at`,
+      'fact_id',
+    )
+  } catch {
+    return fetchAll('cac_service_facts', SERVICE_FACT_COLUMNS, 'fact_id')
+  }
+}
+
 function text(value: unknown): string | null {
   return typeof value === 'string' && value.trim() !== '' ? value : null
 }
@@ -222,6 +238,7 @@ const toServiceFact = (r: Row): AdminServiceFact => ({
   value: decimal(r.value),
   unit: text(r.unit),
   reportingYear: integer(r.reporting_year),
+  lastUpdatedAt: text(r.last_updated_at),
 })
 
 export async function loadAdminContent(): Promise<AdminContent> {
@@ -291,11 +308,7 @@ export async function loadAdminContent(): Promise<AdminContent> {
         'service_key, service_name, confirmed_at',
         'service_key',
       ),
-      fetchAll(
-        'cac_service_facts',
-        'fact_id, service_key, fact_key, fact_title, value, unit, reporting_year',
-        'fact_id',
-      ),
+      fetchServiceFacts(),
     ])
     return {
       editions: editions.map(toEdition),
