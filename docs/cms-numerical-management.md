@@ -23,7 +23,7 @@ The server builds the menu from the committed worker catalog. The browser sends 
 | Late fee | Existing positive, individually selectable indexed-fee slots |
 | Interview clothing | Existing CPI apparel slot |
 
-CPI uses the existing October 2026 baseline and latest available index, with the established all-items fallback. CPI has no general calendar-age cutoff. Staff can see the period actually used. Wage refresh also enforces an accepted-release floor. Baselines are displayed as explanation only. Fixed zero fees have no automatic calculation in the menu. Existing tax-related slots and guarded fixed-dollar choice copy stay outside the workflow. Neither the staff catalog nor the UI grants authority merely because a price matches a provider value.
+CPI uses the existing October 2026 baseline and latest available index, and keeps the saved value when the selected series is unavailable. CPI has no general calendar-age cutoff. Staff can see the period actually used. Wage refresh also enforces an accepted-release floor. Baselines are displayed as explanation only. Save current amounts separately from CPI connections. The Editor can save an existing draft interview clothing row through the staff-only clothing price operation. A changed amount creates the usual sticky manual override until staff explicitly resume. Disabling CPI pauses its association and keeps the saved amount. Fixed zero fees have no automatic calculation in the menu. Tax-related slots stay outside the ordinary staff menu. Choice titles and response text do not affect numerical connection eligibility. Neither the staff catalog nor the UI grants authority merely because a price matches a provider value.
 
 The additive staff migration introduces `cms_numerical_field`, `cms_set_numerical_connection`, and `cms_fact_observation_preview`. It uses the existing listing, confirmation, workspace revisions, audit events, and history tables. The existing worker treats every non-confirmed state as held, so the pause state requires no worker rewrite. The catalog consistency command is `node tools/render_staff_calculations.mjs --check`. A future change to supported calculations should carry a new reviewed SQL revision alongside the worker changes.
 
@@ -99,3 +99,78 @@ CPI shows the index value and baseline index when both were retained. New record
 The manual-review draft has a simulated wage history and no genuine accepted BLS observations. For example, **Local office job** uses area 12060 and needs review because the SOC changed from `00-0003` to `43-4051`. **Local first job** has a saved wage of $18.50 and derived weekly gross of $740.00 for 40 hours. Its simulated calculation is explicitly distinguished from a BLS observation. **Local fallback job** retains a $19.00 manually saved wage. These are local test values.
 
 The overview still has four expandable levels and the existing categories. An ineligible field without an association is hidden there. A previously connected field that now needs review, or has a missing destination, stays visible for staff to investigate. Eligibility continues to be enforced by the same backend guard, and the individual editors can still explain why an ineligible field has no calculation.
+
+
+### Numerical calculation modes
+
+CPI price adjustments use the calculation's fixed dollar baseline and compare the selected index at its baseline month and latest available month. A direct provider connection uses the provider-derived wage, rent, or electricity amount. Editing the current draft price does not change a CPI definition's baseline. One edition, destination, and field may have one association. Changing the calculation replaces its definition in the same draft association. Existing title and response text is preserved.
+
+The numerical destination eligibility migration changes the publisher and staff RPC definitions, so the original installation-time verifier may report intentional definition drift after this follow-up migration. The active publication runtime pin is updated for the replacement publisher. Historical receipts and the gated foundation remain unchanged.
+
+### Explicit pause and General CPI verification
+
+The forward migration `20261203000200_numerical_explicit_pause.sql` converts confirmed manual overrides into paused connections. Connections already held for a missing destination or changed context stay held. The database rejects manual changes to active fields. Paused fields can be saved without creating an override, and a maintenance publication can still apply its authorized update.
+
+`supabase/tests/general-cpi-publication.sql` is a rollback-only PostgreSQL rehearsal for an owned, disposable clone with the General CPI and explicit-pause migrations. The database must have the `cac.fixture_id=general-cpi` server setting and a publishable local edition with an active staff fixture. It records deterministic CPI readings through the maintenance RPC, then checks first-read anchoring, publication, retries, stale refresh rejection, and both kinds of resume. It uses fixture JWT claims inside SQL and makes no provider requests.
+
+### Version 2 numerical publication
+
+The worker uses the configuration fingerprint returned by the database with `cms-numerical-v2`. Publication checks the fingerprint and both publication heads under the publication lock. A changed edition keeps a compact receipt on its workspace, keyed by the refresh request ID. An unchanged refresh creates neither an edition nor a publication operation or calculated observation row. The worker can still advance pending CPI anchors and accepted wage reporting floors.
+
+The `20261203000300_numerical_publication_fingerprint.sql` upgrade follows the explicit-pause migration. The worker can negotiate with either installed database contract, while the upgraded publisher requires v2. Deploy the compatible worker together with the database upgrade. Changed-publication and provider evidence remain available to their existing readers until those readers move to the current-state model.
+
+### Cache-backed evidence and history retirement
+
+The December 4 forward migrations switch the shared connection editor and fact evidence preview to the latest-observation cache. Wage evidence retains the original source input and citation when the adapter recorded them. CPI fact previews retain a complete year-over-year pair. The migration replays usable retained provider inputs into the cache and excludes fixture observations. A test database upgraded through these migrations will no longer display simulated operation history as source evidence.
+
+The follow-up migration keeps each wage connection's accepted reporting floor, then removes the association audit, provider envelopes, numerical observations, effects, and operation history from the live storage path. The publisher verifies expected graph differences directly from the transaction's authorized changes. A resulting edition still carries its compact retry receipt. The original installation artifacts and historical verification fixtures document the preceding contract.
+
+The disposable General CPI rehearsal now runs after both December 4 migrations. It verifies CPI anchoring and publication, stale refresh rejection, exact retries, wage floor retention, source evidence, and fact previews with no numerical history tables.
+
+### Draft copy and configuration storage
+
+The December 4 cleanup removes `choice_order`, `association_revisions`, and `lineage`. The draft editor reads choices in the same ID order as gameplay. Staff mutations still compare the expected workspace revision, and the v2 worker uses the published connection fingerprint.
+
+Edition copying uses a temporary mapping for IDs and relationships. Unpublished workspaces retain only the immediate scenario pointers used by the fact preview. Deleting a scenario removes its pointer, and publication clears those pointers. The disposable rehearsal covers copying, the published fact comparison, and protected draft deletion after the old tables are removed.
+
+### Draft-save recovery
+
+The final December 4 migration removes the draft mutation receipt table. Draft saves and deletes still lock the workspace and check the expected revision. If a save succeeded before its reply was lost, submitting the old revision again fails before a second change can commit. Staff can reload the draft, and the job and persona editors offer **Check save** to read the current revision before attempting any resubmission. Draft creation and publication still use their own request identities.
+
+### End-to-end General CPI rehearsal
+
+Chromium verified staff sign-in, General CPI selection, the amount lock, pause, the save-before-unpause warning, and draft publication. The wrench and selector were also checked at 390 px. The disposable clone used the repository definitions for the legacy refresh bookkeeping objects that the local review snapshot lacked.
+
+The actual refresh handler used mocked BLS readings through local PostgREST. The first reading anchored a $60 choice cost at index 100 without publishing an edition. Index 105 published a $63 cost. A deliberately lost success response recovered the same publication without another provider read. The rehearsal compared the prior edition's choices and prices, existing playthroughs and expenses, and group sessions before and after the run. It also checked that the retired tables remained absent.
+
+### Removing a connection
+
+Use **Remove connection** in the wrench panel or Automatic Updates and confirm. The draft keeps the saved amount and removes just that field's association. Publishing the draft stops automatic updates for that field in the resulting edition. Use **Pause** to keep the calculation attached for later resumption. Selecting a calculation after removal creates a new connection, and General CPI uses a new anchor.
+
+### Existing calculation compatibility rehearsal
+
+In a disposable copy of the local review database, staff confirmed the existing `D040-BUY` apparel CPI and occupational wage connections through PostgREST and published the draft. The real refresh handler then used deterministic BLS responses. Apparel CPI series `CUUR0000SAA` moved from 100 to 105 and produced a signed choice effect of −$63 from the catalog's $60 baseline. The wage observation produced $27 per hour. Authored hours were preserved and weekly gross was derived from the new wage. The staff read model returned the calculated choice value and the wage's original amount and series reference.
+
+Repeating the readings in a fresh refresh window created no edition. Removing the selected apparel series from the next response held the saved price even with an all-items reading present. The earlier edition's checked values and existing gameplay records were preserved. This rehearsal used local services and mocked BLS responses.
+
+### Reusable CPI series
+
+The connection editor offers 16 predefined, unadjusted U.S. city average CPI series. **(SA0) General Item Adjustment** keeps the original General CPI key and existing anchors. Tuition uses `CUUR0000SEEB`, and the Services option uses `CUUR0000SAS`. Each connection uses the saved amount and the reading for its own selected series. Changing series sets a new anchor from the saved amount. A missing selected series leaves the value in place.
+
+Existing fixed-baseline CPI connections retain their definitions and can still pause, resume, or be removed. A field that has never used one of these calculations, or has replaced or removed it in the current draft, cannot select it as a new connection. Keep the legacy worker catalog entries for refresh compatibility. Release `20261204040600_general_cpi_series.sql` with the updated worker so newly selected series are requested and validated against their own readings.
+
+### Scenario fact text connections
+
+Use the wrench in a scenario fact to select CAC, CPI, ACS, or EIA and write a template using that source's listed keywords. The Semantic key is visible and read-only. **Preview resolved text** uses the latest available result for the selected configuration and requests provider data on a cache miss. CAC previews read the selected registry entry. For CPI, use a complete U.S. city average unadjusted series ID. The CPI percentage is the absolute change and the direction shows whether the rounded result is higher, lower, or unchanged.
+
+ACS presets supply the table and cell numbers. The denominator is the sum of its cells minus the sum of the exclusion cells. The published-average mode reads one estimate cell. Both modes use ACS five-year data for the connection's selected State and Place. The editor loads the choices from Census through the fact preview service and defaults to Sandy Springs, Georgia. Applying a calculation preset keeps the selected place. The source evidence identifies the returned geography, and the observation cache keeps different places separate. Apply `20261205000100_acs_fact_geography.sql` and use the updated preview and refresh functions to enable geography selection and resolution. Write literal percent and dollar signs next to the corresponding keywords where appropriate.
+
+Save the source and template with the draft. Staff publication requires a usable reading and saves its resolved text, citation, period, and evidence. When numerical changes create an automatic edition, the same renderer updates connected facts and retains the previous resolved data when a reading is unavailable. To restore manual text editing, disconnect the fact in the draft.
+
+The schema change and the two Edge Function updates are required for a full installation. Apply the fact connection migration after the General CPI series migration, and deploy `preview-scenario-fact` and the updated `refresh-game-data`. The preview checks staff access before fetching provider data. The rollback-only publication rehearsal covers both publication paths and checks that prior displayed text is preserved.
+
+### Popup events and numerical publication
+
+Main's popup event migration runs before the branch migrations that retire numerical history, choice order, persistent copy mappings, and draft receipts. The unreleased cleanup migrations were moved to the 20261204040100–20261204040600 range to preserve that order in a fresh migration replay. When copying an edition, the popup remapper uses the same temporary mapping as the numerical associations to resolve its choice or bill trigger in the destination edition. Popup saves use the locked draft revision. A retry with the old revision requires reloading the draft.
+
+The combined sequence was rehearsed in disposable copies of the earlier local review backup, after applying its missing repository group prerequisites. Both chronological order and popup migrations applied before the numerical changes passed the publication regression. It exercises popup creation, stale popup-save rejection, trigger remapping through staff copy and automatic publication, fact rendering, and the ACS geography cache. The local review database previously received the unreleased numerical migrations manually. It needs a separately rehearsed upgrade path before applying the merged sequence there.

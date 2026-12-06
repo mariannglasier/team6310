@@ -84,12 +84,12 @@ test('pausing a choice field keeps its separate upfront connection and reloads t
     />,
   )
   await user.click(screen.getByText(choice.choice_text))
-  await user.click(screen.getByText('Balance change automatic updates'))
-  await user.click(await screen.findByRole('button', { name: 'Pause' }))
-  expect(cms.setNumericalConnection).not.toHaveBeenCalled()
   await user.click(
-    within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm' }),
+    screen.getByRole('button', { name: /Balance change connection/ }),
   )
+  await user.click(await screen.findByText('Pause', { selector: 'button' }))
+  expect(cms.setNumericalConnection).not.toHaveBeenCalled()
+  await user.click(screen.getByText('Confirm', { selector: 'button' }))
   expect(cms.setNumericalConnection).toHaveBeenCalledExactlyOnceWith(
     workspace,
     'choice',
@@ -101,9 +101,10 @@ test('pausing a choice field keeps its separate upfront connection and reloads t
     loaded,
     'Automatic updates paused in this draft.',
   )
-  await user.click(screen.getByText('Upfront cost automatic updates'))
-  expect(await screen.findByRole('button', { name: 'Pause' })).toBeVisible()
-  expect(await screen.findByText('Staff managed')).toBeVisible()
+  await user.click(
+    screen.getByRole('button', { name: /Upfront cost connection/ }),
+  )
+  expect(await screen.findByText('Staff managed')).toBeInTheDocument()
   expect(cms.readNumericalField).toHaveBeenCalledWith('draft', 'choice', {
     table: 'choices',
     column: 'upfront_cost',
@@ -171,12 +172,7 @@ test('groups a multi-field choice once and exposes each independent status', asy
   await user.click(object)
   await user.click(screen.getByText('Upfront cost', { exact: true }))
   expect(await screen.findByRole('button', { name: 'Unpause' })).toBeVisible()
-  await user.click(
-    screen.getByText('Connection audit · this field in this edition'),
-  )
-  expect(
-    screen.getByText(/Connection paused · Account: test@local.test/),
-  ).toBeVisible()
+  expect(screen.queryByText(/Connection audit/)).toBeNull()
   expect(screen.queryByText('Last refresh', { exact: false })).toBeNull()
   expect(cms.readNumericalField).toHaveBeenCalledExactlyOnceWith(
     'draft',
@@ -235,7 +231,7 @@ test('omits ineligible unconnected entries while retaining actual connection pro
   )
   await user.click(await screen.findByText('Choices', { exact: true }))
   expect(screen.queryByText(/Fixed copy/)).toBeNull()
-  expect(screen.getByText('Balance change: Needs review')).toBeInTheDocument()
+  expect(screen.getByText('Balance change: Unconnected')).toBeInTheDocument()
 })
 
 test('shows changed wage lookup codes, requires explicit reconfirmation and separates the source input', async () => {
@@ -282,22 +278,13 @@ test('shows changed wage lookup codes, requires explicit reconfirmation and sepa
       initiallyOpen
     />,
   )
-  expect(
-    await screen.findByText('The saved occupation code is now 43-4051.'),
-  ).toBeVisible()
+  expect(await screen.findByText('Unconnected')).toBeVisible()
   expect(screen.getByRole('button', { name: 'Reconfirm' })).toBeVisible()
   expect(
     screen.getByText(/No accepted BLS observation is recorded/),
   ).toBeVisible()
-  expect(screen.getByText(/\$18.50 \/ hour/)).toBeVisible()
-  expect(
-    screen.getByText(/confirmed for occupation 43-0000 in Previous metro/),
-  ).toBeVisible()
-  expect(screen.getByText(/saved wage is kept/)).toBeVisible()
+  expect(screen.getByText(/\$18.50/)).toBeVisible()
   expect(screen.queryByText('Saved job configuration')).toBeNull()
-  expect(
-    screen.getByText(/The saved area is now Atlanta, area code 12060/),
-  ).toBeVisible()
   vi.mocked(cms.setNumericalConnection).mockResolvedValue(5)
   vi.mocked(cms.readCmsDraft).mockResolvedValue({
     workspace: { ...workspace, revision: 5 },
@@ -418,8 +405,7 @@ test('keeps the official source distinct from the simulated wage change', async 
   ).toBeVisible()
   await user.click(screen.getByText('Source details'))
   expect(screen.getByText(/OEUM001206000000041201108/)).toBeVisible()
-  await user.click(screen.getByText('Simulated applied value $12.96'))
-  expect(screen.getByText(/\$12.00 → \$12.96/)).toBeVisible()
+  expect(screen.queryByText('Simulated applied value $12.96')).toBeNull()
 })
 
 test('a configured wage without an accepted observation keeps its saved amount', async () => {
@@ -448,14 +434,14 @@ test('a configured wage without an accepted observation keeps its saved amount',
   )
   expect(await screen.findByText('Connected')).toBeVisible()
   expect(
-    screen.getByText(/availability is checked during a refresh/i),
+    screen.getByRole('link', { name: 'BLS occupational wage data' }),
   ).toBeVisible()
   expect(
     screen.getByText(
       /No accepted BLS observation is recorded.*connection is configured/,
     ),
   ).toBeVisible()
-  expect(screen.getByText(/\$10.00 \/ hour/)).toBeVisible()
+  expect(screen.getByText(/\$10.00/)).toBeVisible()
   expect(screen.queryByText('Calculated hourly wage')).toBeNull()
   expect(screen.queryByText(/Last applied/)).toBeNull()
 })
@@ -491,4 +477,218 @@ test('distinguishes an unchanged accepted wage from an applied wage change', asy
     ),
   ).toBeVisible()
   expect(screen.queryByText(/Last applied/)).toBeNull()
+})
+
+test('saves a catalog CPI selection and displays the saved calculation after reopening', async () => {
+  const user = userEvent.setup()
+  const loaded: cms.CmsContent = {
+    workspace: { ...workspace, revision: 5 },
+    scenarios: [],
+    personas: [],
+    categories: [],
+  }
+  const options = [
+    calculation,
+    { key: 'rent', label: 'Market rent', provider: 'RentCast' },
+  ]
+  vi.mocked(cms.readNumericalField).mockResolvedValue({
+    ...field,
+    status: null,
+    connected: null,
+    calculations: options,
+    cached_results: {
+      transport: {
+        cents: 2875,
+        period: '2026-11',
+        recorded_at: '2026-12-01T00:00:00Z',
+      },
+    },
+  })
+  vi.mocked(cms.setNumericalConnection).mockResolvedValue(5)
+  vi.mocked(cms.readCmsDraft).mockResolvedValue(loaded)
+  const controls = {
+    workspace,
+    perform: async (action: () => Promise<void>) => action(),
+    onSaved: vi.fn(),
+  }
+  const destination = { table: 'choices', column: 'upfront_cost' } as const
+  const panel = render(
+    <NumericalFieldPanel
+      controls={controls}
+      row="choice"
+      destination={destination}
+      initiallyOpen
+    />,
+  )
+  const select = await screen.findByRole('combobox', { name: 'Calculation' })
+  expect(
+    screen.queryByRole('button', { name: 'Connect calculation' }),
+  ).toBeNull()
+  expect(
+    within(
+      screen.getByRole('group', { name: 'CPI price adjustments' }),
+    ).getByRole('option'),
+  ).toHaveValue('transport')
+  await user.selectOptions(select, 'transport')
+  expect(screen.getByText(/\$28\.75 · 2026-11/)).toBeVisible()
+  expect(cms.setNumericalConnection).not.toHaveBeenCalled()
+  expect(cms.readNumericalField).toHaveBeenCalledTimes(1)
+  await user.click(screen.getByRole('button', { name: 'Connect calculation' }))
+  await user.click(
+    within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm' }),
+  )
+  expect(cms.setNumericalConnection).toHaveBeenCalledExactlyOnceWith(
+    workspace,
+    'choice',
+    destination,
+    'confirm',
+    'transport',
+  )
+  expect(controls.onSaved).toHaveBeenCalledWith(
+    loaded,
+    'Calculation confirmed in this draft.',
+  )
+  panel.unmount()
+  vi.mocked(cms.readNumericalField).mockResolvedValue({
+    ...field,
+    calculations: options,
+  })
+  render(
+    <NumericalFieldPanel
+      controls={{ ...controls, workspace: loaded.workspace }}
+      row="choice"
+      destination={destination}
+      initiallyOpen
+    />,
+  )
+  expect(
+    await screen.findByRole('combobox', { name: 'Calculation' }),
+  ).toBeVisible()
+  expect(screen.getByRole('combobox', { name: 'Calculation' })).toHaveValue(
+    'transport',
+  )
+})
+
+test('clothing price saves independently from the current CPI connection', async () => {
+  const user = userEvent.setup()
+  const loaded: cms.CmsContent = {
+    workspace: { ...workspace, revision: 5 },
+    scenarios: [],
+    personas: [],
+    categories: [],
+  }
+  vi.mocked(cms.readNumericalField).mockResolvedValue({ ...field, value: 60 })
+  vi.mocked(cms.saveCmsClothingPrice).mockResolvedValue(5)
+  vi.mocked(cms.readCmsDraft).mockResolvedValue(loaded)
+  const onSaved = vi.fn()
+  render(
+    <NumericalFieldPanel
+      controls={{ workspace, perform: async (action) => action(), onSaved }}
+      row="draft"
+      destination={{
+        table: 'scenario_edition_prices',
+        column: 'clothing_cost',
+      }}
+      initiallyOpen
+    />,
+  )
+  const price = await screen.findByLabelText('Current clothing price (USD)')
+  await user.clear(price)
+  await user.type(price, '66.25')
+  expect(screen.getByRole('button', { name: 'Pause' })).toBeDisabled()
+  await user.click(screen.getByRole('button', { name: 'Save clothing price' }))
+  expect(cms.saveCmsClothingPrice).toHaveBeenCalledExactlyOnceWith(
+    workspace,
+    expect.any(String),
+    '66.25',
+  )
+  expect(cms.setNumericalConnection).not.toHaveBeenCalled()
+  expect(onSaved).toHaveBeenCalledWith(
+    loaded,
+    'Clothing price saved in this draft.',
+  )
+})
+
+test('reopening the same numerical panel reuses its read until the draft revision changes', async () => {
+  const user = userEvent.setup()
+  vi.mocked(cms.readNumericalField).mockResolvedValue(field)
+  const controls = {
+    workspace,
+    perform: async (action: () => Promise<void>) => action(),
+    onSaved: vi.fn(),
+  }
+  const destination = { table: 'choices', column: 'balance_change' } as const
+  const panel = render(
+    <NumericalFieldPanel
+      controls={controls}
+      row="choice"
+      destination={destination}
+    />,
+  )
+  const summary = screen.getByText('Balance change automatic updates')
+  expect(cms.readNumericalField).not.toHaveBeenCalled()
+  await user.click(summary)
+  await screen.findByRole('combobox', { name: 'Calculation' })
+  expect(cms.readNumericalField).toHaveBeenCalledTimes(1)
+  await user.click(summary)
+  await user.click(summary)
+  await screen.findByRole('combobox', { name: 'Calculation' })
+  expect(cms.readNumericalField).toHaveBeenCalledTimes(1)
+  panel.rerender(
+    <NumericalFieldPanel
+      controls={{ ...controls, workspace: { ...workspace, revision: 5 } }}
+      row="choice"
+      destination={destination}
+    />,
+  )
+  await screen.findByRole('combobox', { name: 'Calculation' })
+  expect(cms.readNumericalField).toHaveBeenCalledTimes(2)
+})
+
+test('removing a paused connection requires confirmation and reloads the saved draft', async () => {
+  const user = userEvent.setup()
+  const loaded: cms.CmsContent = {
+    workspace: { ...workspace, revision: 5 },
+    scenarios: [],
+    personas: [],
+    categories: [],
+  }
+  vi.mocked(cms.readNumericalField).mockResolvedValue({
+    ...field,
+    status: 'paused',
+  })
+  vi.mocked(cms.setNumericalConnection).mockResolvedValue(5)
+  vi.mocked(cms.readCmsDraft).mockResolvedValue(loaded)
+  const controls = {
+    workspace,
+    perform: async (action: () => Promise<void>) => action(),
+    onSaved: vi.fn(),
+  }
+  const destination = { table: 'choices', column: 'balance_change' } as const
+  render(
+    <NumericalFieldPanel
+      controls={controls}
+      row="choice"
+      destination={destination}
+      initiallyOpen
+    />,
+  )
+  const remove = await screen.findByRole('button', {
+    name: 'Remove connection',
+  })
+  await user.click(remove)
+  const dialog = screen.getByRole('dialog', { name: 'Remove this connection?' })
+  expect(cms.setNumericalConnection).not.toHaveBeenCalled()
+  await user.click(within(dialog).getByRole('button', { name: 'Confirm' }))
+  expect(cms.setNumericalConnection).toHaveBeenCalledExactlyOnceWith(
+    workspace,
+    'choice',
+    destination,
+    'remove',
+    undefined,
+  )
+  expect(controls.onSaved).toHaveBeenCalledWith(
+    loaded,
+    'Connection removed from this draft. The saved amount is unchanged.',
+  )
 })

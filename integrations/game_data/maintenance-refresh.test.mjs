@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { maintenancePayload } from "../../supabase/functions/_shared/maintenance-refresh.mjs";
+import { hasSubstitutedCpiObservation, maintenancePayload } from "../../supabase/functions/_shared/maintenance-refresh.mjs";
 import {
   refreshCatalog,
   refreshWages,
@@ -201,4 +201,110 @@ test("approved paid-tax calculation preserves the existing refund-minus-fee form
     0,
     "baseline changes require reconfirmation",
   );
+});
+
+test("numerical CPI holds the saved value when only a different series is available", async () => {
+  const result = await refreshCatalog(catalog, {}, {
+    numericalOnly: true,
+    fetcher: async (url, init) => {
+      if (!String(url).includes("api.bls.gov")) throw new Error("offline");
+      const series = JSON.parse(init.body).seriesid.includes("CUUR0000SA0")
+        ? [{ seriesID: "CUUR0000SA0", data: [
+          { year: "2026", period: "M10", value: "100" },
+          { year: "2026", period: "M11", value: "120" },
+        ] }]
+        : [];
+      return Response.json({ status: "REQUEST_SUCCEEDED", Results: { series } });
+    },
+  });
+  const a = association({
+    table_name: "scenario_edition_prices", column_name: "clothing_cost",
+    row_id: "edition",
+    definition: {
+      contract: "numerical-provider-v1", kind: "slot", key: "clothing",
+      calculation: catalog.bindings.clothing,
+    },
+  });
+  assert.equal(result.values.clothing, undefined);
+  assert.equal(maintenancePayload(state([a]), result, "operation").payload.observations.length, 0);
+  assert.ok(result.warnings.some(({ source, message }) =>
+    source === "clothing" && message.includes("keeping the saved value")));
+});
+
+test("an older cached CPI payload cannot replay a substituted series", () => {
+  const provenance = {
+    association_definition: { calculation: catalog.bindings.clothing },
+    freshness: { observationSeries: "CUUR0000SA0" },
+  };
+  assert.equal(hasSubstitutedCpiObservation({ observations: [{ provenance }] }), true);
+  provenance.freshness.observationSeries = catalog.bindings.clothing.series;
+  assert.equal(hasSubstitutedCpiObservation({ observations: [{ provenance }] }), false);
+});
+
+test("General CPI uses an independent signed anchor and exact cent rounding", () => {
+  const general = association({
+    table_name: "choices",
+    column_name: "balance_change",
+    effective_cents: -105,
+    definition: {
+      contract: "numerical-provider-v1",
+      kind: "general-cpi",
+      key: "general-cpi",
+      calculation: { source: "cpi", series: "CUUR0000SA0" },
+    },
+    context: { cpi_anchor: { price_cents: -100, index: 100, period: "2026-09" } },
+  });
+  const input = {
+    ...numerical,
+    observations: { CUUR0000SA0: [{ period: "2026-10", value: 105.5 }] },
+  };
+  const run = (a, data = input) =>
+    maintenancePayload(state([a]), data, "operation", () => "observation");
+  assert.equal(run(general).payload.observations[0].value_cents, -106);
+  assert.equal(run({ ...general, effective_cents: -106 }).plan.publish, false);
+  assert.equal(run({ ...general, status: "paused" }).payload.observations.length, 0);
+  assert.equal(run(general, numerical).payload.observations.length, 0);
+  const tuition = {
+    ...general,
+    definition: {
+      ...general.definition,
+      key: "general-cpi-SEEB",
+      calculation: { source: "cpi", series: "CUUR0000SEEB" },
+    },
+  };
+  assert.equal(run(tuition).payload.observations.length, 0);
+  assert.equal(run(tuition, {
+    ...input,
+    observations: {
+      ...input.observations,
+      CUUR0000SEEB: [{ period: "2026-10", value: 120 }],
+    },
+  }).payload.observations[0].value_cents, -120);
+  const pending = {
+    ...general,
+    effective_cents: -100,
+    context: { cpi_anchor: { price_cents: -100, index: null, period: null } },
+  };
+  const first = run(pending);
+  assert.equal(first.plan.publish, false);
+  assert.equal(first.payload.observations[0].value_cents, -100);
+  assert.deepEqual(first.payload.observations[0].provenance.general_cpi, {
+    period: "2026-10",
+    value: 105.5,
+  });
+});
+
+test("v2 publication carries the database configuration fingerprint", () => {
+  const snapshot = {
+    ...state([association()]),
+    contract: "cms-numerical-v2",
+    configuration_fingerprint: "76b8fd5f65255b2cd0171f387a66e343",
+  };
+  delete snapshot.association_revision;
+  const { payload, plan } = maintenancePayload(snapshot, numerical, "operation", () => "observation");
+  assert.equal(plan.configurationFingerprint, snapshot.configuration_fingerprint);
+  assert.equal(payload.contract, snapshot.contract);
+  assert.equal(payload.configuration_fingerprint, snapshot.configuration_fingerprint);
+  assert.equal("association_revision" in payload, false);
+  assert.equal(payload.observations[0].value_cents, 1500);
 });

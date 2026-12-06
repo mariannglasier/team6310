@@ -1,4 +1,7 @@
-import { NumericalFieldPanel, type NumericalControls } from './NumericalUpdates'
+import {
+  NumericalAmountField,
+  type NumericalControls,
+} from './NumericalUpdates'
 import { useEffect, useState } from 'react'
 import { Button } from '../../../components/ui/Button'
 import { DeleteControl } from '../../../components/ui/DeleteControl'
@@ -130,7 +133,9 @@ export function JobEditor({
     payload: string
     id: string
   } | null>(null)
-  const [recovering, setRecovering] = useState(false)
+  const [recovering, setRecovering] = useState<{ savedId?: string } | null>(
+    null,
+  )
   const [validation, setValidation] = useState('')
   const [removing, setRemoving] = useState<{
     job: CmsJob
@@ -140,7 +145,7 @@ export function JobEditor({
   const [deleteError, setDeleteError] = useState('')
   const dirty =
     !!draft &&
-    (recovering ||
+    (recovering !== null ||
       JSON.stringify(draft.input) !== JSON.stringify(draft.initial))
   useEffect(() => {
     onDirtyChange(dirty)
@@ -155,7 +160,7 @@ export function JobEditor({
       revision: loaded.workspace.revision,
     })
     setRequest(null)
-    setRecovering(false)
+    setRecovering(null)
     setValidation('')
     if (clear) onEdit()
   }
@@ -273,6 +278,34 @@ export function JobEditor({
                   return
                 }
                 void perform(async () => {
+                  if (recovering) {
+                    const loaded = await readCmsDraft(
+                      content.workspace.version_id,
+                    )
+                    if (loaded.workspace.revision !== draft.revision) {
+                      const id = recovering.savedId ?? draft.job?.job_id
+                      await onSaved(
+                        loaded,
+                        recovering.savedId
+                          ? 'Saved and reloaded from the database.'
+                          : 'Draft reloaded. Check whether your changes were saved before making them again.',
+                      )
+                      const item = loaded.jobs?.find(
+                        (item) => item.job_id === id,
+                      )
+                      if (item) edit(item, loaded, false)
+                      else {
+                        setDraft(null)
+                        setRecovering(null)
+                        setRequest(null)
+                      }
+                      return
+                    }
+                    if (recovering.savedId)
+                      throw new Error(
+                        'The saved revision could not be loaded. Check again shortly.',
+                      )
+                  }
                   const payload = JSON.stringify([
                     content.workspace.version_id,
                     draft.revision,
@@ -295,10 +328,10 @@ export function JobEditor({
                     )
                   } catch (failure) {
                     if (failure instanceof CmsJobSaveUncertain)
-                      setRecovering(true)
+                      setRecovering({})
                     throw failure
                   }
-                  setRecovering(true)
+                  setRecovering({ savedId: saved.job_id })
                   let loaded: CmsContent
                   try {
                     loaded = await readCmsDraft(content.workspace.version_id)
@@ -309,7 +342,7 @@ export function JobEditor({
                     await onSaved(loaded)
                   } catch {
                     throw new Error(
-                      'The job save may have completed, but it could not be reloaded. Retry Save Changes to recover the same request before editing further.',
+                      'The job save may have completed, but it could not be reloaded. Use Check save to reload the draft.',
                     )
                   }
                   edit(
@@ -322,7 +355,7 @@ export function JobEditor({
             >
               <div className="cms-save-controls">
                 <Button type="submit" loading={busy}>
-                  Save Changes
+                  {recovering ? 'Check save' : 'Save Changes'}
                 </Button>
                 <div className="cms-save-status">
                   <span
@@ -346,12 +379,12 @@ export function JobEditor({
               )}
               {recovering && (
                 <p>
-                  Retry Save Changes to confirm the saved content before editing
-                  further, or reload the draft.
+                  Check save to reload the draft and resolve the result before
+                  editing further.
                 </p>
               )}
               <fieldset
-                disabled={busy || recovering}
+                disabled={busy || recovering !== null}
                 className="cms-editor-fields"
               >
                 {[
@@ -430,6 +463,36 @@ export function JobEditor({
                               ))}
                             </SelectField>
                           )
+                        if (field.key === 'median_hourly_wage')
+                          return (
+                            <NumericalAmountField
+                              {...common}
+                              key={field.key}
+                              inputMode="decimal"
+                              controls={
+                                numerical
+                                  ? {
+                                      ...numerical,
+                                      disabled:
+                                        numerical.disabled || dirty || busy,
+                                      onSaved: async (loaded, message) => {
+                                        const item = loaded.jobs?.find(
+                                          (item) =>
+                                            item.job_id === draft.job?.job_id,
+                                        )
+                                        if (item) edit(item, loaded, false)
+                                        await onSaved(loaded, message)
+                                      },
+                                    }
+                                  : undefined
+                              }
+                              row={draft.job?.job_id ?? null}
+                              destination={{
+                                table: 'jobs',
+                                column: 'median_hourly_wage',
+                              }}
+                            />
+                          )
                         return 'multiline' in field ? (
                           <TextAreaField {...common} key={field.key} rows={3} />
                         ) : (
@@ -465,28 +528,6 @@ export function JobEditor({
                             )}
                           </div>
                         </div>
-                        {numerical && (
-                          <NumericalFieldPanel
-                            key={draft.job?.job_id ?? 'new-job'}
-                            initiallyOpen
-                            controls={{
-                              ...numerical,
-                              disabled: numerical.disabled || dirty || busy,
-                              onSaved: async (loaded, message) => {
-                                const item = loaded.jobs?.find(
-                                  (item) => item.job_id === draft.job?.job_id,
-                                )
-                                if (item) edit(item, loaded, false)
-                                await onSaved(loaded, message)
-                              },
-                            }}
-                            row={draft.job?.job_id ?? null}
-                            destination={{
-                              table: 'jobs',
-                              column: 'median_hourly_wage',
-                            }}
-                          />
-                        )}
                       </div>
                     )}
                   </section>
@@ -536,11 +577,11 @@ export function JobEditor({
                 const loaded = await readCmsDraft(content.workspace.version_id)
                 await onSaved(loaded, 'Job deleted.')
                 setDraft(null)
-                setRecovering(false)
+                setRecovering(null)
                 setRemoving(null)
               } catch (failure) {
                 setDeleteError(
-                  `${failure instanceof Error ? failure.message : 'Unable to confirm deletion.'} Retrying Delete job uses the same request; your form is retained.`,
+                  `${failure instanceof Error ? failure.message : 'Unable to confirm deletion.'} If the result is unclear, reload the draft to check whether the job is still there.`,
                 )
               }
             })

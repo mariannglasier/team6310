@@ -417,3 +417,6 @@ enabled = true
 
 [functions.refresh-game-data]
 verify_jwt = false
+
+[functions.preview-scenario-fact]
+verify_jwt = false
