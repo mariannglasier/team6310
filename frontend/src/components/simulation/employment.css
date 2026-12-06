@@ -333,8 +333,23 @@
   padding: 8px;
   margin-block: 8px;
 }
-.employment-preparation > p {
+.empowerment-center-description {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   flex: 1 1 280px;
+  min-width: 0;
+}
+.empowerment-center-description img {
+  flex: 0 0 auto;
+  width: clamp(2.5rem, 8vw, 3.25rem);
+  height: auto;
+  border-radius: 4px;
+}
+.empowerment-center-description p {
+  margin: 0;
+}
+.employment-preparation .empowerment-center-description p {
   margin: 0;
   font-size: 12px;
   line-height: 1.4;

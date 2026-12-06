@@ -1,3 +1,4 @@
+import { ConsequenceDialog } from '../../components/simulation/ConsequenceDialog'
 import {
   useCallback,
   useEffect,
@@ -24,7 +25,12 @@ import {
   ScenarioFactCards,
   ScenarioFacts,
 } from '../../components/simulation/ScenarioFacts'
-import { gameplayText, scenarioDescription } from '../../lib/gameplayText'
+import {
+  cacPreparationLabel,
+  gameplayText,
+  scenarioDescription,
+} from '../../lib/gameplayText'
+import { EmpowermentCenterDescription } from '../../components/simulation/EmpowermentCenterDescription'
 import { cacInterviewClothingLabel } from '../../state/employmentWalkthrough'
 import { Button, ButtonLink } from '../../components/ui/Button'
 import { SelectField, TextField } from '../../components/ui/FormFields'
@@ -49,6 +55,7 @@ import { GroupChoicePrice } from './GroupChoicePrice'
 import {
   GroupBillBallot,
   GroupBillResults,
+  GroupBillReceipts,
   GroupOverdueBills,
   GroupUpcomingExpenses,
 } from './GroupBills'
@@ -271,7 +278,10 @@ function GroupEmploymentOptions({
           <strong>
             {session.roundType === 'clothing' && option.optionId === 'cac'
               ? cacInterviewClothingLabel
-              : option.text}
+              : session.roundType === 'preparation' &&
+                  option.optionId === 'prepare'
+                ? cacPreparationLabel
+                : option.text}
             {session.selectedEmploymentOption === option.optionId &&
               session.roundState === 'voting' && (
                 <span className="employment-selected"> · Selected</span>
@@ -324,9 +334,7 @@ function GroupEmploymentRound({
     return (
       <>
         <h1 id="page-heading">Prepare for the job search.</h1>
-        <p className="group-lead">
-          Vote whether the household will join CAC Adult Education classes.
-        </p>
+        <EmpowermentCenterDescription />
         <GroupEmploymentOptions
           session={session}
           busy={busy}
@@ -492,6 +500,7 @@ function GroupScenarioShell({
                   ? `${session.sessionId}:${session.currentDay}`
                   : undefined
               }
+              missedDays={session.lastPaycheckMissedDays}
               income={
                 session.lastPayday === session.currentDay
                   ? parseUsdCents(
@@ -501,6 +510,17 @@ function GroupScenarioShell({
                   : usdCents(0)
               }
             />
+            {session.cacAssistanceBalance != null && (
+              <div className="finance-assistance">
+                <span className="finance-label">CAC financial assistance</span>
+                <BalanceDisplay
+                  balance={groupMoney(session.cacAssistanceBalance)}
+                  label="CAC financial assistance"
+                  income={usdCents(0)}
+                  animateDecrease
+                />
+              </div>
+            )}
             <span>Weekly pay: {weeklyPay(session.weeklyIncome)}</span>
             <span>
               {session.cacSupportEnabled
@@ -864,17 +884,23 @@ export function HostPage() {
     const popup = session.popup
     return (
       <GroupScenarioShell session={session} role="host">
-        <section className="group-scenario-content" key={popup.id}>
-          <h1 id="page-heading">An unexpected event</h1>
-          <p>{popup.description}</p>
-          {error && <p role="alert">{error}</p>}
-          <Button
-            loading={busy}
-            onClick={() => void control(`popup:${popup.id}`)}
-          >
-            Continue
-          </Button>
+        <section className="group-scenario-content">
+          {session.question ? (
+            <GroupScenarioRound session={session} />
+          ) : (
+            <h1 id="page-heading">Day {session.currentDay}</h1>
+          )}
         </section>
+        <ConsequenceDialog
+          key={popup.id}
+          description={popup.description}
+          busy={busy}
+          disabled={stale}
+          onContinue={() => void control(`popup:${popup.id}`)}
+        >
+          {error && <p role="alert">{error}</p>}
+          {stale && <GroupConnectionNotice />}
+        </ConsequenceDialog>
       </GroupScenarioShell>
     )
   }
@@ -901,6 +927,7 @@ export function HostPage() {
               {session.activeBill ? (
                 <GroupBillBallot
                   bill={session.activeBill}
+                  assistance={session.cacAssistanceBalance}
                   currentDay={session.currentDay}
                   acceptingVotes={false}
                 />
@@ -921,6 +948,12 @@ export function HostPage() {
               )}
             </>
           }
+          {(session.activeBill || !session.isBillDay) && (
+            <GroupBillReceipts
+              bills={session.resolvedBills ?? []}
+              day={session.currentDay}
+            />
+          )}
           <GroupRoundDebrief session={session} />
           {!session.activeBill &&
             !session.scenarioReceipt?.endsRun &&
@@ -1392,12 +1425,20 @@ export function JoinPage() {
     if (session.popup) {
       return (
         <GroupScenarioShell session={session} role="participant">
-          <section className="group-scenario-content" key={session.popup.id}>
-            <h1 id="page-heading">An unexpected event</h1>
-            <p>{session.popup.description}</p>
+          <section className="group-scenario-content">
+            {session.question ? (
+              <GroupScenarioRound session={session} />
+            ) : (
+              <h1 id="page-heading">Day {session.currentDay}</h1>
+            )}
+          </section>
+          <ConsequenceDialog
+            key={session.popup.id}
+            description={session.popup.description}
+          >
             <p role="status">Waiting for the host to continue.</p>
             {stale && <GroupConnectionNotice />}
-          </section>
+          </ConsequenceDialog>
         </GroupScenarioShell>
       )
     }
@@ -1421,6 +1462,7 @@ export function JoinPage() {
                   <>
                     <GroupBillBallot
                       bill={session.activeBill}
+                      assistance={session.cacAssistanceBalance}
                       currentDay={session.currentDay}
                       acceptingVotes={session.acceptingVotes && !busy && !stale}
                       onVote={(choice) => void voteBill(choice)}
@@ -1448,6 +1490,12 @@ export function JoinPage() {
                         ? undefined
                         : (choiceId) => void vote(choiceId)
                     }
+                  />
+                )}
+                {(session.activeBill || !session.isBillDay) && (
+                  <GroupBillReceipts
+                    bills={session.resolvedBills ?? []}
+                    day={session.currentDay}
                   />
                 )}
                 {session.roundState === 'voting' && (

@@ -24,6 +24,7 @@ export interface WalkthroughJob {
   readonly job: Job
 }
 export interface Entry {
+  readonly missedDays?: number
   readonly day: number
   readonly text: string
   readonly change: UsdCents

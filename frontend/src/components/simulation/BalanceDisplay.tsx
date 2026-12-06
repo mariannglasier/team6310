@@ -7,23 +7,37 @@ export function BalanceDisplay({
   balance,
   incomeKey,
   income,
+  missedDays,
+  label = 'Current balance',
+  animateDecrease = false,
 }: {
   balance: UsdCents | null
   incomeKey?: string
   income: UsdCents
+  missedDays?: number | string | null
+  label?: string
+  animateDecrease?: boolean
 }) {
   const [shown, setShown] = useState(balance)
   const [notification, setNotification] = useState<{
     key: string
     amount: UsdCents
+    detail?: string
   } | null>(null)
   const previous = useRef(balance)
   const announced = useRef<string | undefined>(undefined)
+  const days = Number(missedDays)
+  const incomeDetail =
+    Number.isFinite(days) && days > 0
+      ? `-${days} ${days === 1 ? 'day' : 'days'}`
+      : undefined
   useEffect(() => {
     const payday = incomeKey !== undefined && announced.current !== incomeKey
-    if (payday) announced.current = incomeKey
     const from =
       payday && balance !== null ? balance - income : previous.current
+    const animateChange =
+      payday ||
+      (animateDecrease && from !== null && balance !== null && balance < from)
     previous.current = balance
     const reduced = window.matchMedia?.(
       '(prefers-reduced-motion: reduce)',
@@ -35,23 +49,32 @@ export function BalanceDisplay({
       start ??= time
       const progress = Math.min((time - start) / 900, 1)
       setShown(
-        balance !== null && from !== null && payday && !reduced
+        balance !== null && from !== null && animateChange && !reduced
           ? usdCents(Math.round(from + (balance - from) * progress))
           : balance,
       )
-      if (payday && firstFrame)
-        setNotification({ key: incomeKey, amount: income })
-      if (progress < 1 && payday && !reduced)
+      if (payday && firstFrame) {
+        announced.current = incomeKey
+        setNotification({
+          key: incomeKey,
+          amount: income,
+          detail: incomeDetail,
+        })
+      }
+      if (progress < 1 && animateChange && !reduced)
         frame = requestAnimationFrame(animate)
     }
     frame = requestAnimationFrame(animate)
-    const timer = window.setTimeout(() => setNotification(null), 2400)
     return () => {
       cancelAnimationFrame(frame)
-      clearTimeout(timer)
     }
-  }, [balance, incomeKey, income])
-  const visible = incomeKey ? shown : balance
+  }, [balance, incomeKey, income, incomeDetail, animateDecrease])
+  useEffect(() => {
+    if (!notification) return
+    const timer = window.setTimeout(() => setNotification(null), 2400)
+    return () => window.clearTimeout(timer)
+  }, [notification])
+  const visible = incomeKey || animateDecrease ? shown : balance
   return (
     <>
       <strong
@@ -59,7 +82,7 @@ export function BalanceDisplay({
         aria-label={
           balance === null
             ? 'Balance unavailable'
-            : `Current balance ${formatUsd(balance)}`
+            : `${label} ${formatUsd(balance)}`
         }
       >
         <span aria-hidden="true">
@@ -69,7 +92,7 @@ export function BalanceDisplay({
       <span className="sr-only" aria-live="polite">
         {balance === null
           ? 'Balance unavailable'
-          : `Current balance ${formatUsd(balance)}`}
+          : `${label} ${formatUsd(balance)}`}
       </span>
       {notification !== null && (
         <p
@@ -78,6 +101,9 @@ export function BalanceDisplay({
           role="status"
         >
           +{formatUsd(notification.amount)} received
+          {notification.detail && (
+            <span className="finance-income-detail">{notification.detail}</span>
+          )}
         </p>
       )}
     </>

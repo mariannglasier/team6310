@@ -2,7 +2,13 @@
 
 Main bill events show their stored descriptions. Activating a bill option immediately saves the decision and opens its receipt and facts. Pending actions remain locked against duplicate activation. Continue remains available after the saved recap.
 
-For now, CAC-enabled individual runs can use CAC assistance to pay any due or overdue bill in full, including incurred late fees, with no change to their cash balance. The server records the settled occurrence and the use of CAC assistance. The authorization and departure guards apply to these payments.
+New CAC-mode runs have a separate financial assistance balance. Staff set the starting amount for each persona in the CMS draft and publish it with the edition. The initial amounts are Alex $900, Jordan $1,300, Patricia $900, and Sofia $800. Individual runs snapshot the amount when CAC mode is confirmed. Group sessions snapshot it when the household is selected. Previously started CAC runs keep their original bill rules.
+
+Pay bill charges cash. Use CAC support applies assistance first and charges cash for the remaining amount, including any incurred late fee. If the chosen option cannot settle the bill, both balances stay unchanged and the bill remains unpaid. Individual players can Ignore and continue. Facilitators can reopen voting. A payment that leaves cash at exactly $0 succeeds. Assistance reaches $0 only through bill payments, cannot be replenished, and is omitted from the ending.
+
+Individual cash is stored in `playthroughs.current_balance` and group cash in `group_sessions.shared_balance`. Each table separately stores its assistance balance. The server commits the bill, the cash charge, and the assistance used in one transaction. Receipts report the split, and spending totals count cash charges.
+
+The hosted schema changes are recorded in [CAC financial assistance](../supabase/migrations/20261206131345_cac_financial_assistance.sql) and [group CAC setup](../supabase/migrations/20261206131528_initialize_group_cac_assistance_at_setup.sql). The [group payment regression](../supabase/tests/group-cac-financial-assistance.sql) runs against published test content and rolls back its fixtures.
 
 ## Configured schedule for new individual runs
 
@@ -25,8 +31,8 @@ recurrence means one-time. Each run snapshots occurrences through Day 30 into
 Bills cannot be prepaid. Pay settles one occurrence in full when affordable;
 insufficient funds changes neither cash nor run status and leaves Ignore available.
 Ignore immediately incurs one fixed fee, without deducting cash. Overdue bills can
-be settled later. Principal and fee remain separate; partial payments, interest and
-CAC bill assistance are excluded. Multiple due bills have independent controls.
+be settled later. Principal and fee remain separate. Every successful payment
+settles the full amount due. Multiple due bills have independent controls.
 
 Bills and ordinary scenarios cannot occupy the same major-interaction day. Bills
 may follow the existing employment sequence on Days 2 and 3 at the `day` stage;

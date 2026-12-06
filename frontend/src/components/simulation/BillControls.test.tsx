@@ -57,7 +57,7 @@ it('keeps simultaneous bills independent and prevents departure before each is r
   )
   expect(action).toHaveBeenCalledOnce()
   expect(
-    screen.queryByRole('button', { name: /Use CAC assistance/ }),
+    screen.queryByRole('button', { name: /Use CAC financial assistance/ }),
   ).toBeNull()
   expect(screen.getAllByText(bill.description!)).toHaveLength(2)
   expect(action).toHaveBeenCalledWith('rent', 'ignore')
@@ -120,7 +120,7 @@ it('lets a CAC household settle a bill and shows a zero-dollar cash change', asy
   const { rerender } = render(view(supported))
   await userEvent.click(
     screen.getByRole('button', {
-      name: 'Use CAC assistance to pay Fixture rent',
+      name: 'Use CAC financial assistance to pay Fixture rent',
     }),
   )
   expect(action).toHaveBeenCalledWith('rent', 'cac')
@@ -138,12 +138,52 @@ it('lets a CAC household settle a bill and shows a zero-dollar cash change', asy
     }),
   )
   const receipt = screen.getByLabelText('Decision receipt')
-  expect(receipt).toHaveTextContent('Use CAC assistance to pay the bill')
+  expect(receipt).toHaveTextContent('Use CAC financial assistance')
   expect(receipt).toHaveTextContent('CASH CHANGE$0.00')
   expect(
     screen.getByRole('button', { name: 'Continue to next day' }),
   ).toBeEnabled()
 })
+it('shows the cash and assistance split and disables assistance on the next bill', () => {
+  render(
+    <DueBillsPanel
+      snapshot={{
+        ...snapshot,
+        run: {
+          ...snapshot.run,
+          supportEnabled: true,
+          cacAssistanceBalance: usdCents(0),
+        },
+        items: [
+          {
+            ...bill,
+            paidAt: '2026-12-06',
+            paidWithCac: true,
+            cacAssistanceUsed: usdCents(7500),
+            paymentBalanceAfter: usdCents(0),
+          },
+          snapshot.items[1],
+        ],
+      }}
+      onAction={vi.fn()}
+      busy={false}
+      onContinue={vi.fn()}
+    />,
+  )
+  const receipt = screen.getByLabelText('Decision receipt')
+  expect(receipt).toHaveTextContent('CHARGED-$25.00')
+  expect(receipt).toHaveTextContent('CAC ASSISTANCE USED$75.00')
+  expect(receipt).toHaveTextContent('BALANCE AFTER$0.00')
+  expect(
+    screen.getByRole('button', {
+      name: 'Use CAC financial assistance to pay Fixture utility',
+    }),
+  ).toBeDisabled()
+  expect(
+    screen.getByRole('button', { name: 'Pay Fixture utility' }),
+  ).toBeEnabled()
+})
+
 it('shows full overdue settlements and disables payment outside the playable day stage', () => {
   const overdue = {
     ...snapshot,
@@ -189,7 +229,10 @@ it('hides the entire Overdue section when no unpaid ignored bills remain', () =>
     within(section).getByRole('heading', { name: 'Overdue' }),
   ).toBeInTheDocument()
   expect(section.querySelector('.finance-bill-icon svg')).toBeNull()
-  expect(within(section).queryByText(/Due Day/)).toBeNull()
+  expect(within(section).getByText('Due Day 2')).toBeVisible()
+  expect(section.querySelector('.finance-expense-leading')).toContainElement(
+    within(section).getByRole('button', { name: 'Pay Fixture rent' }),
+  )
   expect(section.querySelector('.finance-expense-amount')).toHaveTextContent(
     '$105.00',
   )
@@ -202,7 +245,15 @@ it('hides the entire Overdue section when no unpaid ignored bills remain', () =>
     <OverdueBills
       snapshot={{
         ...snapshot,
-        items: [{ ...bill, ignoredAt: '2026-11-08', paidAt: '2026-11-09' }],
+        run: { ...snapshot.run, currentDay: 3 },
+        items: [
+          {
+            ...bill,
+            ignoredAt: '2026-11-08',
+            paidAt: '2026-11-09',
+            paidDay: 3,
+          },
+        ],
       }}
       onAction={vi.fn()}
       busy={false}
