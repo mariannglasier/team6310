@@ -294,6 +294,16 @@ Identifies a complete edition of game content and publication metadata.
 
 Supabase authentication supplies the user entity referenced by `group_sessions.facilitator_user_id` and `content_versions.created_by`. This model only documents the referenced `id` (proposed/expected UUID target); authentication fields are outside the supplied ERD and plan. Neither source associates a player account with a playthrough.
 
+### `cac_edition_facts` (edition-scoped CAC statistics)
+
+Proposed and implemented in `supabase/migrations/20261206050000_cac_edition_facts.sql` (applied to hosted December 6, 2026).
+Primary key `(version_id, service_key, fact_key, reporting_year)`; columns `fact_title`, `value`, `unit`,
+`last_updated_at`, `last_updated_by`. Rows belong to one edition and are frozen when it is published. An
+edition without rows reads the shared registry in `cac_services` / `cac_service_facts`. Publishing an edition with rows
+mirrors its new or changed values into the registry and stamps `last_updated_at` / `last_updated_version_id` (migration
+`20261206060000_cac_registry_mirror.sql`). See
+[CMS CAC facts](cms-cac-facts.md).
+
 ## 3. Relationships
 
 Parent-side cardinalities describe the plan's intended design. Except for explicitly optional fields, child participation is unresolved because FK nullability is not specified. A parent being able to have many children does not establish a minimum child count.
