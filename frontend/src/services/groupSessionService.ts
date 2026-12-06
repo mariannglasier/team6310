@@ -20,6 +20,7 @@ export interface GroupSession {
   totalQuestionCount: number
   roundDeadline: string | null
   acceptingVotes: boolean
+  emptyRevealedBallot?: boolean
   selectedChoiceId: string | null
   voteCount: number
   question: GroupQuestion | null
@@ -131,6 +132,9 @@ export interface GroupJob {
   hoursPerWeek: number
   weeklyGrossIncome: number | string
   voteCount: number | null
+  eligible?: boolean
+  needsEnglishSkills?: boolean | null
+  needsComputerSkills?: boolean | null
 }
 export interface GroupParticipant {
   participantId: string
@@ -245,6 +249,7 @@ async function request(
     totalQuestionCount: data.totalQuestionCount ?? 0,
     roundDeadline: data.roundDeadline ?? null,
     acceptingVotes: data.acceptingVotes ?? false,
+    emptyRevealedBallot: data.emptyRevealedBallot === true,
     selectedChoiceId: data.selectedChoiceId ?? null,
     voteCount: data.voteCount ?? 0,
     question: currentQuestion,
@@ -352,7 +357,8 @@ export const groupSessionService = {
     }),
   control: (
     sessionId: string,
-    action: 'start' | 'end_voting' | 'next' | 'close' | `popup:${string}`,
+    action:
+      'start' | 'end_voting' | 'reopen' | 'next' | 'close' | `popup:${string}`,
   ) =>
     request('control_group_session', {
       p_session_id: sessionId,

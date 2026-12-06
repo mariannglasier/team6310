@@ -9,6 +9,13 @@ import {
 } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { PageSection } from '../../components/ui/PageSection'
+import { FinanceTimeline } from '../../components/simulation/FinancialTracking'
+import { BalanceDisplay } from '../../components/simulation/BalanceDisplay'
+import { parseUsdCents } from '../../services/contentService'
+import { usdCents } from '../../types/domain'
+import { DecisionRecap } from '../../components/simulation/DecisionRecap'
+import { RadioGroup } from '../../components/ui/RadioGroup'
+import { JobPosting } from '../../components/simulation/JobBoard'
 import { ScenarioFacts } from '../../components/simulation/ScenarioFacts'
 import { scenarioDescription } from '../../lib/gameplayText'
 import { cacInterviewClothingLabel } from '../../state/employmentWalkthrough'
@@ -167,48 +174,47 @@ function GroupJobBoard({
 }) {
   return (
     <div className="employment-board" role="group" aria-label="Available jobs">
-      {session.jobs?.length === 0 && (
+      {session.jobs && !session.jobs.some((job) => job.eligible !== false) && (
         <p>No jobs are available for this household right now.</p>
       )}
       <div className="employment-board__postings">
-        {session.jobs?.map((job) => (
-          <button
-            type="button"
-            key={job.jobId}
-            className="employment-posting"
-            aria-pressed={session.selectedJobId === job.jobId}
-            disabled={
-              !onVote ||
-              !session.acceptingVotes ||
-              busy ||
-              (session.employmentAttempt === 2 &&
-                session.winningJobId === job.jobId)
-            }
-            onClick={() => onVote?.(job.jobId)}
-          >
-            <span className="employment-posting__pin" aria-hidden="true" />
-            <span className="employment-posting__status">
-              {session.roundState === 'results'
-                ? formatVoteTally(job.voteCount ?? 0, session.voteCount)
-                : session.employmentAttempt === 2 &&
-                    session.winningJobId === job.jobId
-                  ? 'Already interviewed'
-                  : session.selectedJobId === job.jobId
-                    ? 'Selected'
-                    : 'Now hiring'}
-            </span>
-            <strong className="employment-posting__title">{job.title}</strong>
-            <strong className="employment-posting__income">
-              {weeklyPay(job.weeklyGrossIncome)} / week
-            </strong>
-            <span>{job.hoursPerWeek} hours per week</span>
-            {job.description && (
-              <span className="employment-posting__description">
-                {job.description}
-              </span>
-            )}
-          </button>
-        ))}
+        {session.jobs?.map((job) => {
+          const interviewed =
+            session.employmentAttempt === 2 &&
+            session.roundState === 'voting' &&
+            session.winningJobId === job.jobId
+          const eligible = job.eligible !== false && !interviewed
+          const selected = session.selectedJobId === job.jobId
+          return (
+            <JobPosting
+              key={job.jobId}
+              title={job.title}
+              description={job.description}
+              hoursPerWeek={job.hoursPerWeek}
+              weeklyPay={weeklyPay(job.weeklyGrossIncome)}
+              needsEnglishSkills={job.needsEnglishSkills}
+              needsComputerSkills={job.needsComputerSkills}
+              eligible={eligible}
+              selected={selected}
+              status={
+                eligible
+                  ? session.roundState === 'results'
+                    ? formatVoteTally(job.voteCount ?? 0, session.voteCount)
+                    : selected
+                      ? 'Selected'
+                      : 'Now hiring'
+                  : session.employmentAttempt === 2
+                    ? 'Unavailable for this application'
+                    : 'Qualifications not met'
+              }
+              onChoose={
+                onVote && session.acceptingVotes && !busy
+                  ? () => onVote(job.jobId)
+                  : undefined
+              }
+            />
+          )
+        })}
       </div>
     </div>
   )
@@ -335,6 +341,56 @@ function GroupEmploymentRound({
   )
 }
 
+function GroupScenarioRound({
+  session,
+  onVote,
+}: {
+  session: GroupSession
+  onVote?: (choiceId: string) => void
+}) {
+  const question = session.question
+  if (!question) return null
+  return (
+    <>
+      <DecisionRecap
+        headingId="page-heading"
+        title={question.title}
+        description={scenarioDescription(
+          question.description,
+          session.cacSupportEnabled === true,
+        )}
+        day={session.currentDay}
+      />
+      <div className="employment-controls scenario-choice-controls">
+        <RadioGroup
+          label={onVote ? 'Your vote' : 'Group choices'}
+          name="group-scenario-choice"
+          value={session.selectedChoiceId}
+          disabled={!onVote || !session.acceptingVotes}
+          onChange={(choiceId) => onVote?.(choiceId)}
+          options={question.choices.map((choice) => ({
+            value: choice.choiceId,
+            label: choice.text,
+            description: (
+              <>
+                <GroupChoicePrice
+                  balanceChange={choice.balanceChange}
+                  upfrontCost={choice.upfrontCost}
+                />
+                {choice.voteCount !== null && (
+                  <span>
+                    {formatVoteTally(choice.voteCount, session.voteCount)}
+                  </span>
+                )}
+              </>
+            ),
+          }))}
+        />
+      </div>
+    </>
+  )
+}
+
 function GroupScenarioShell({
   session,
   role,
@@ -345,127 +401,113 @@ function GroupScenarioShell({
   children: ReactNode
 }) {
   return (
-    <div className="group-scenario-stage">
-      <div className="financial-tracking group-scenario-tracking">
-        <ol className="finance-timeline" aria-label="Group question progress">
-          {Array.from({ length: 30 }, (_, index) => index + 1).map(
-            (question) => (
-              <li
-                key={question}
-                aria-current={
-                  session.currentDay === question ? 'step' : undefined
-                }
-                className={
-                  question < session.currentDay ? 'finance-earlier' : undefined
-                }
-              >
-                <span>{question}</span>
-              </li>
-            ),
-          )}
-        </ol>
-        <div className="finance-layout">
-          <aside className="finance-sidebar" aria-label="Group session profile">
-            <section className="finance-household">
-              <span className="finance-label">
-                {role === 'host' ? 'Facilitator view' : 'Your household'}
-              </span>
-              <div className="finance-household-profile">
-                {role === 'participant' && session.householdName && (
-                  <div
-                    className="finance-avatar"
-                    style={{
-                      backgroundColor: avatarTone(session.householdName),
-                    }}
-                  >
-                    <PersonaAvatar
-                      name={session.householdName}
-                      variant="profile"
-                    />
-                  </div>
-                )}
-                <h2>
-                  {role === 'host'
-                    ? 'Group session'
-                    : (session.sharedHouseholdName ??
-                      session.householdName ??
-                      'Household vote')}
-                </h2>
-              </div>
-              <small>Session code: {session.joinCode}</small>
-              <small className="finance-profile-detail">
-                {session.roundType === 'job'
-                  ? 'Before Day 1 · Job board'
-                  : session.roundType === 'preparation'
-                    ? 'Before Day 1 · CAC preparation'
-                    : session.roundType === 'clothing'
-                      ? 'Before Day 1 · Interview'
-                      : `Day ${session.currentDay} of 30`}
-              </small>
-            </section>
-            <section className="finance-money">
-              <span className="finance-label">Shared balance</span>
-              <strong className="group-vote-total">
-                {session.sharedBalance === null
-                  ? 'Pending vote'
-                  : weeklyPay(session.sharedBalance)}
-              </strong>
-              <span>Weekly pay: {weeklyPay(session.weeklyIncome)}</span>
-              <span>
-                {session.cacSupportEnabled
-                  ? 'Playing with CAC support'
-                  : 'Standard mode'}
-              </span>
-              {session.lastPayday === session.currentDay && (
-                <span role="status">
-                  Paycheck deposited:{' '}
-                  {weeklyPay(
-                    session.lastPaycheckAmount ?? session.weeklyIncome,
-                  )}
-                </span>
+    <div className="financial-tracking financial-tracking--preview">
+      <FinanceTimeline
+        displayDay={session.currentDay}
+        firstPayday={session.interviewHired ? 7 : undefined}
+      />
+      <div className="finance-layout">
+        <aside className="finance-sidebar" aria-label="Group session profile">
+          <section className="finance-household">
+            <span className="finance-label">
+              {role === 'host' ? 'Facilitator view' : 'Shared household'}
+            </span>
+            <div className="finance-household-profile">
+              {session.sharedHouseholdName && (
+                <div
+                  className="finance-avatar"
+                  style={{
+                    backgroundColor: avatarTone(session.sharedHouseholdName),
+                  }}
+                >
+                  <PersonaAvatar
+                    name={session.sharedHouseholdName}
+                    variant="profile"
+                  />
+                </div>
               )}
-            </section>
-          </aside>
-          <main className="finance-main stage__panel">
-            <div className="finance-content">{children}</div>
-          </main>
-          <aside className="finance-right" aria-label="Group session details">
-            <section>
-              <h2>Group session</h2>
-              <p className="finance-subtitle">
-                {session.roundState === 'voting'
-                  ? 'Voting is open'
-                  : session.roundState === 'results'
-                    ? 'Voting results'
-                    : 'Session complete'}
-              </p>
-              <VotingCountdown session={session} />
-              <dl className="group-session-details">
-                <div>
-                  <dt>Participants</dt>
-                  <dd>{session.participantCount}</dd>
-                </div>
-                <div>
-                  <dt>Decision time</dt>
-                  <dd>{session.decisionDurationSeconds} seconds</dd>
-                </div>
-                <div>
-                  <dt>Votes received</dt>
-                  <dd>
-                    {session.activeBill?.voteCount ?? session.voteCount}/
-                    {session.participantCount}
-                  </dd>
-                </div>
-              </dl>
-              <GroupUpcomingExpenses session={session} />
-              <small>
-                {role === 'host'
-                  ? 'End voting to reveal results, then advance when the group is ready.'
-                  : 'Your facilitator controls when the group moves to the next question.'}
-              </small>
-            </section>
-          </aside>
+              <h2>{session.sharedHouseholdName ?? 'Group session'}</h2>
+            </div>
+            <small>Session code: {session.joinCode}</small>
+            <small className="finance-profile-detail">
+              {session.roundType === 'job'
+                ? 'Before Day 1 · Job board'
+                : session.roundType === 'preparation'
+                  ? 'Before Day 1 · CAC preparation'
+                  : session.roundType === 'clothing'
+                    ? 'Before Day 1 · Interview'
+                    : `Day ${session.currentDay} of 30`}
+            </small>
+          </section>
+          <section className="finance-money">
+            <span className="finance-label">Shared balance</span>
+            <BalanceDisplay
+              balance={
+                session.sharedBalance === null
+                  ? null
+                  : parseUsdCents(session.sharedBalance, 'Shared balance')
+              }
+              incomeKey={
+                session.lastPayday === session.currentDay
+                  ? `${session.sessionId}:${session.currentDay}`
+                  : undefined
+              }
+              income={
+                session.lastPayday === session.currentDay
+                  ? parseUsdCents(
+                      session.lastPaycheckAmount ?? session.weeklyIncome,
+                      'Paycheck',
+                    )
+                  : usdCents(0)
+              }
+            />
+            <span>Weekly pay: {weeklyPay(session.weeklyIncome)}</span>
+            <span>
+              {session.cacSupportEnabled
+                ? 'Playing with CAC support'
+                : 'Standard mode'}
+            </span>
+          </section>
+        </aside>
+        <div className="finance-main stage__panel">
+          <div className="finance-content">{children}</div>
         </div>
+        <aside className="finance-right" aria-label="Group session details">
+          <section>
+            <h2>Group session</h2>
+            <p className="finance-subtitle">
+              {session.roundState === 'voting'
+                ? 'Voting is open'
+                : session.roundState === 'results'
+                  ? 'Voting results'
+                  : 'Session complete'}
+            </p>
+            <VotingCountdown session={session} />
+            <dl className="group-session-details">
+              <div>
+                <dt>Participants</dt>
+                <dd>{session.participantCount}</dd>
+              </div>
+              <div>
+                <dt>Decision time</dt>
+                <dd>{session.decisionDurationSeconds} seconds</dd>
+              </div>
+              <div>
+                <dt>Votes received</dt>
+                <dd>
+                  {session.activeBill?.voteCount ?? session.voteCount}/
+                  {session.participantCount}
+                </dd>
+              </div>
+            </dl>
+            <GroupUpcomingExpenses session={session} />
+            <small>
+              {role === 'host'
+                ? 'End voting to reveal results, then advance when the group is ready.'
+                : 'Your facilitator controls when the group moves to the next question.'}
+            </small>
+          </section>
+        </aside>
       </div>
     </div>
   )
@@ -590,7 +632,8 @@ export function HostPage() {
   const sessionId = session?.status === 'open' ? session.sessionId : undefined
   const stale = useGroupPolling(sessionId, busy, setSession)
   async function control(
-    action: 'start' | 'end_voting' | 'next' | 'close' | `popup:${string}`,
+    action:
+      'start' | 'end_voting' | 'reopen' | 'next' | 'close' | `popup:${string}`,
     exitToHome = false,
   ) {
     if (!session || busy) return
@@ -657,8 +700,11 @@ export function HostPage() {
                 <p>Participants use the code to join this group.</p>
               </li>
               <li>
-                <strong>Choose a perspective</strong>
-                <p>Participants vote for a household. You set CAC support.</p>
+                <strong>Vote for one shared household</strong>
+                <p>
+                  Participants vote for the household everyone will play as. The
+                  group shares that household’s budget. You set CAC support.
+                </p>
               </li>
               <li>
                 <strong>Make space to reflect</strong>
@@ -768,7 +814,6 @@ export function HostPage() {
     )
   }
   if (session.roundState !== 'lobby') {
-    const question = session.question
     return (
       <GroupScenarioShell session={session} role="host">
         <section
@@ -795,42 +840,14 @@ export function HostPage() {
                   acceptingVotes={false}
                 />
               ) : session.isBillDay ? (
-                <GroupBillResults bills={session.resolvedBills ?? []} />
+                <GroupBillResults
+                  bills={session.resolvedBills ?? []}
+                  day={session.currentDay}
+                />
               ) : session.roundType !== 'scenario' ? (
                 <GroupEmploymentRound session={session} />
               ) : (
-                <>
-                  <h1 id="page-heading">{question?.title}</h1>
-                  <p className="group-lead">
-                    {question?.description &&
-                      scenarioDescription(
-                        question.description,
-                        session.cacSupportEnabled === true,
-                      )}
-                  </p>
-                  <div className="group-vote-options group-decision-cards">
-                    {question?.choices.map((choice) => (
-                      <div
-                        className="employment-choice group-result"
-                        key={choice.choiceId}
-                      >
-                        <strong>{choice.text}</strong>
-                        <GroupChoicePrice
-                          balanceChange={choice.balanceChange}
-                          upfrontCost={choice.upfrontCost}
-                        />
-                        {choice.voteCount !== null && (
-                          <span>
-                            {formatVoteTally(
-                              choice.voteCount,
-                              session.voteCount,
-                            )}
-                          </span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </>
+                <GroupScenarioRound session={session} />
               )}
               {session.roundState === 'voting' && !session.acceptingVotes && (
                 <p role="status">
@@ -867,15 +884,21 @@ export function HostPage() {
             )}
             {session.activeBill && session.roundState === 'results' && (
               <>
-                <Button
-                  loading={busy}
-                  onClick={() => {
-                    if (session.activeBill)
-                      void controlBill(session.activeBill.billId, 'confirm')
-                  }}
-                >
-                  Confirm bill decision
-                </Button>
+                {session.activeBill.voteCount === 0 ? (
+                  <p role="status">
+                    No votes were cast. Reopen voting to continue.
+                  </p>
+                ) : (
+                  <Button
+                    loading={busy}
+                    onClick={() => {
+                      if (session.activeBill)
+                        void controlBill(session.activeBill.billId, 'confirm')
+                    }}
+                  >
+                    Confirm bill decision
+                  </Button>
+                )}
                 <Button
                   variant="secondary"
                   disabled={busy}
@@ -893,23 +916,35 @@ export function HostPage() {
                 {session.acceptingVotes ? 'End voting' : 'Reveal results'}
               </Button>
             )}
-            {!session.activeBill && session.roundState === 'results' && (
-              <Button loading={busy} onClick={() => control('next')}>
-                {session.roundType === 'job'
-                  ? 'Continue to clothing decision'
-                  : session.roundType === 'preparation'
-                    ? 'Continue to job board'
-                    : session.roundType === 'clothing'
-                      ? session.employmentStage === 'interview-result'
-                        ? session.interviewHired
-                          ? 'Start Day 1'
-                          : 'Search open jobs'
-                        : 'Show interview result'
-                      : session.currentDay === 30
-                        ? 'Finish month'
-                        : `Continue to Day ${session.currentDay + 1}`}
-              </Button>
+            {session.emptyRevealedBallot && (
+              <>
+                <p role="status">
+                  No votes were cast. Reopen voting to continue.
+                </p>
+                <Button loading={busy} onClick={() => control('reopen')}>
+                  Reopen voting
+                </Button>
+              </>
             )}
+            {!session.activeBill &&
+              session.roundState === 'results' &&
+              !session.emptyRevealedBallot && (
+                <Button loading={busy} onClick={() => control('next')}>
+                  {session.roundType === 'job'
+                    ? 'Continue to clothing decision'
+                    : session.roundType === 'preparation'
+                      ? 'Continue to job board'
+                      : session.roundType === 'clothing'
+                        ? session.employmentStage === 'interview-result'
+                          ? session.interviewHired
+                            ? 'Start Day 1'
+                            : 'Search open jobs'
+                          : 'Show interview result'
+                        : session.currentDay === 30
+                          ? 'Finish month'
+                          : `Continue to Day ${session.currentDay + 1}`}
+                </Button>
+              )}
             {
               <Button
                 variant="secondary"
@@ -958,7 +993,8 @@ export function HostPage() {
             Bring your group together.
           </h1>
           <p className="group-lead">
-            Participants enter this code from Join a Group.
+            Participants enter this code from Join a Group. Everyone will play
+            as the household with the most votes and share its budget.
           </p>
           <div className="group-code">
             <div>
@@ -1299,7 +1335,10 @@ export function JoinPage() {
                     />
                   </>
                 ) : session.isBillDay ? (
-                  <GroupBillResults bills={session.resolvedBills ?? []} />
+                  <GroupBillResults
+                    bills={session.resolvedBills ?? []}
+                    day={session.currentDay}
+                  />
                 ) : session.roundType !== 'scenario' ? (
                   <GroupEmploymentRound
                     session={session}
@@ -1310,52 +1349,14 @@ export function JoinPage() {
                     }
                   />
                 ) : (
-                  <>
-                    <h1 id="page-heading">{session.question?.title}</h1>
-                    <p className="group-lead">
-                      {session.question?.description &&
-                        scenarioDescription(
-                          session.question.description,
-                          session.cacSupportEnabled === true,
-                        )}
-                    </p>
-                    <div className="group-vote-options group-decision-cards">
-                      {session.question?.choices.map((choice) => (
-                        <button
-                          type="button"
-                          className="employment-choice group-vote-option"
-                          key={choice.choiceId}
-                          aria-pressed={
-                            session.selectedChoiceId === choice.choiceId
-                          }
-                          disabled={!session.acceptingVotes || busy || stale}
-                          onClick={() => void vote(choice.choiceId)}
-                        >
-                          <strong>
-                            {choice.text}
-                            {session.selectedChoiceId === choice.choiceId && (
-                              <span className="employment-selected">
-                                {' '}
-                                · Selected
-                              </span>
-                            )}
-                          </strong>
-                          <GroupChoicePrice
-                            balanceChange={choice.balanceChange}
-                            upfrontCost={choice.upfrontCost}
-                          />
-                          {choice.voteCount !== null && (
-                            <span>
-                              {formatVoteTally(
-                                choice.voteCount,
-                                session.voteCount,
-                              )}
-                            </span>
-                          )}
-                        </button>
-                      ))}
-                    </div>
-                  </>
+                  <GroupScenarioRound
+                    session={session}
+                    onVote={
+                      busy || stale
+                        ? undefined
+                        : (choiceId) => void vote(choiceId)
+                    }
+                  />
                 )}
                 {session.roundState === 'voting' && (
                   <p role="status">
@@ -1378,9 +1379,12 @@ export function JoinPage() {
                 <GroupRoundDebrief session={session} />
                 {session.roundState === 'results' && (
                   <p role="status">
-                    {session.activeBill
-                      ? 'Waiting for your facilitator to confirm the bill decision.'
-                      : 'Results are in. Waiting for the facilitator to continue.'}
+                    {session.emptyRevealedBallot ||
+                    session.activeBill?.voteCount === 0
+                      ? 'No votes were cast. Waiting for the facilitator to reopen voting.'
+                      : session.activeBill
+                        ? 'Waiting for your facilitator to confirm the bill decision.'
+                        : 'Results are in. Waiting for the facilitator to continue.'}
                   </p>
                 )}
                 <GroupScenarioFacts session={session} />
@@ -1397,11 +1401,10 @@ export function JoinPage() {
           <div className="group-card group-card--household">
             {stale && <GroupConnectionNotice />}
             <span className="group-badge">Group mode · {session.joinCode}</span>
-            <p className="group-kicker">Vote for a household</p>
-            <h1 id="page-heading">Every household has a story.</h1>
+            <h1 id="page-heading">Vote for a household</h1>
             <p className="group-lead">
-              Choose the household you want the entire group to play. The
-              household with the most votes becomes the shared household.
+              You’re voting for the household everyone will play as. The group
+              will share the budget of the household with the most votes.
             </p>
             {households.status === 'loading' && <p>Loading households…</p>}
             {households.status === 'error' && (
@@ -1429,7 +1432,7 @@ export function JoinPage() {
                 disabled={!session.householdId}
                 onClick={() => void updateSetup(session.householdId, true)}
               >
-                I’m ready →
+                Confirm household vote and mark ready
               </Button>
             </div>
           </div>
@@ -1460,7 +1463,9 @@ export function JoinPage() {
             </p>
             <p>
               You voted for <strong>{session.householdName}</strong>. The
-              group’s household is chosen when gameplay starts.
+              household with the most votes will be revealed when the
+              facilitator starts. Everyone will play as that household and share
+              its budget.
             </p>
             <div className="group-joined-details">
               <p>

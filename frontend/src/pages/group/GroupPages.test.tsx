@@ -112,14 +112,14 @@ test('the host continues the saved popup and sees actual paycheck and weekly pay
     </MemoryRouter>,
   )
   expect(await screen.findByText('Your work schedule changed.')).toBeVisible()
-  expect(screen.queryByText(/Paycheck deposited/)).not.toBeInTheDocument()
+  expect(screen.queryByText('+$300.00 received')).not.toBeInTheDocument()
   expect(screen.getByText('Weekly pay: $500.00')).toBeVisible()
   await user.click(screen.getByRole('button', { name: 'Continue' }))
   expect(groupSessionService.control).toHaveBeenCalledWith(
     session.sessionId,
     'popup:saved-popup',
   )
-  expect(await screen.findByText('Paycheck deposited: $300.00')).toBeVisible()
+  expect(await screen.findByText('+$300.00 received')).toBeVisible()
   expect(screen.getByText('Weekly pay: $500.00')).toBeVisible()
 })
 
@@ -204,6 +204,98 @@ test('the facilitator sees both sides of a tie, a linked fact, and controls adva
   )
 })
 
+test('an empty revealed ballot offers reopening instead of advancing', async () => {
+  const user = userEvent.setup()
+  vi.mocked(groupSessionService.restore).mockResolvedValue({
+    ...session,
+    currentDay: 1,
+    roundState: 'results',
+    emptyRevealedBallot: true,
+  })
+  vi.mocked(groupSessionService.control).mockResolvedValue({
+    ...session,
+    currentDay: 1,
+    roundState: 'voting',
+    acceptingVotes: true,
+  })
+
+  render(
+    <MemoryRouter>
+      <HostPage />
+    </MemoryRouter>,
+  )
+
+  const reopen = await screen.findByRole('button', { name: 'Reopen voting' })
+  expect(screen.queryByRole('button', { name: 'Continue to Day 2' })).toBeNull()
+  await user.click(reopen)
+  expect(groupSessionService.control).toHaveBeenCalledWith(
+    session.sessionId,
+    'reopen',
+  )
+  expect(
+    await screen.findByRole('button', { name: 'End voting' }),
+  ).toBeVisible()
+})
+
+test('group members can see unavailable jobs but can only vote for eligible jobs', async () => {
+  const user = userEvent.setup()
+  const jobSession: GroupSession = {
+    ...session,
+    isHost: false,
+    participantId: 'member',
+    roundState: 'voting',
+    roundType: 'job',
+    acceptingVotes: true,
+    jobs: [
+      {
+        jobId: 'office',
+        title: 'Office assistant',
+        description: null,
+        hoursPerWeek: 40,
+        weeklyGrossIncome: 490,
+        voteCount: null,
+        eligible: false,
+        needsComputerSkills: true,
+      },
+      {
+        jobId: 'stock',
+        title: 'Stock clerk',
+        description: null,
+        hoursPerWeek: 40,
+        weeklyGrossIncome: 400,
+        voteCount: null,
+        eligible: true,
+      },
+    ],
+  }
+  vi.mocked(groupSessionService.join).mockResolvedValue(jobSession)
+  vi.mocked(groupSessionService.voteJob).mockResolvedValue({
+    ...jobSession,
+    selectedJobId: 'stock',
+  })
+  render(
+    <MemoryRouter>
+      <JoinPage />
+    </MemoryRouter>,
+  )
+  await user.type(screen.getByLabelText(/Session code/), session.joinCode)
+  await user.click(screen.getByRole('button', { name: /Join session/ }))
+
+  const locked = await screen.findByRole('button', {
+    name: 'Choose Office assistant',
+  })
+  expect(locked).toBeDisabled()
+  expect(locked).toHaveClass('is-locked')
+  expect(locked).toHaveTextContent('Computer skills required')
+  await user.click(locked)
+  expect(groupSessionService.voteJob).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: 'Choose Stock clerk' }))
+  expect(groupSessionService.voteJob).toHaveBeenCalledWith(
+    session.sessionId,
+    'stock',
+  )
+})
+
 test('shows the next three dated occurrences and drops expired recurring bills', () => {
   const expenseSession: GroupSession = {
     ...session,
@@ -239,9 +331,9 @@ test('shows the next three dated occurrences and drops expired recurring bills',
   expect(
     screen.getAllByRole('listitem').map((item) => item.textContent),
   ).toEqual([
-    'Bus pass$10.00Day 9',
-    'Phone bill$15.00Day 12',
-    'Bus pass$10.00Day 16',
+    'Due Day 9Bus pass$10.00',
+    'Due Day 12Phone bill$15.00',
+    'Due Day 16Bus pass$10.00',
   ])
   rerender(
     <GroupUpcomingExpenses session={{ ...expenseSession, currentDay: 13 }} />,
@@ -249,9 +341,9 @@ test('shows the next three dated occurrences and drops expired recurring bills',
   expect(
     screen.getAllByRole('listitem').map((item) => item.textContent),
   ).toEqual([
-    'Bus pass$10.00Day 16',
-    'Bus pass$10.00Day 23',
-    'Bus pass$10.00Day 30',
+    'Due Day 16Bus pass$10.00',
+    'Due Day 23Bus pass$10.00',
+    'Due Day 30Bus pass$10.00',
   ])
   rerender(
     <GroupUpcomingExpenses session={{ ...expenseSession, currentDay: 24 }} />,
@@ -368,7 +460,7 @@ test('shows the paycheck and lets an enrolled participant vote on the due bill',
   )
   await user.type(screen.getByLabelText(/Session code/), session.joinCode)
   await user.click(screen.getByRole('button', { name: /Join session/ }))
-  expect(await screen.findByText('Paycheck deposited: $300.00')).toBeVisible()
+  expect(await screen.findByText('+$300.00 received')).toBeVisible()
   await user.click(screen.getByRole('button', { name: 'Pay bill' }))
   expect(groupSessionService.voteBill).toHaveBeenCalledWith(
     session.sessionId,
@@ -396,7 +488,7 @@ test('shows the paycheck and lets an enrolled participant vote on the due bill',
   expect(
     screen.getByRole('button', { name: 'Pay bill', pressed: false }),
   ).toBeVisible()
-  expect(screen.getByText('$800.00')).toBeVisible()
+  expect(screen.getByLabelText('Current balance $800.00')).toBeVisible()
 })
 
 test('the facilitator can confirm a winning bill vote and see the resulting balance', async () => {
@@ -432,7 +524,10 @@ test('the facilitator can confirm a winning bill vote and see the resulting bala
     3,
     'confirm',
   )
-  expect(await screen.findByText('Rent · Paid · $500.00')).toBeVisible()
+  expect(await screen.findByText('Bill paid in full.')).toBeVisible()
+  expect(
+    screen.getByRole('complementary', { name: 'Decision receipt' }),
+  ).toHaveTextContent('$500.00')
   expect(screen.getByText('$300.00')).toBeVisible()
   expect(
     screen.getByRole('button', { name: 'Continue to Day 8' }),

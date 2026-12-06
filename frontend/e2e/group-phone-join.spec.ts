@@ -16,6 +16,8 @@ test('phone joins, votes, reconnects and reads group results by keyboard', async
   let joined = false
   let ready = false
   let round: 'lobby' | 'voting' | 'results' = 'lobby'
+  let roundType: 'job' | 'scenario' = 'job'
+  let selectedJob: string | null = null
   let selected: string | null = null
   let joinCalls = 0
   let phoneSignups = 0
@@ -48,7 +50,31 @@ test('phone joins, votes, reconnects and reads group results by keyboard', async
         roundState: round,
         currentScenarioId: round === 'lobby' ? null : 'q',
         currentDay: round === 'lobby' ? 0 : 1,
-        roundType: 'scenario',
+        roundType,
+        jobs:
+          roundType === 'job'
+            ? [
+                {
+                  jobId: 'office',
+                  title: 'Office assistant',
+                  eligible: false,
+                  needsComputerSkills: true,
+                  hoursPerWeek: 40,
+                  weeklyGrossIncome: 520,
+                  voteCount: null,
+                },
+                {
+                  jobId: 'stock',
+                  title: 'Stock clerk',
+                  eligible: true,
+                  hoursPerWeek: 40,
+                  weeklyGrossIncome: 420,
+                  voteCount:
+                    round === 'results' ? Number(Boolean(selectedJob)) : null,
+                },
+              ]
+            : null,
+        selectedJobId: isHost ? null : selectedJob,
         createdAt: '2026-11-17T12:00:00Z',
         versionId: 'edition',
         decisionDurationSeconds: 60,
@@ -57,13 +83,16 @@ test('phone joins, votes, reconnects and reads group results by keyboard', async
         isHost,
         householdId: isHost ? null : 'household',
         householdName: 'Jordan',
+        sharedHouseholdName: round === 'lobby' ? null : 'Patricia',
         ready,
         readyCount: Number(ready),
         sharedBalance: '400',
         acceptingVotes: round === 'voting' && Date.parse(deadline) > Date.now(),
         roundDeadline: round === 'voting' ? deadline : null,
         selectedChoiceId: isHost ? null : selected,
-        voteCount: Number(Boolean(selected)),
+        voteCount: Number(
+          Boolean(roundType === 'job' ? selectedJob : selected),
+        ),
         roundFacts:
           round === 'results'
             ? [
@@ -136,12 +165,17 @@ test('phone joins, votes, reconnects and reads group results by keyboard', async
       } else if (path.endsWith('/update_group_participant_setup')) {
         ready = args.p_ready
         body = state()
+      } else if (path.endsWith('/submit_group_job_vote')) {
+        expect(args.p_job_id).toBe('stock')
+        selectedJob = args.p_job_id
+        body = state()
       } else if (path.endsWith('/submit_group_vote')) {
         selected = args.p_choice_id
         body = state()
       } else if (path.endsWith('/control_group_session')) {
         expect(isHost).toBe(true)
-        round = args.p_action === 'start' ? 'voting' : 'results'
+        if (args.p_action === 'next') roundType = 'scenario'
+        round = args.p_action === 'end_voting' ? 'results' : 'voting'
         body = state()
       }
       await route.fulfill({
@@ -179,7 +213,13 @@ test('phone joins, votes, reconnects and reads group results by keyboard', async
       page.getByRole('button', { name: /join session/i }),
     ).toBeFocused()
     await page.keyboard.press('Enter')
-    const readyButton = page.getByRole('button', { name: /I’m ready/i })
+    await expect(
+      page.getByRole('heading', { name: 'Vote for a household' }),
+    ).toBeVisible()
+    await expect(page.getByText(/will share the budget/i)).toBeVisible()
+    const readyButton = page.getByRole('button', {
+      name: 'Confirm household vote and mark ready',
+    })
     await readyButton.focus()
     await page.keyboard.press('Enter')
     await expect(
@@ -188,6 +228,26 @@ test('phone joins, votes, reconnects and reads group results by keyboard', async
     await noOverflow()
 
     await facilitator.getByRole('button', { name: 'Start session' }).click()
+    await expect(page.getByRole('heading', { name: 'Patricia' })).toBeVisible()
+    await expect(
+      facilitator.getByRole('heading', { name: 'Patricia' }),
+    ).toBeVisible()
+    const unavailable = page.getByRole('button', {
+      name: 'Choose Office assistant',
+    })
+    await expect(unavailable).toBeVisible()
+    await expect(unavailable).toBeDisabled()
+    await expect(unavailable).toHaveClass(/is-locked/)
+    await expect(unavailable).toContainText('Computer skills required')
+    const eligible = page.getByRole('button', { name: 'Choose Stock clerk' })
+    await eligible.focus()
+    await page.keyboard.press('Enter')
+    await expect(eligible).toHaveAttribute('aria-pressed', 'true')
+    await noOverflow()
+    await facilitator.getByRole('button', { name: 'End voting' }).click()
+    await facilitator
+      .getByRole('button', { name: 'Continue to clothing decision' })
+      .click()
     const option = page.getByRole('button', { name: /buy groceries/i })
     await option.focus()
     await page.keyboard.press('Enter')

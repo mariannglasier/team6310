@@ -411,26 +411,6 @@
   margin: 2rem auto;
 }
 
-.group-scenario-stage {
-  min-height: calc(100svh - 8rem);
-  padding: 1.25rem;
-}
-
-.group-scenario-tracking {
-  width: min(100%, 96rem);
-  margin-inline: auto;
-  padding: 1rem;
-  border-radius: 1rem;
-  background: rgb(255 255 255 / 72%);
-  backdrop-filter: blur(5px);
-}
-
-.group-scenario-tracking .finance-timeline {
-  overflow-x: auto;
-  padding: 0.25rem 0.25rem 0.75rem;
-  grid-template-columns: repeat(auto-fit, minmax(2rem, 1fr));
-}
-
 .group-scenario-content {
   animation: scenario-enter 260ms ease-out both;
 }
@@ -446,14 +426,6 @@
   color: var(--finance-copy);
   font-size: var(--finance-large);
   line-height: 1.6;
-}
-
-.group-vote-total {
-  display: block;
-  margin-top: 0.5rem;
-  color: var(--finance-accent);
-  font-size: clamp(2rem, 4vw, 3rem);
-  font-variant-numeric: tabular-nums;
 }
 
 .group-session-details {
@@ -473,41 +445,6 @@
 .group-session-details dd {
   margin: 0;
   font-weight: 700;
-}
-
-.group-vote-options {
-  display: grid;
-  gap: 0.75rem;
-  margin: 1.5rem 0;
-}
-
-.group-result {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  width: 100%;
-  padding: 1rem;
-  border: 2px solid var(--finance-rule, #767676);
-  border-radius: 0.75rem;
-  background: #fff;
-  color: #111;
-  text-align: left;
-  cursor: default;
-  box-shadow: 0 3px 8px rgb(15 78 124 / 8%);
-  transition:
-    border-color 120ms ease,
-    background 120ms ease,
-    transform 120ms ease;
-}
-
-.group-vote-option[aria-pressed='true'] {
-  border-color: var(--primary);
-  background: var(--accent-surface);
-}
-
-.group-vote-option:focus-visible {
-  outline: 3px solid var(--primary);
-  outline-offset: 3px;
 }
 
 .group-round-debrief {
@@ -537,16 +474,6 @@
 @media (prefers-reduced-motion: reduce) {
   .group-scenario-content {
     animation: none;
-  }
-}
-
-@media (max-width: 760px) {
-  .group-scenario-stage {
-    padding: 0.5rem;
-  }
-
-  .group-scenario-tracking {
-    padding: 0.5rem;
   }
 }
 
@@ -652,23 +579,6 @@
   font-size: 0.875rem;
 }
 
-.group-shared-expenses ul {
-  display: grid;
-  gap: 0.75rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.group-shared-expenses li {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 0.125rem 0.75rem;
-}
-
-.group-shared-expenses small {
-  grid-column: 1 / -1;
-}
 .group-ending {
   max-width: 64rem;
   margin-inline: auto;

@@ -54,6 +54,51 @@ function ExpenseList({
   )
 }
 
+export function FinanceTimeline({
+  displayDay,
+  firstPayday,
+}: {
+  displayDay: number | null
+  firstPayday?: number
+}) {
+  return (
+    <ol className="finance-timeline" aria-label="30-day month progress">
+      {Array.from({ length: 30 }, (_, index) => index + 1).map((day) => {
+        const payday =
+          firstPayday !== undefined &&
+          day > (displayDay ?? 0) &&
+          day >= firstPayday &&
+          (day - firstPayday) % 7 === 0
+        return (
+          <li
+            key={day}
+            aria-current={displayDay === day ? 'step' : undefined}
+            className={
+              displayDay !== null && day < displayDay
+                ? 'finance-earlier'
+                : undefined
+            }
+          >
+            <span className={payday ? 'finance-payday-circle' : undefined}>
+              {payday ? (
+                <i
+                  className="finance-payday"
+                  role="img"
+                  aria-label={`Payday on Day ${day}`}
+                >
+                  $
+                </i>
+              ) : (
+                day
+              )}
+            </span>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
 // Pure presentation: retains confirmed run values alongside any explicit local overlay.
 export function FinancialTracking({
   run,
@@ -149,40 +194,12 @@ export function FinancialTracking({
           </h1>
         </div>
       </div>
-      <ol className="finance-timeline" aria-label="30-day month progress">
-        {Array.from({ length: 30 }, (_, index) => index + 1).map((day) => {
-          const payday =
-            committed?.hiredDay != null &&
-            day > (displayDay ?? 0) &&
-            day > committed.hiredDay &&
-            (day - committed.hiredDay) % 7 === 0
-          return (
-            <li
-              key={day}
-              aria-current={displayDay === day ? 'step' : undefined}
-              className={
-                displayDay !== null && day < displayDay
-                  ? 'finance-earlier'
-                  : undefined
-              }
-            >
-              <span className={payday ? 'finance-payday-circle' : undefined}>
-                {payday ? (
-                  <i
-                    className="finance-payday"
-                    role="img"
-                    aria-label={`Payday on Day ${day}`}
-                  >
-                    $
-                  </i>
-                ) : (
-                  day
-                )}
-              </span>
-            </li>
-          )
-        })}
-      </ol>
+      <FinanceTimeline
+        displayDay={displayDay}
+        firstPayday={
+          committed?.hiredDay == null ? undefined : committed.hiredDay + 7
+        }
+      />
       <div className="finance-layout">
         <div className="finance-left">
           <aside className="finance-sidebar" aria-label="Household and balance">

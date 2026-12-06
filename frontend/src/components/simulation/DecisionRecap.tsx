@@ -5,12 +5,16 @@ import { useEffect, useRef } from 'react'
 
 export function DecisionRecap({
   title,
+  headingId,
+  focusReceipt = true,
   description,
   day,
   receipt,
   outcome,
 }: {
   title: string
+  headingId?: string
+  focusReceipt?: boolean
   description?: string
   day: number
   receipt?: {
@@ -25,8 +29,8 @@ export function DecisionRecap({
   const heading = useRef<HTMLHeadingElement>(null)
   const saved = Boolean(receipt)
   useEffect(() => {
-    if (saved) heading.current?.focus({ preventScroll: true })
-  }, [saved])
+    if (saved && focusReceipt) heading.current?.focus({ preventScroll: true })
+  }, [saved, focusReceipt])
   const label =
     amount < 0
       ? 'Charged to your balance'
@@ -41,7 +45,7 @@ export function DecisionRecap({
         {receipt && (
           <p className="decision-summary__eyebrow">Your decision · Day {day}</p>
         )}
-        <h2 ref={heading} tabIndex={saved ? -1 : undefined}>
+        <h2 id={headingId} ref={heading} tabIndex={saved ? -1 : undefined}>
           {title}
         </h2>
         {description && <p>{description}</p>}

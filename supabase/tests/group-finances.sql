@@ -196,6 +196,24 @@ $$;
 reset role;
 do $$
 declare
+  tax_choice public.choices;
+begin
+  select c.* into strict tax_choice
+  from public.choices c
+  join public.scenarios q using (scenario_id, version_id)
+  join public.group_sessions gs on gs.version_id = c.version_id
+  where gs.session_id = current_setting('test.finance_session')::uuid
+    and q.title = 'Time to file taxes'
+    and c.choice_text = 'Pay someone to prepare taxes'
+  order by c.choice_id limit 1;
+  tax_choice.upfront_cost := 100;
+  tax_choice.balance_change := 250;
+  assert group_private.choice_balance_change(tax_choice) = 250,
+    'Group tax preparation must apply the published net effect';
+end
+$$;
+do $$
+declare
   sid uuid := current_setting('test.finance_session')::uuid;
   choice public.choices;
   result jsonb;

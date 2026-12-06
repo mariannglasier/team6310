@@ -37,6 +37,34 @@ begin
 end
 $$;
 
+select set_config('request.jwt.claims',
+  '{"sub":"63100000-0000-4000-8000-000000000401","is_anonymous":true,"role":"authenticated"}', true);
+set local role authenticated;
+do $$
+declare
+  sid uuid := current_setting('test.voting_session')::uuid;
+  revealed jsonb;
+  reopened jsonb;
+begin
+  revealed := public.control_group_session(sid, 'end_voting');
+  assert revealed->>'emptyRevealedBallot' = 'true';
+  assert public.update_group_session_state(sid, 'open', null)->>'error' is not null;
+  assert public.control_group_session(sid, 'next')->>'error' like 'No votes were cast%';
+  reopened := public.control_group_session(sid, 'reopen');
+  assert reopened->>'roundState' = 'voting' and reopened->>'acceptingVotes' = 'true';
+  assert reopened->>'currentDay' = revealed->>'currentDay';
+  assert reopened->>'currentScenarioId' = revealed->>'currentScenarioId';
+  assert reopened->>'sharedBalance' is not distinct from revealed->>'sharedBalance';
+  assert (reopened->>'roundDeadline')::timestamptz > clock_timestamp();
+  assert public.control_group_session(sid, 'reopen')->>'error' is not null;
+end
+$$;
+reset role;
+
+update public.group_sessions set round_deadline = clock_timestamp()+interval '1 second'
+where session_id = current_setting('test.voting_session')::uuid;
+select set_config('request.jwt.claims',
+  '{"sub":"63100000-0000-4000-8000-000000000402","is_anonymous":true,"role":"authenticated"}', true);
 set local role authenticated;
 do $$
 declare
@@ -68,6 +96,7 @@ declare state jsonb;
 begin
   state := public.control_group_session(current_setting('test.voting_session')::uuid, 'end_voting');
   assert state->>'roundState' = 'results';
+  assert state->>'emptyRevealedBallot' = 'false';
   assert (select sum((option->>'voteCount')::integer)
     from jsonb_array_elements(state->'question'->'choices') option) = 1;
 end

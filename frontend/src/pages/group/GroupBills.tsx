@@ -1,4 +1,9 @@
 import { Button } from '../../components/ui/Button'
+import { RadioGroup } from '../../components/ui/RadioGroup'
+import { ExpenseRow } from '../../components/simulation/ExpenseRow'
+import { DecisionRecap } from '../../components/simulation/DecisionRecap'
+import { parseUsdCents } from '../../services/contentService'
+import { usdCents } from '../../types/domain'
 import type {
   BillChoice,
   GroupBill,
@@ -53,13 +58,14 @@ export function GroupUpcomingExpenses({ session }: { session: GroupSession }) {
   return (
     <div className="group-shared-expenses">
       <h3>Shared upcoming expenses</h3>
-      <ul>
+      <ul className="finance-upcoming">
         {upcoming.map((expense) => (
-          <li key={expense.billId}>
-            <span>{expense.name}</span>
-            <strong>{money(expense.amount)}</strong>
-            <small>Day {expense.dueDay}</small>
-          </li>
+          <ExpenseRow
+            key={expense.billId}
+            name={expense.name}
+            amount={parseUsdCents(expense.amount, 'Expense amount')}
+            dueLabel={`Due Day ${expense.dueDay}`}
+          />
         ))}
       </ul>
     </div>
@@ -89,46 +95,36 @@ export function GroupBillBallot({
           {money(bill.principal)} bill + {money(bill.lateFee)} late fee
         </p>
       )}
-      <div className="employment-choices">
-        {(['pay', 'ignore'] as const).map((choice) => {
-          const votes = choice === 'pay' ? bill.payVotes : bill.ignoreVotes
-          const label = choice === 'pay' ? 'Pay bill' : 'Ignore bill'
-          const selected = Boolean(onVote) && bill.selectedChoice === choice
-          const optionLabel = (
-            <>
-              {label}
-              {selected && (
-                <span className="employment-selected"> · Selected</span>
-              )}
-            </>
-          )
-          return (
-            <div className="employment-choice" key={choice}>
-              {onVote && votes === null ? (
-                <Button
-                  variant="secondary"
-                  className="group-vote-option"
-                  disabled={!acceptingVotes}
-                  aria-pressed={selected}
-                  onClick={() => onVote(choice)}
-                >
-                  {optionLabel}
-                </Button>
-              ) : (
-                <strong>{optionLabel}</strong>
-              )}
-              <span>
-                {votes !== null
+      <div className="employment-controls scenario-choice-controls">
+        <RadioGroup
+          label={onVote ? 'Your vote' : 'Bill choices'}
+          name="group-bill-choice"
+          value={onVote ? bill.selectedChoice : null}
+          disabled={!onVote || !acceptingVotes}
+          onChange={(choice) => {
+            if (choice === 'pay' || choice === 'ignore') onVote?.(choice)
+          }}
+          options={(['pay', 'ignore'] as const).map((choice) => {
+            const votes = choice === 'pay' ? bill.payVotes : bill.ignoreVotes
+            const label = choice === 'pay' ? 'Pay bill' : 'Ignore bill'
+            return {
+              value: choice,
+              label,
+              ariaLabel:
+                onVote && bill.selectedChoice === choice
+                  ? `${label}, Selected`
+                  : label,
+              description:
+                votes !== null
                   ? formatVoteTally(votes, bill.voteCount)
                   : choice === 'pay'
                     ? money(bill.total)
                     : overdue
                       ? 'Leave unpaid'
-                      : `${money(bill.lateFee)} late fee`}
-              </span>
-            </div>
-          )
-        })}
+                      : `${money(bill.lateFee)} late fee`,
+            }
+          })}
+        />
       </div>
     </>
   )
@@ -136,19 +132,31 @@ export function GroupBillBallot({
 
 export function GroupBillResults({
   bills,
+  day,
 }: {
   bills: readonly GroupBillReceipt[]
+  day: number
 }) {
   return (
     <>
       <h1 id="page-heading">Today’s bills are resolved.</h1>
-      <ul>
-        {bills.map((bill) => (
-          <li key={bill.billId}>
-            {bill.name} · {bill.paid ? 'Paid' : 'Unpaid'} · {money(bill.total)}
-          </li>
-        ))}
-      </ul>
+      {bills.map((bill) => {
+        const total = parseUsdCents(bill.total, 'Bill total')
+        return (
+          <DecisionRecap
+            key={bill.billId}
+            title={bill.name}
+            day={day}
+            focusReceipt={false}
+            outcome={bill.paid ? 'Bill paid in full.' : 'Bill remains unpaid.'}
+            receipt={{
+              choice: bill.paid ? 'Pay bill' : 'Leave unpaid',
+              change: usdCents(bill.paid ? -total : 0),
+              outstanding: bill.paid ? undefined : total,
+            }}
+          />
+        )
+      })}
     </>
   )
 }

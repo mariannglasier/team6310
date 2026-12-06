@@ -45,6 +45,9 @@ reveal the tally, then explicitly advances. Votes are preference records only;
 they do not invoke individual financial effects or fabricate player decisions.
 
 `20261109192118_group_household_readiness.sql` implements the Figma lobby setup.
+The lobby explains that participants are voting for one household that everyone
+will play as, with one shared budget. When the facilitator starts, both views
+identify the winning household in the gameplay sidebar.
 Participants select a household from the session's pinned published edition and
 explicitly mark themselves ready. The host receives a roster of anonymous,
 session-scoped aliases with household and readiness status. Start is enforced in
@@ -62,8 +65,10 @@ voteable published scenarios; Day 30 completion closes the month.
 
 Players may change their vote until the server deadline. Each player counts
 once per round using their latest accepted choice. The deadline closes vote
-acceptance, and the facilitator manually reveals the results. Polling failures
-show a reconnecting message while the last synced question remains visible.
+acceptance, and the facilitator manually reveals the results. If nobody voted,
+the facilitator must reopen the same ballot with a fresh timer before the group
+can advance. Polling failures show a reconnecting message while the last synced
+question remains visible.
 
 Revealed results show the share of votes cast, the number who answered, and
 the number who did not. The question’s verified, edition-pinned community
@@ -96,9 +101,9 @@ overdue workflow.
 
 Scenario option prices use the upfront cost in the pinned Supabase edition
 when one applies, and otherwise show the saved balance effect. The group shows
-prices on live options and saved results. The paid tax-preparation choice
-deducts its stored preparation fee in group play. Individual tax outcomes
-continue to follow the individual rules.
+prices on live options and saved results. The tax-preparation parity migration
+retains the upfront affordability check and applies the same published net
+balance effect as individual play.
 Bill amounts use the saved bill principal and any incurred late fee.
 
 Group hiring takes place before Day 1. Checks are deposited into the shared
@@ -120,10 +125,12 @@ Group tallies show the count and share of votes cast for each option. A round
 with no votes shows zero percent for every option. The ending review calculates
 each day's percentages from its saved scenario tallies.
 
-The group job board and vote validation use the winning household's English
-and computer skills from the session's published edition. Completing CAC
-preparation grants both skills. The second job board excludes the first
-interview's job. The group job eligibility migration requires deployment.
+The group job board shows all active, approved jobs from the session's
+published edition. The winning household's English and computer skills
+determine which cards can receive votes. Unavailable jobs stay visible with
+disabled cards, including the first interview's job during reapplication.
+Completing CAC preparation grants both skills. The display requires
+`20261206032933_show_unavailable_group_jobs.sql` and the matching frontend.
 
 Starting from the lobby requires 30 distinct, voteable published scenarios
 eligible for the winning household. The lobby displays the server's error if
