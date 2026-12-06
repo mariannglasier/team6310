@@ -558,7 +558,7 @@ export function ScenarioWorkspace({
                   <NumericalUpdates controls={numerical} />
                 ) : section === 'popups' ? (
                   <PopupEventEditor
-                    key={`${content.workspace.version_id}:${content.workspace.revision}:${personaSession}`}
+                    key={`${content.workspace.version_id}:${personaSession}`}
                     content={content}
                     busy={busy || publicationPending}
                     navigate={navigate}
