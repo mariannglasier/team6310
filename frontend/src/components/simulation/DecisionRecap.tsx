@@ -7,6 +7,7 @@ export function DecisionRecap({
   title,
   headingId,
   focusReceipt = true,
+  group = false,
   description,
   day,
   receipt,
@@ -15,6 +16,7 @@ export function DecisionRecap({
   title: string
   headingId?: string
   focusReceipt?: boolean
+  group?: boolean
   description?: string
   day: number
   receipt?: {
@@ -22,6 +24,7 @@ export function DecisionRecap({
     change: UsdCents
     balanceAfter?: UsdCents
     outstanding?: UsdCents
+    unaffordable?: boolean
   }
   outcome?: string | null
 }) {
@@ -31,19 +34,23 @@ export function DecisionRecap({
   useEffect(() => {
     if (saved && focusReceipt) heading.current?.focus({ preventScroll: true })
   }, [saved, focusReceipt])
-  const label =
-    amount < 0
-      ? 'Charged to your balance'
+  const balanceLabel = group ? 'the shared balance' : 'your balance'
+  const label = receipt?.unaffordable
+    ? 'No charge was applied'
+    : amount < 0
+      ? `Charged to ${balanceLabel}`
       : amount > 0
-        ? 'Added to your balance'
-        : 'No change to your balance'
+        ? `Added to ${balanceLabel}`
+        : `No change to ${balanceLabel}`
   return (
     <div
       className={`decision-summary${receipt ? ' decision-summary--saved' : ''}`}
     >
       <div className="decision-summary__story">
         {receipt && (
-          <p className="decision-summary__eyebrow">Your decision · Day {day}</p>
+          <p className="decision-summary__eyebrow">
+            {group ? 'Group decision' : 'Your decision'} · Day {day}
+          </p>
         )}
         <h2 id={headingId} ref={heading} tabIndex={saved ? -1 : undefined}>
           {title}

@@ -133,7 +133,7 @@ export function GroupEnding({
                           upfrontCost={choice.upfrontCost}
                         />
                       </span>
-                      <strong>
+                      <strong className="group-choice-tally">
                         {formatVoteTally(choice.voteCount, totalVotes)}
                       </strong>
                     </li>

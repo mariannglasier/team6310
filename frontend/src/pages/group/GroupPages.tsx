@@ -9,15 +9,22 @@ import {
 } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { PageSection } from '../../components/ui/PageSection'
-import { FinanceTimeline } from '../../components/simulation/FinancialTracking'
+import {
+  FinanceTimeline,
+  FinanceTotals,
+} from '../../components/simulation/FinancialTracking'
+import { JobSearchIntro } from '../../components/simulation/JobSearchIntro'
 import { BalanceDisplay } from '../../components/simulation/BalanceDisplay'
 import { parseUsdCents } from '../../services/contentService'
 import { usdCents } from '../../types/domain'
 import { DecisionRecap } from '../../components/simulation/DecisionRecap'
 import { RadioGroup } from '../../components/ui/RadioGroup'
 import { JobPosting } from '../../components/simulation/JobBoard'
-import { ScenarioFacts } from '../../components/simulation/ScenarioFacts'
-import { scenarioDescription } from '../../lib/gameplayText'
+import {
+  ScenarioFactCards,
+  ScenarioFacts,
+} from '../../components/simulation/ScenarioFacts'
+import { gameplayText, scenarioDescription } from '../../lib/gameplayText'
 import { cacInterviewClothingLabel } from '../../state/employmentWalkthrough'
 import { Button, ButtonLink } from '../../components/ui/Button'
 import { SelectField, TextField } from '../../components/ui/FormFields'
@@ -53,6 +60,9 @@ const weeklyPay = (value: number | string) =>
     currency: 'USD',
     maximumFractionDigits: 2,
   }).format(Number(value))
+
+const groupMoney = (value: number | string | null | undefined) =>
+  value == null ? null : parseUsdCents(value, 'Group budget amount')
 
 function useGroupPolling(
   sessionId: string | undefined,
@@ -104,9 +114,23 @@ function GroupScenarioFacts({ session }: { session: GroupSession }) {
   if (
     session.roundType !== 'scenario' ||
     session.roundState !== 'results' ||
+    session.activeBill ||
     !session.question
   )
     return null
+  if (session.roundFacts?.length) {
+    return (
+      <ScenarioFactCards
+        facts={session.roundFacts.map((fact) => ({
+          ...fact,
+          text: gameplayText(fact.text),
+          semanticKey: fact.semanticKey ?? '',
+        }))}
+        supportEnabled={session.cacSupportEnabled}
+        showSources
+      />
+    )
+  }
   return (
     <ScenarioFacts
       source="group"
@@ -350,6 +374,7 @@ function GroupScenarioRound({
 }) {
   const question = session.question
   if (!question) return null
+  const saved = session.scenarioReceipt
   return (
     <>
       <DecisionRecap
@@ -360,6 +385,21 @@ function GroupScenarioRound({
           session.cacSupportEnabled === true,
         )}
         day={session.currentDay}
+        group
+        outcome={saved?.outcome ? gameplayText(saved.outcome) : null}
+        receipt={
+          saved
+            ? {
+                choice: gameplayText(saved.choice),
+                change: parseUsdCents(saved.change, 'Shared decision change'),
+                balanceAfter: parseUsdCents(
+                  saved.balanceAfter,
+                  'Shared balance after decision',
+                ),
+                unaffordable: saved.endsRun,
+              }
+            : undefined
+        }
       />
       <div className="employment-controls scenario-choice-controls">
         <RadioGroup
@@ -378,7 +418,7 @@ function GroupScenarioRound({
                   upfrontCost={choice.upfrontCost}
                 />
                 {choice.voteCount !== null && (
-                  <span>
+                  <span className="group-choice-tally">
                     {formatVoteTally(choice.voteCount, session.voteCount)}
                   </span>
                 )}
@@ -467,6 +507,11 @@ function GroupScenarioShell({
                 ? 'Playing with CAC support'
                 : 'Standard mode'}
             </span>
+            <FinanceTotals
+              starting={groupMoney(session.startingBalance)}
+              income={groupMoney(session.incomeReceived)}
+              charged={groupMoney(session.expensesCharged)}
+            />
           </section>
         </aside>
         <div className="finance-main stage__panel">
@@ -476,11 +521,13 @@ function GroupScenarioShell({
           <section>
             <h2>Group session</h2>
             <p className="finance-subtitle">
-              {session.roundState === 'voting'
-                ? 'Voting is open'
-                : session.roundState === 'results'
-                  ? 'Voting results'
-                  : 'Session complete'}
+              {session.jobIntroPending
+                ? 'Job search'
+                : session.roundState === 'voting'
+                  ? 'Voting is open'
+                  : session.roundState === 'results'
+                    ? 'Voting results'
+                    : 'Session complete'}
             </p>
             <VotingCountdown session={session} />
             <dl className="group-session-details">
@@ -632,8 +679,7 @@ export function HostPage() {
   const sessionId = session?.status === 'open' ? session.sessionId : undefined
   const stale = useGroupPolling(sessionId, busy, setSession)
   async function control(
-    action:
-      'start' | 'end_voting' | 'reopen' | 'next' | 'close' | `popup:${string}`,
+    action: Parameters<typeof groupSessionService.control>[1],
     exitToHome = false,
   ) {
     if (!session || busy) return
@@ -795,6 +841,25 @@ export function HostPage() {
     )
   }
 
+  if (session.jobIntroPending) {
+    return (
+      <GroupScenarioShell session={session} role="host">
+        <JobSearchIntro
+          headingId="page-heading"
+          busy={busy}
+          onContinue={() => void control('start_job_search')}
+        />
+        {error && <p role="alert">{error}</p>}
+        <Button
+          variant="secondary"
+          disabled={busy}
+          onClick={() => control('close')}
+        >
+          End group session
+        </Button>
+      </GroupScenarioShell>
+    )
+  }
   if (session.popup) {
     const popup = session.popup
     return (
@@ -858,6 +923,7 @@ export function HostPage() {
           }
           <GroupRoundDebrief session={session} />
           {!session.activeBill &&
+            !session.scenarioReceipt?.endsRun &&
             session.roundType === 'scenario' &&
             session.roundState === 'results' && (
               <GroupOverdueBills
@@ -928,7 +994,23 @@ export function HostPage() {
             )}
             {!session.activeBill &&
               session.roundState === 'results' &&
-              !session.emptyRevealedBallot && (
+              !session.emptyRevealedBallot &&
+              (session.roundType === 'scenario' &&
+              session.question &&
+              !session.isBillDay &&
+              !session.scenarioReceipt ? (
+                <Button
+                  loading={busy}
+                  onClick={() => {
+                    if (session.question)
+                      void control(
+                        `confirm_scenario:${session.question.scenarioId}`,
+                      )
+                  }}
+                >
+                  Confirm group decision
+                </Button>
+              ) : (
                 <Button loading={busy} onClick={() => control('next')}>
                   {session.roundType === 'job'
                     ? 'Continue to clothing decision'
@@ -940,11 +1022,13 @@ export function HostPage() {
                             ? 'Start Day 1'
                             : 'Search open jobs'
                           : 'Show interview result'
-                        : session.currentDay === 30
-                          ? 'Finish month'
-                          : `Continue to Day ${session.currentDay + 1}`}
+                        : session.scenarioReceipt?.endsRun
+                          ? 'View group results'
+                          : session.currentDay === 30
+                            ? 'Finish month'
+                            : `Continue to Day ${session.currentDay + 1}`}
                 </Button>
-              )}
+              ))}
             {
               <Button
                 variant="secondary"
@@ -1297,6 +1381,14 @@ export function JoinPage() {
         />
       )
     }
+    if (session.jobIntroPending) {
+      return (
+        <GroupScenarioShell session={session} role="participant">
+          <JobSearchIntro headingId="page-heading" />
+          {stale && <GroupConnectionNotice />}
+        </GroupScenarioShell>
+      )
+    }
     if (session.popup) {
       return (
         <GroupScenarioShell session={session} role="participant">
@@ -1384,7 +1476,11 @@ export function JoinPage() {
                       ? 'No votes were cast. Waiting for the facilitator to reopen voting.'
                       : session.activeBill
                         ? 'Waiting for your facilitator to confirm the bill decision.'
-                        : 'Results are in. Waiting for the facilitator to continue.'}
+                        : session.question &&
+                            !session.isBillDay &&
+                            !session.scenarioReceipt
+                          ? 'Waiting for the facilitator to confirm the group decision.'
+                          : 'Results are in. Waiting for the facilitator to continue.'}
                   </p>
                 )}
                 <GroupScenarioFacts session={session} />

@@ -4,6 +4,7 @@ import { getSupabaseClient } from './supabase'
 export interface GroupSession {
   popup?: { id: string; description: string } | null
   roundFacts?: GroupRoundFact[]
+  scenarioReceipt?: GroupScenarioReceipt | null
   sessionId: string
   joinCode: string
   status: 'open' | 'closed'
@@ -39,6 +40,10 @@ export interface GroupSession {
   sharedHouseholdId: string | null
   sharedHouseholdName: string | null
   sharedBalance: number | string | null
+  startingBalance?: number | string | null
+  incomeReceived?: number | string | null
+  expensesCharged?: number | string | null
+  jobIntroPending?: boolean
   employmentStage:
     | 'household'
     | 'preparation'
@@ -70,6 +75,17 @@ export interface GroupRoundFact {
   text: string
   sourceUrl: string
   copyKind: 'fact' | 'context'
+  semanticKey?: string
+}
+export interface GroupScenarioReceipt {
+  scenarioId: string
+  day: number
+  choiceId: string
+  choice: string
+  change: number | string
+  balanceAfter: number | string
+  endsRun: boolean
+  outcome: string | null
 }
 export interface GroupBill {
   billId: string
@@ -268,6 +284,10 @@ async function request(
     sharedHouseholdId: data.sharedHouseholdId ?? null,
     sharedHouseholdName: data.sharedHouseholdName ?? null,
     sharedBalance: data.sharedBalance ?? null,
+    startingBalance: data.startingBalance ?? null,
+    incomeReceived: data.incomeReceived ?? null,
+    expensesCharged: data.expensesCharged ?? null,
+    jobIntroPending: data.jobIntroPending === true,
     employmentStage: data.employmentStage ?? 'household',
     employmentAttempt: data.employmentAttempt ?? 1,
     employmentPrepared: data.employmentPrepared ?? false,
@@ -358,7 +378,14 @@ export const groupSessionService = {
   control: (
     sessionId: string,
     action:
-      'start' | 'end_voting' | 'reopen' | 'next' | 'close' | `popup:${string}`,
+      | 'start'
+      | 'start_job_search'
+      | 'end_voting'
+      | 'reopen'
+      | 'next'
+      | 'close'
+      | `confirm_scenario:${string}`
+      | `popup:${string}`,
   ) =>
     request('control_group_session', {
       p_session_id: sessionId,

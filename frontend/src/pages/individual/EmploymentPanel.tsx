@@ -1,3 +1,4 @@
+import { JobSearchIntro } from '../../components/simulation/JobSearchIntro'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Button } from '../../components/ui/Button'
@@ -289,20 +290,15 @@ export function EmploymentPanel({
           />
         ) : (
           snapshot && (
-            <div className="employment-intro">
-              <h2>It's time to start your job search!</h2>
-              <Button
-                onClick={() => {
-                  void send(
-                    replayOf
-                      ? { type: 'initialize', replayOf }
-                      : { type: 'initialize' },
-                  )
-                }}
-              >
-                See who's hiring
-              </Button>
-            </div>
+            <JobSearchIntro
+              onContinue={() => {
+                void send(
+                  replayOf
+                    ? { type: 'initialize', replayOf }
+                    : { type: 'initialize' },
+                )
+              }}
+            />
           )
         )}
         {state?.stage === 'complete' && bills && (

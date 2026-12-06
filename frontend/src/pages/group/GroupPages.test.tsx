@@ -160,8 +160,8 @@ test('explains unanswered votes and gives a discussion prompt when no one votes'
 
 test('the facilitator sees both sides of a tie, a linked fact, and controls advancement', async () => {
   const user = userEvent.setup()
-  const fact = 'This household decision has a verified local fact.'
-  vi.mocked(groupSessionService.restore).mockResolvedValue({
+  const fact = 'In the local survey, 20% of households reported this issue.'
+  const revealed: GroupSession = {
     ...session,
     currentDay: 1,
     roundState: 'results',
@@ -184,19 +184,48 @@ test('the facilitator sees both sides of a tie, a linked fact, and controls adva
         copyKind: 'fact',
       },
     ],
+  }
+  vi.mocked(groupSessionService.restore).mockResolvedValue(revealed)
+  vi.mocked(groupSessionService.control).mockResolvedValueOnce({
+    ...revealed,
+    sharedBalance: 375,
+    scenarioReceipt: {
+      scenarioId: 'q',
+      day: 1,
+      choiceId: 'buy',
+      choice: 'Buy groceries',
+      change: -25,
+      balanceAfter: 375,
+      endsRun: false,
+      outcome: 'The household has groceries for the week.',
+    },
   })
   render(
     <MemoryRouter>
       <HostPage />
     </MemoryRouter>,
   )
-  expect(await screen.findByText(fact)).toBeVisible()
+  expect(await screen.findByText('20%')).toHaveClass('scenario-facts__stat')
   expect(screen.getAllByText('1 vote (50%)')).toHaveLength(2)
   expect(screen.getByText('2 of 3 answered · 1 unanswered')).toBeVisible()
   expect(
     screen.getByText('Percentages are based on 2 votes cast.'),
   ).toBeVisible()
   expect(groupSessionService.control).not.toHaveBeenCalled()
+  expect(screen.queryByRole('button', { name: 'Continue to Day 2' })).toBeNull()
+  await user.click(
+    screen.getByRole('button', { name: 'Confirm group decision' }),
+  )
+  expect(groupSessionService.control).toHaveBeenCalledWith(
+    session.sessionId,
+    'confirm_scenario:q',
+  )
+  expect(
+    await screen.findByRole('complementary', { name: 'Decision receipt' }),
+  ).toHaveTextContent('$375.00')
+  expect(
+    screen.getByText('The household has groceries for the week.'),
+  ).toBeVisible()
   await user.click(screen.getByRole('button', { name: 'Continue to Day 2' }))
   expect(groupSessionService.control).toHaveBeenCalledWith(
     session.sessionId,

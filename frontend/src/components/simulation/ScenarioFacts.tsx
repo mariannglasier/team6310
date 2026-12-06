@@ -128,8 +128,25 @@ export function ScenarioFacts({
       </p>
     )
   return (
+    <ScenarioFactCards
+      facts={current?.facts ?? []}
+      supportEnabled={supportEnabled}
+    />
+  )
+}
+
+export function ScenarioFactCards({
+  facts,
+  supportEnabled,
+  showSources = false,
+}: {
+  facts: readonly ScenarioFact[]
+  supportEnabled: boolean
+  showSources?: boolean
+}) {
+  return (
     <aside className="scenario-facts" aria-label="Scenario facts">
-      {(current?.facts ?? [])
+      {facts
         .filter((fact) => fact.role === 'general' || supportEnabled)
         .sort((a, b) => (a.role === b.role ? 0 : a.role === 'general' ? -1 : 1))
         .map((fact) => (
@@ -145,6 +162,11 @@ export function ScenarioFacts({
                   : factTitle(fact.semanticKey, fact.text)}
             </h3>
             <p>{factSentence(fact)}</p>
+            {showSources && fact.sourceUrl.startsWith('https://') && (
+              <a href={fact.sourceUrl} target="_blank" rel="noreferrer">
+                View source
+              </a>
+            )}
           </section>
         ))}
     </aside>

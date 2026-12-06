@@ -99,6 +99,33 @@ export function FinanceTimeline({
   )
 }
 
+export function FinanceTotals({
+  starting,
+  income,
+  charged,
+}: {
+  starting: UsdCents | null
+  income: UsdCents | null
+  charged: UsdCents | null
+}) {
+  return (
+    <dl className="finance-totals">
+      <div>
+        <dt>Starting balance</dt>
+        <dd>{starting === null ? 'Unavailable' : formatUsd(starting)}</dd>
+      </div>
+      <div>
+        <dt>Total income received</dt>
+        <dd>{income === null ? 'Unavailable' : formatUsd(income)}</dd>
+      </div>
+      <div>
+        <dt>Total expenses charged</dt>
+        <dd>{charged === null ? 'Unavailable' : formatUsd(charged)}</dd>
+      </div>
+    </dl>
+  )
+}
+
 // Pure presentation: retains confirmed run values alongside any explicit local overlay.
 export function FinancialTracking({
   run,
@@ -260,24 +287,11 @@ export function FinancialTracking({
                   local only.
                 </p>
               )}
-              <dl className="finance-totals">
-                <div>
-                  <dt>Starting balance</dt>
-                  <dd>
-                    {starting === null ? 'Unavailable' : formatUsd(starting)}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Total income received</dt>
-                  <dd>{income === null ? 'Unavailable' : formatUsd(income)}</dd>
-                </div>
-                <div>
-                  <dt>Total expenses charged</dt>
-                  <dd>
-                    {charged === null ? 'Unavailable' : formatUsd(charged)}
-                  </dd>
-                </div>
-              </dl>
+              <FinanceTotals
+                starting={starting}
+                income={income}
+                charged={charged}
+              />
             </section>
           </aside>
           {layoutAction && (

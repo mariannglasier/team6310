@@ -50,6 +50,13 @@ select set_config('request.jwt.claims', '{"sub":"63100000-0000-4000-8000-0000000
 set local role authenticated;
 do $$ declare s jsonb; begin
   s := public.control_group_session(current_setting('test.vote_session')::uuid, 'start');
+  assert s->>'jobIntroPending' = 'true' and s->>'roundDeadline' is null;
+  assert s->>'acceptingVotes' = 'false';
+  assert s->>'startingBalance' = s->>'sharedBalance';
+  assert (s->>'incomeReceived')::numeric = 0 and (s->>'expensesCharged')::numeric = 0;
+  assert public.control_group_session(current_setting('test.vote_session')::uuid, 'next')->>'error' is not null;
+  s := public.control_group_session(current_setting('test.vote_session')::uuid, 'start_job_search');
+  assert s->>'jobIntroPending' = 'false' and s->>'acceptingVotes' = 'true';
   assert s->>'roundState' = 'voting';
   assert s->>'roundType' = 'job';
   assert (s->>'currentDay')::integer = 0;
@@ -61,8 +68,8 @@ do $$ declare s jsonb; begin
   assert jsonb_array_length(s->'participants') = 1;
   assert s->'participants'->0->>'alias' = 'Participant 01';
   assert jsonb_array_length(s->'jobs') >= 2;
-  perform set_config('test.job_one', s->'jobs'->0->>'jobId', true);
-  perform set_config('test.job_two', s->'jobs'->1->>'jobId', true);
+  perform set_config('test.job_one', jsonb_path_query_array(s->'jobs', '$[*] ? (@.eligible == true)')->0->>'jobId', true);
+  perform set_config('test.job_two', jsonb_path_query_array(s->'jobs', '$[*] ? (@.eligible == true)')->1->>'jobId', true);
 end $$;
 reset role;
 

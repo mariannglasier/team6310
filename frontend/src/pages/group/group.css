@@ -447,6 +447,11 @@
   font-weight: 700;
 }
 
+.group-choice-tally {
+  display: block;
+  margin-block-start: 0.25rem;
+}
+
 .group-round-debrief {
   margin-block: 1.25rem;
   padding: 1rem;
@@ -624,13 +629,7 @@
   padding: 0;
 }
 .group-ending-decision li {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
   padding: 0.75rem;
-}
-.group-ending-decision li > strong {
-  white-space: nowrap;
 }
 .group-ending-decision .group-choice-price {
   display: block;

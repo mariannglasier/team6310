@@ -48,6 +48,8 @@ they do not invoke individual financial effects or fabricate player decisions.
 The lobby explains that participants are voting for one household that everyone
 will play as, with one shared budget. When the facilitator starts, both views
 identify the winning household in the gameplay sidebar.
+Both views then show the job-search introduction. The facilitator opens the
+first employment ballot from that screen, which starts its timer.
 Participants select a household from the session's pinned published edition and
 explicitly mark themselves ready. The host receives a roster of anonymous,
 session-scoped aliases with household and readiness status. Start is enforced in
@@ -69,6 +71,11 @@ acceptance, and the facilitator manually reveals the results. If nobody voted,
 the facilitator must reopen the same ballot with a fresh timer before the group
 can advance. Polling failures show a reconnecting message while the last synced
 question remains visible.
+
+After revealing an ordinary scenario vote, the facilitator confirms its
+winning choice. The shared balance changes once, and both views show a saved
+receipt and highlighted scenario facts on the same day. The facilitator
+continues after the group reviews the outcome.
 
 Revealed results show the share of votes cast, the number who answered, and
 the number who did not. The question’s verified, edition-pinned community
@@ -98,6 +105,11 @@ ordered by due day. Recurring expenses appear as separate occurrences. A
 confirmed Pay deducts the amount on the due day, and paid or ignored
 occurrences leave the upcoming list. Overdue settlements follow the separate
 overdue workflow.
+
+The left sidebar shows the starting balance and the totals of committed income
+and expenses. The job-intro and budget migration starts recording totals for
+newly started groups. Older sessions can show the pinned household's starting
+balance, but their historical income and expense totals are unavailable.
 
 Scenario option prices use the upfront cost in the pinned Supabase edition
 when one applies, and otherwise show the saved balance effect. The group shows
