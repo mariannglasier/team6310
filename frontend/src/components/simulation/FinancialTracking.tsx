@@ -192,9 +192,16 @@ export function FinancialTracking({
                 {run.persona && (
                   <div
                     className="finance-avatar"
-                    style={{ backgroundColor: avatarTone(run.persona.name) }}
+                    style={{
+                      backgroundColor:
+                        run.persona.tone ?? avatarTone(run.persona.name),
+                    }}
                   >
-                    <PersonaAvatar name={run.persona.name} variant="profile" />
+                    <PersonaAvatar
+                      name={run.persona.name}
+                      imagePath={run.persona.imagePath}
+                      variant="profile"
+                    />
                   </div>
                 )}
                 <h2>{run.persona?.name ?? 'Household unavailable'}</h2>

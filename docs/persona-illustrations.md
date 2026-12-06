@@ -1,9 +1,25 @@
 # Adding or replacing a persona illustration
 
-Use this guide when you have a new household drawing, or want to replace an
-existing one. You do not need to change the component that displays illustrations.
-Artwork lives in the frontend; this procedure does not create a playable persona
-or change any persona data, finances, or gameplay rules.
+## Change a persona image in the CMS
+
+Open a draft, select **Personas**, and choose a household. Hover or focus the
+preview to reveal **Change image** and its upload icon. The control is visible
+on touch screens. Choose a PNG, JPEG, or WebP up to 5 MB and use **Background
+color** to set the color behind the image. Review the preview, then select
+**Save Changes**. Publish the draft when the changes are ready for players.
+
+The two values belong to the content edition. Every image upload gets a new
+path in the private `persona-images` bucket. Staff can upload and preview
+draft artwork, and the player views can read artwork referenced by published
+editions. Earlier editions keep their original image paths and colors.
+Storage uploads and draft saves are separate operations, so an upload that
+never gets saved may leave an unreferenced object.
+
+## Bundled illustrations
+
+The following procedure covers the bundled SVG artwork used when a persona
+has no custom image. A missing custom background color also uses the bundled
+default.
 
 Each illustration is used in two ways:
 

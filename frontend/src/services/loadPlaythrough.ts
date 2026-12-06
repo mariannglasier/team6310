@@ -73,7 +73,7 @@ export async function loadPlaythrough(
     if (versionId !== null) {
       const { data, error: personaError } = await client
         .from('personas')
-        .select('persona_id,version_id,name,description')
+        .select('persona_id,version_id,name,description,image_path,tone')
         .eq('persona_id', personaId)
         .eq('version_id', versionId)
         .maybeSingle()
@@ -86,6 +86,8 @@ export async function loadPlaythrough(
           versionId,
           name: text(data.name),
           description: nullableText(data.description),
+          imagePath: data.image_path ?? null,
+          tone: data.tone ?? null,
         }
       }
     }
