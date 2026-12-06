@@ -15,6 +15,20 @@ editions. Earlier editions keep their original image paths and colors.
 Storage uploads and draft saves are separate operations, so an upload that
 never gets saved may leave an unreferenced object.
 
+## Scan for unused local images
+
+With the local verification database running and the persona appearance
+migration applied, run this from the repository root:
+
+```bash
+python3 tools/scan_persona_images_local.py
+```
+
+The report lists paths in the local `persona-images` bucket that are at least
+seven days past their last change and have no persona reference in any edition,
+including drafts and older publications. The scan uses a read-only database
+transaction and does not delete files.
+
 ## Bundled illustrations
 
 The following procedure covers the bundled SVG artwork used when a persona
