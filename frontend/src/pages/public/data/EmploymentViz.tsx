@@ -8,6 +8,7 @@ import {
 } from './explorerStatistics'
 import { PercentPictogram } from './StatisticVisuals'
 import type { LiveStatisticsState } from './useExplorerStatistics'
+import type { CacFactsState } from './useCacFacts'
 
 // Each step of the ladder pairs two published U.S. statistics for adults age
 // 25 and over: the unemployment rate and the median weekly earnings. Choosing a
@@ -44,9 +45,13 @@ function unavailableMessage(live: LiveStatisticsState) {
   return 'No published statistics are available yet for education and work.'
 }
 
-function classesNote(): string | null {
-  const esol = cacFigure('adult_education.esol')
-  const computers = cacFigure('adult_education.computers')
+function classesNote(cac: CacFactsState): string | null {
+  if (cac.status !== 'ready') return null
+  const esol = cacFigure(cac.facts, 'esol/students_enrolled_in_esol_classes')
+  const computers = cacFigure(
+    cac.facts,
+    'computer_classes/students_in_computer_classes',
+  )
   if (!esol || !computers) return null
   return `CAC adult education in ${esol.year}: ${esol.value} students in English classes and ${computers.value} in computer classes.`
 }
@@ -57,6 +62,8 @@ export function EmploymentViz({
   onModeChange,
   live,
   onRetryLive,
+  cac,
+  onRetryCac,
 }: VizProps) {
   const [levelId, setLevelId] = useState<string>(LEVELS[0].id)
 
@@ -70,7 +77,7 @@ export function EmploymentViz({
     item.pay ? [{ ...item, pay: item.pay }] : [],
   )
   const topPay = Math.max(...paid.map((item) => item.pay.value), 0)
-  const note = mode === 'impact' ? classesNote() : null
+  const note = mode === 'impact' ? classesNote(cac) : null
 
   return (
     <ExplorerLayout
@@ -79,6 +86,8 @@ export function EmploymentViz({
       onModeChange={onModeChange}
       live={live}
       onRetryLive={onRetryLive}
+      cac={cac}
+      onRetryCac={onRetryCac}
       sceneLabel="Education, unemployment and earnings"
       scene={
         level ? (

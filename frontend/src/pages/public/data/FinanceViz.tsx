@@ -10,6 +10,7 @@ import {
 import { findShare, formatStatisticValue } from './explorerStatistics'
 import { PercentPictogram } from './StatisticVisuals'
 import type { LiveStatisticsState } from './useExplorerStatistics'
+import type { CacFactsState } from './useCacFacts'
 
 // Two published national measures of household money. Each is drawn as a share
 // of 100, and the exact value and what it measures stay in text.
@@ -40,8 +41,12 @@ function unavailableMessage(live: LiveStatisticsState) {
   return 'No published statistics are available yet for household money.'
 }
 
-function taxHelpNote(): string | null {
-  const returns = cacFigure('vita.federal_returns_prepared')
+function taxHelpNote(cac: CacFactsState): string | null {
+  if (cac.status !== 'ready') return null
+  const returns = cacFigure(
+    cac.facts,
+    'vita/federal_returns_prepared_through_the_vita_program',
+  )
   return returns
     ? `CAC’s Volunteer Income Tax Assistance prepared ${returns.value} federal tax returns in ${returns.year}.`
     : null
@@ -53,6 +58,8 @@ export function FinanceViz({
   onModeChange,
   live,
   onRetryLive,
+  cac,
+  onRetryCac,
 }: VizProps) {
   const [measureKey, setMeasureKey] = useState<string>(MEASURES[0].key)
   const measures = MEASURES.flatMap((measure) => {
@@ -60,7 +67,7 @@ export function FinanceViz({
     return statistic ? [{ ...measure, statistic }] : []
   })
   const chosen = measures.find((item) => item.key === measureKey) ?? measures[0]
-  const note = mode === 'impact' ? taxHelpNote() : null
+  const note = mode === 'impact' ? taxHelpNote(cac) : null
 
   return (
     <ExplorerLayout
@@ -69,6 +76,8 @@ export function FinanceViz({
       onModeChange={onModeChange}
       live={live}
       onRetryLive={onRetryLive}
+      cac={cac}
+      onRetryCac={onRetryCac}
       sceneLabel="Household money as a share of 100"
       scene={
         <div className="money">

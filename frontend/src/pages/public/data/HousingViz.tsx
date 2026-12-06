@@ -15,10 +15,11 @@ import { findShare, formatStatisticValue } from './explorerStatistics'
 import type { LiveStatisticsState } from './useExplorerStatistics'
 
 // The windows are drawn only from a published renter cost burden. The same
-// measure is published for Sandy Springs and for the United States, so the
-// player can compare the two on the same 20 windows.
+// measure is published for Sandy Springs, Dunwoody and the United States, so
+// the player can compare them on the same 20 windows.
 const PLACES = [
   { key: 'sandy_springs_renter_cost_burden', label: 'Sandy Springs' },
+  { key: 'dunwoody_renter_cost_burden', label: 'Dunwoody' },
   { key: 'us_renter_cost_burden', label: 'United States' },
 ] as const
 
@@ -36,6 +37,8 @@ export function HousingViz({
   onModeChange,
   live,
   onRetryLive,
+  cac,
+  onRetryCac,
 }: VizProps) {
   const [placeKey, setPlaceKey] = useState<string>(PLACES[0].key)
 
@@ -67,6 +70,8 @@ export function HousingViz({
       onModeChange={onModeChange}
       live={live}
       onRetryLive={onRetryLive}
+      cac={cac}
+      onRetryCac={onRetryCac}
       sceneLabel="Apartment building with windows"
       scene={
         <>

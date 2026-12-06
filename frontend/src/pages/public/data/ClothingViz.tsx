@@ -81,6 +81,8 @@ export function ClothingViz({
   onModeChange,
   live,
   onRetryLive,
+  cac,
+  onRetryCac,
 }: VizProps) {
   const [moment, setMoment] = useState<Moment>('interview')
   const [paused, setPaused] = useState(false)
@@ -94,6 +96,8 @@ export function ClothingViz({
       onModeChange={onModeChange}
       live={live}
       onRetryLive={onRetryLive}
+      cac={cac}
+      onRetryCac={onRetryCac}
       sceneLabel="Clothing conveyor belt"
       scene={
         <div className="clothing-scene">

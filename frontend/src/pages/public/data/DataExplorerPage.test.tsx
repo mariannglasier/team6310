@@ -6,12 +6,14 @@ import type {
   ExplorerCategorySummary,
   ExplorerStatistic,
 } from '../../../services/explorerService'
+import { cacFact, publishedCacFacts } from './cacFactsFixture'
 import { DataExplorerPage } from './DataExplorerPage'
 
 // The page reads published statistics; tests never touch the network.
-const { loadCategories, loadStatistics } = vi.hoisted(() => ({
+const { loadCategories, loadStatistics, loadCacFacts } = vi.hoisted(() => ({
   loadCategories: vi.fn(),
   loadStatistics: vi.fn(),
+  loadCacFacts: vi.fn(),
 }))
 vi.mock('../../../services/explorerService', async (importOriginal) => ({
   ...(await importOriginal<
@@ -19,11 +21,13 @@ vi.mock('../../../services/explorerService', async (importOriginal) => ({
   >()),
   loadExplorerCategories: loadCategories,
   loadExplorerStatistics: loadStatistics,
+  loadPublishedCacFacts: loadCacFacts,
 }))
 
 beforeEach(() => {
   loadCategories.mockReset().mockResolvedValue([])
   loadStatistics.mockReset().mockResolvedValue([])
+  loadCacFacts.mockReset().mockResolvedValue(publishedCacFacts)
 })
 
 const foodStatistic: ExplorerStatistic = {
@@ -141,9 +145,11 @@ test.each(topics)(
       within(panel).queryByRole('group', { name: 'Numbers behind the scene' }),
     ).toBeNull()
     expect(
-      within(panel).getByText(firstCacFigure[topic], { selector: 'strong' }),
+      await within(panel).findByText(firstCacFigure[topic], {
+        selector: 'strong',
+      }),
     ).toBeInTheDocument()
-    // Every figure is a CAC outcome from the 2025 workbook.
+    // Every figure is a published CAC outcome for 2025.
     const items = panel.querySelectorAll('.scoreboard__item')
     expect(items.length).toBeGreaterThan(0)
     for (const item of items) {
@@ -255,6 +261,46 @@ test('housing compares places on the same 20 windows', async () => {
   expect(screen.getByText(/Published value: 51\.8%/)).toBeInTheDocument()
 })
 
+const dunwoodyRenters = () =>
+  withKey('dunwoody_renter_cost_burden', {
+    value: 51.8,
+    geography: 'Dunwoody, GA (city)',
+    periodLabel: '2020–2024 ACS 5-year estimate, margin of error ±7.5',
+  })
+
+test('housing offers Dunwoody beside Sandy Springs once it is published', async () => {
+  const user = userEvent.setup()
+  loadStatistics.mockImplementation(async (key: string) =>
+    key === 'housing'
+      ? [sandySpringsRenters(), dunwoodyRenters(), unitedStatesRenters()]
+      : [],
+  )
+  renderPage()
+  const places = await screen.findByRole('group', { name: 'Compare places' })
+  expect(
+    within(places)
+      .getAllByRole('button')
+      .map((button) => button.textContent),
+  ).toEqual(['Sandy Springs', 'Dunwoody', 'United States'])
+  await user.click(within(places).getByRole('button', { name: 'Dunwoody' }))
+  expect(
+    screen.getByRole('img', { name: /10 of 20 windows are dark\./ }),
+  ).toBeInTheDocument()
+  expect(screen.getByText(/Published value: 51\.8%/)).toBeInTheDocument()
+  expect(
+    screen.getByText(/Each window stands for 5 of every 100 households/),
+  ).toHaveTextContent('Dunwoody, GA (city) · 2020–2024 ACS 5-year')
+})
+
+test('housing leaves Dunwoody out until it is published', async () => {
+  loadStatistics.mockImplementation(async (key: string) =>
+    key === 'housing' ? [sandySpringsRenters(), unitedStatesRenters()] : [],
+  )
+  renderPage()
+  const places = await screen.findByRole('group', { name: 'Compare places' })
+  expect(within(places).queryByRole('button', { name: 'Dunwoody' })).toBeNull()
+})
+
 test('housing windows follow 0%, 50% and 100% exactly', async () => {
   for (const [value, dark] of [
     [0, 0],
@@ -349,8 +395,78 @@ test('CAC impact on Food cites the CAC households figure and changes no price', 
   await user.click(screen.getByRole('tab', { name: 'Food' }))
   await user.click(screen.getByRole('button', { name: 'See CAC impact' }))
   expect(
-    screen.getByText('CAC food assistance served 2,995 households in 2025.'),
+    await screen.findByText(
+      'CAC food assistance served 2,995 households in 2025.',
+    ),
   ).toBeInTheDocument()
+})
+
+test('CAC outcomes show a loading state until the published facts arrive', async () => {
+  loadCacFacts.mockReturnValue(new Promise(() => {}))
+  renderPage()
+  expect(await screen.findByText('Loading CAC outcomes…')).toBeInTheDocument()
+  expect(document.querySelector('.scoreboard__item')).toBeNull()
+  expect(screen.getByText(/Learn more at ourcac\.org/)).toBeInTheDocument()
+})
+
+test('a CAC outcomes failure offers Retry and leaves the scene and notes out', async () => {
+  const user = userEvent.setup()
+  loadCacFacts
+    .mockRejectedValueOnce(new Error('down'))
+    .mockResolvedValue(publishedCacFacts)
+  renderPage()
+  await user.click(screen.getByRole('tab', { name: 'Food' }))
+  await user.click(screen.getByRole('button', { name: 'See CAC impact' }))
+  const alert = await screen.findByRole('alert')
+  expect(alert).toHaveTextContent('CAC outcomes could not be loaded right now.')
+  expect(screen.queryByText(/CAC food assistance served/)).toBeNull()
+  expect(
+    screen.getByRole('group', { name: 'Apply a published price change' }),
+  ).toBeInTheDocument()
+  await user.click(within(alert).getByRole('button', { name: 'Retry' }))
+  expect(
+    await screen.findByText('2,995', { selector: 'strong' }),
+  ).toBeInTheDocument()
+  expect(loadCacFacts).toHaveBeenCalledTimes(2)
+})
+
+test('a newly published CAC value and year replace the earlier ones', async () => {
+  const user = userEvent.setup()
+  loadCacFacts.mockResolvedValue([
+    ...publishedCacFacts,
+    cacFact(
+      'mini_market/households_served_by_the_cac_mini_market',
+      3100,
+      'Number',
+      2026,
+    ),
+  ])
+  renderPage()
+  await user.click(screen.getByRole('tab', { name: 'Food' }))
+  await user.click(screen.getByRole('button', { name: 'See CAC impact' }))
+  expect(
+    await screen.findByText(
+      'CAC food assistance served 3,100 households in 2026.',
+    ),
+  ).toBeInTheDocument()
+  const item = screen
+    .getByText('3,100', { selector: 'strong' })
+    .closest('.scoreboard__item')
+  expect(item).toHaveTextContent('CAC clients · 2026')
+  expect(screen.queryByText('2,995', { selector: 'strong' })).toBeNull()
+})
+
+test('a CAC statistic missing from the published edition is left out', async () => {
+  loadCacFacts.mockResolvedValue(
+    publishedCacFacts.filter(
+      (fact) => fact.serviceKey !== 'eviction_prevention',
+    ),
+  )
+  renderPage()
+  expect(
+    await screen.findByText('2,345', { selector: 'strong' }),
+  ).toBeInTheDocument()
+  expect(screen.queryByText('1,108', { selector: 'strong' })).toBeNull()
 })
 
 const educationStatistics = () =>
@@ -435,7 +551,7 @@ test('CAC impact on Employment cites CAC adult education figures', async () => {
   await user.click(screen.getByRole('tab', { name: 'Employment' }))
   await user.click(screen.getByRole('button', { name: 'See CAC impact' }))
   expect(
-    screen.getByText(
+    await screen.findByText(
       /521 students in English classes and 42 in computer classes/,
     ),
   ).toBeInTheDocument()
@@ -534,13 +650,44 @@ test('the bus compares published places and re-marks the riders for each', async
   ).toBeInTheDocument()
 })
 
+test('the bus re-marks riders for Dunwoody when its child poverty share is published', async () => {
+  const user = userEvent.setup()
+  loadStatistics.mockImplementation(async (key: string) =>
+    key === 'youth'
+      ? [
+          ...childPoverty(),
+          withKey('dunwoody_child_poverty_rate', {
+            value: 6.4,
+            geography: 'Dunwoody, GA (city)',
+            periodLabel: '2020–2024 ACS 5-year estimate',
+          }),
+        ]
+      : [],
+  )
+  renderPage()
+  await user.click(screen.getByRole('tab', { name: 'Youth' }))
+  const places = await screen.findByRole('group', { name: 'Compare places' })
+  expect(
+    within(places)
+      .getAllByRole('button')
+      .map((button) => button.textContent),
+  ).toEqual(['Sandy Springs', 'Dunwoody', 'Fulton County', 'DeKalb County'])
+  await user.click(within(places).getByRole('button', { name: 'Dunwoody' }))
+  const bus = screen.getByRole('img', {
+    name: /1 of 18 are marked: 6\.4% of Dunwoody, GA \(city\) children/,
+  })
+  expect(bus.querySelectorAll('.kid--need')).toHaveLength(1)
+})
+
 test('summer support cites the CAC Meals for Kids figure, not a made-up count', async () => {
   const user = userEvent.setup()
   renderPage()
   await user.click(screen.getByRole('tab', { name: 'Youth' }))
   await user.click(screen.getByRole('button', { name: 'See CAC impact' }))
   expect(
-    screen.getByText(/CAC’s Meals for Kids served 1,097 children in 2025\./),
+    await screen.findByText(
+      /CAC’s Meals for Kids served 1,097 children in 2025\./,
+    ),
   ).toBeInTheDocument()
   expect(screen.queryByText(/over 660|660\+/)).toBeNull()
 })
@@ -632,7 +779,7 @@ test('CAC impact on Finances cites CAC tax return preparation', async () => {
   await user.click(screen.getByRole('tab', { name: 'Finances' }))
   await user.click(screen.getByRole('button', { name: 'See CAC impact' }))
   expect(
-    screen.getByText(/prepared 590 federal tax returns in 2025/),
+    await screen.findByText(/prepared 590 federal tax returns in 2025/),
   ).toBeInTheDocument()
 })
 
@@ -669,6 +816,43 @@ const zoomStatistics = (key: string) =>
       periodLabel: '2025 ACS 1-year estimate',
     }),
   })[key]!
+
+test('the zoom-out section adds Dunwoody next to Sandy Springs, each with its own population', async () => {
+  const dunwoody = (key: string, value: number) =>
+    withKey(key, {
+      value,
+      geography: 'Dunwoody, GA (city)',
+      periodLabel: '2020–2024 ACS 5-year estimate',
+    })
+  loadStatistics.mockImplementation(async (key: string) => {
+    if (key === 'employment')
+      return [
+        zoomStatistics('sandy_springs_poverty_rate'),
+        dunwoody('dunwoody_poverty_rate', 6.1),
+      ]
+    if (key === 'youth')
+      return [
+        zoomStatistics('sandy_springs_child_poverty_rate'),
+        dunwoody('dunwoody_child_poverty_rate', 6.4),
+      ]
+    return []
+  })
+  renderPage()
+  const section = (
+    await screen.findByRole('heading', {
+      name: 'Zoom out: poverty at different scales',
+    })
+  ).closest('details')!
+  const cards = within(section).getAllByRole('listitem')
+  expect(
+    cards.map((card) => card.querySelector('strong')?.textContent),
+  ).toEqual(['8.7%', '6.1%', '10.1%', '6.4%'])
+  expect(
+    within(section).getAllByText(/Dunwoody, GA \(city\) · 2020–2024 ACS/, {
+      selector: 'p',
+    }),
+  ).toHaveLength(2)
+})
 
 test('the zoom-out section is hidden when no poverty statistic is published', async () => {
   renderPage()

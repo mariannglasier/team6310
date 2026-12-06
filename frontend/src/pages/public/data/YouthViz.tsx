@@ -13,19 +13,24 @@ import {
 } from './ExplorerParts'
 import { findShare, formatStatisticValue } from './explorerStatistics'
 import type { LiveStatisticsState } from './useExplorerStatistics'
+import type { CacFactsState } from './useCacFacts'
 
-// The same measure is published for four places, so the riders can be
+// The same measure is published for five places, so the riders can be
 // re-marked to compare them. The bus holds 18 riders; each is marked to the
 // nearest whole rider.
 const PLACES = [
   { key: 'sandy_springs_child_poverty_rate', label: 'Sandy Springs' },
+  { key: 'dunwoody_child_poverty_rate', label: 'Dunwoody' },
   { key: 'fulton_child_poverty_rate', label: 'Fulton County' },
   { key: 'dekalb_child_poverty_rate', label: 'DeKalb County' },
   { key: 'us_child_poverty_rate', label: 'United States' },
 ] as const
 
-function mealsForKidsSupport(): string {
-  const served = cacFigure('meals_for_kids.children')
+function mealsForKidsSupport(cac: CacFactsState): string {
+  const served =
+    cac.status === 'ready'
+      ? cacFigure(cac.facts, 'meals_for_kids/children_served_by_meals_for_kids')
+      : undefined
   return served
     ? `CAC’s Meals for Kids served ${served.value} children in ${served.year}.`
     : 'CAC’s Meals for Kids provides summer meals to local children.'
@@ -45,6 +50,8 @@ export function YouthViz({
   onModeChange,
   live,
   onRetryLive,
+  cac,
+  onRetryCac,
 }: VizProps) {
   const [placeKey, setPlaceKey] = useState<string>(PLACES[0].key)
   const published = PLACES.filter((item) => findShare(live, item.key))
@@ -64,6 +71,8 @@ export function YouthViz({
       onModeChange={onModeChange}
       live={live}
       onRetryLive={onRetryLive}
+      cac={cac}
+      onRetryCac={onRetryCac}
       sceneLabel="School bus and children boarding"
       scene={
         <>
@@ -189,7 +198,7 @@ export function YouthViz({
                   ? unavailableMessage(live)
                   : `${need} of ${RIDER_COUNT} riders are marked${share ? ` (${formatStatisticValue(share)})` : ''}.`}
             </strong>{' '}
-            {impact && mealsForKidsSupport()}
+            {impact && mealsForKidsSupport(cac)}
           </p>
           {shareText && (
             <SceneDetails summary="Where this number comes from">

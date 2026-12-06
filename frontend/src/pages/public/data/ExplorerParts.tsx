@@ -4,6 +4,8 @@ import { sources, type CategoryContent, type Mode } from './dataExplorerContent'
 import { LiveStatisticsView } from './StatisticVisuals'
 import { ExplorerIcon } from './ExplorerIcon'
 import type { LiveStatisticsState } from './useExplorerStatistics'
+import type { CacFactsState } from './useCacFacts'
+import { cacFactsFor } from './cacFacts'
 
 export { ExplorerIcon, type IconKind } from './ExplorerIcon'
 
@@ -115,11 +117,15 @@ function ExplorerFacts({
   mode,
   live,
   onRetryLive,
+  cac,
+  onRetryCac,
 }: {
   category: CategoryContent
   mode: Mode
   live: LiveStatisticsState
   onRetryLive: () => void
+  cac: CacFactsState
+  onRetryCac: () => void
 }) {
   const cacHeadingId = useId()
   const [chosen, setChosen] = useState<FactsView | null>(null)
@@ -127,7 +133,9 @@ function ExplorerFacts({
   const view: FactsView = !hasCommunity
     ? 'cac'
     : (chosen ?? (mode === 'impact' ? 'cac' : 'community'))
-  const factSources = [...new Set(category.facts.map((fact) => fact.sourceId))]
+  const facts =
+    cac.status === 'ready' ? cacFactsFor(cac.facts, category.id) : []
+  const factSources = [...new Set(facts.map((fact) => fact.sourceId))]
 
   return (
     <div className="explorer-facts">
@@ -162,34 +170,55 @@ function ExplorerFacts({
           <h3 className="explorer-sr" id={cacHeadingId}>
             CAC outcomes behind the scene
           </h3>
-          <ul className="scoreboard">
-            {category.facts.map((fact) => (
-              <li className="scoreboard__item" key={fact.id}>
-                <strong className="scoreboard__value">{fact.value}</strong>
-                <span className="scoreboard__label">{fact.label}</span>
-                <span className="scoreboard__meta">
-                  {fact.geography} · {fact.period}
-                </span>
-              </li>
-            ))}
-          </ul>
-          <p className="scoreboard__source">
-            Source:{' '}
-            {factSources.map((id, index) => (
-              <span key={id}>
-                {index > 0 && '; '}
-                <a
-                  href={sources[id].url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {sources[id].name}
-                  <span className="explorer-sr"> (opens in a new tab)</span>
-                </a>
-                <span> — {sources[id].title}</span>
-              </span>
-            ))}
-          </p>
+          {cac.status === 'loading' && (
+            <p className="live-stats__loading" aria-busy="true">
+              Loading CAC outcomes…
+            </p>
+          )}
+          {cac.status === 'error' && (
+            <div className="live-stats__error" role="alert">
+              <p>CAC outcomes could not be loaded right now.</p>
+              <button
+                type="button"
+                className="live-stats__retry"
+                onClick={onRetryCac}
+              >
+                Retry
+              </button>
+            </div>
+          )}
+          {facts.length > 0 && (
+            <>
+              <ul className="scoreboard">
+                {facts.map((fact) => (
+                  <li className="scoreboard__item" key={fact.id}>
+                    <strong className="scoreboard__value">{fact.value}</strong>
+                    <span className="scoreboard__label">{fact.label}</span>
+                    <span className="scoreboard__meta">
+                      {fact.geography} · {fact.period}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="scoreboard__source">
+                Source:{' '}
+                {factSources.map((id, index) => (
+                  <span key={id}>
+                    {index > 0 && '; '}
+                    <a
+                      href={sources[id].url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {sources[id].name}
+                      <span className="explorer-sr"> (opens in a new tab)</span>
+                    </a>
+                    <span> — {sources[id].title}</span>
+                  </span>
+                ))}
+              </p>
+            </>
+          )}
           <div
             className={`cac-callout${mode === 'impact' ? ' is-active' : ''}`}
           >
@@ -225,6 +254,8 @@ export function ExplorerLayout({
   sceneLabel,
   live,
   onRetryLive,
+  cac,
+  onRetryCac,
 }: {
   category: CategoryContent
   mode: Mode
@@ -234,6 +265,8 @@ export function ExplorerLayout({
   sceneLabel: string
   live: LiveStatisticsState
   onRetryLive: () => void
+  cac: CacFactsState
+  onRetryCac: () => void
 }) {
   return (
     <div className="explorer-body" data-mode={mode}>
@@ -271,6 +304,8 @@ export function ExplorerLayout({
         mode={mode}
         live={live}
         onRetryLive={onRetryLive}
+        cac={cac}
+        onRetryCac={onRetryCac}
       />
     </div>
   )
@@ -283,4 +318,7 @@ export interface VizProps {
   /** Published statistics for this topic; scenes use them only when published. */
   live: LiveStatisticsState
   onRetryLive: () => void
+  /** CAC totals from the newest published content edition. */
+  cac: CacFactsState
+  onRetryCac: () => void
 }

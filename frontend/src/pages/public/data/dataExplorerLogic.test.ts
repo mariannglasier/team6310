@@ -57,7 +57,7 @@ test('the marked-seat order covers every rider once', () => {
   )
 })
 
-test('every topic has CAC facts that cite the CAC source with a year', () => {
+test('the six topics appear in order and the CAC source links over HTTPS', () => {
   expect(categories.map((category) => category.id)).toEqual([
     'housing',
     'food',
@@ -66,15 +66,7 @@ test('every topic has CAC facts that cite the CAC source with a year', () => {
     'youth',
     'finances',
   ])
-  for (const category of categories) {
-    expect(category.facts.length).toBeGreaterThan(0)
-    for (const fact of category.facts) {
-      expect(fact.sourceId).toBe('cacOutcomes')
-      expect(sources[fact.sourceId].url).toMatch(/^https:\/\//)
-      expect(fact.geography.length).toBeGreaterThan(0)
-      expect(fact.period).toMatch(/^\d{4}$/)
-    }
-  }
+  expect(sources.cacOutcomes.url).toMatch(/^https:\/\//)
 })
 
 test('price presets keep only rises inside the range and drop duplicates', () => {

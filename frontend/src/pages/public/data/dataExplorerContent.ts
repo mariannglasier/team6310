@@ -1,10 +1,8 @@
-import { cacFactsFor } from './cacFacts'
-
 // Content for the Explore Data page (`/data`).
 //
 // Facts on this page come from only two places:
-//   * CAC's own outcome totals, read from `src/data/cac-outcomes.csv`
-//     (see `cacFacts.ts`), and
+//   * CAC's own outcome totals from the newest published content edition,
+//     the CAC facts staff publish through the CMS (see `cacFacts.ts`), and
 //   * published statistics from official APIs, read from the database and shown
 //     by the live statistics components.
 // Nothing is hand-entered here. The scenes draw published statistics; only the
@@ -57,7 +55,6 @@ export interface CategoryContent {
   readonly heading: string
   readonly takeaway: string
   readonly modeNotes: Readonly<Record<Mode, string>>
-  readonly facts: readonly ExplorerFact[]
   readonly cac: { readonly title: string; readonly body: string }
 }
 
@@ -77,7 +74,6 @@ export const categories: readonly CategoryContent[] = [
       impact:
         'Some windows come back on. Support steps in when a crisis threatens a home or a power bill.',
     },
-    facts: cacFactsFor('housing'),
     cac: {
       title: 'CAC financial assistance',
       body: 'CAC offers financial assistance to help neighbors facing a crisis and works to prevent homelessness and hunger.',
@@ -96,7 +92,6 @@ export const categories: readonly CategoryContent[] = [
         'Apply a published price change and watch the same basket cost more.',
       impact: 'CAC food assistance helps households when grocery bills climb.',
     },
-    facts: cacFactsFor('food'),
     cac: {
       title: 'CAC food pantry',
       body: 'CAC provides food assistance to neighbors facing financial hardship, so grocery money can stretch to other essentials.',
@@ -117,7 +112,6 @@ export const categories: readonly CategoryContent[] = [
       impact:
         'CAC adult education offers English and computer skills classes for adults.',
     },
-    facts: cacFactsFor('employment'),
     cac: {
       title: 'CAC adult education',
       body: 'The CAC offers a variety of adult education programs. English as a Second or Other Language classes or computer skills classes could help you be more qualified for jobs.',
@@ -139,7 +133,6 @@ export const categories: readonly CategoryContent[] = [
       impact:
         'Each hanger is filled. Canopy Thrift gives neighbors something to wear for the moment ahead.',
     },
-    facts: cacFactsFor('clothing'),
     cac: {
       title: 'CAC Canopy Thrift',
       body: 'CAC provides access to clothing and essential items for neighbors facing financial hardship.',
@@ -159,7 +152,6 @@ export const categories: readonly CategoryContent[] = [
         'Marked riders stand for children living below the poverty line. Switch the place to compare.',
       impact: 'With support, every rider boards on equal footing.',
     },
-    facts: cacFactsFor('youth'),
     cac: {
       title: 'CAC Meals for Kids',
       body: 'When schools close for the summer, CAC’s Meals for Kids provides summer meals to local children in the Sandy Springs and Dunwoody area.',
@@ -180,7 +172,6 @@ export const categories: readonly CategoryContent[] = [
       impact:
         'Coaching and tax preparation support can help neighbors plan before the surprise arrives.',
     },
-    facts: cacFactsFor('finances'),
     cac: {
       title: 'CAC financial education',
       body: 'Explore coaching and tax preparation support from CAC to plan ahead and make the most of every dollar.',
@@ -198,8 +189,10 @@ export const zoomOutStatistics: readonly {
   readonly statistic: string
 }[] = [
   { category: 'employment', statistic: 'sandy_springs_poverty_rate' },
+  { category: 'employment', statistic: 'dunwoody_poverty_rate' },
   { category: 'employment', statistic: 'us_poverty_rate' },
   { category: 'youth', statistic: 'sandy_springs_child_poverty_rate' },
+  { category: 'youth', statistic: 'dunwoody_child_poverty_rate' },
   { category: 'youth', statistic: 'fulton_child_poverty_rate' },
   { category: 'youth', statistic: 'dekalb_child_poverty_rate' },
   { category: 'youth', statistic: 'us_child_poverty_rate' },

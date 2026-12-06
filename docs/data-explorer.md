@@ -4,30 +4,29 @@ Staff and developer reference for the public Explore Data page (`/data`). The pl
 
 ## Status
 
-- Implemented: the UI in `frontend/src/pages/public/data/` (six topic explorers on a topic path, shared frame, CAC scoreboard, paged live statistics, collapsed zoom-out section), the `/data` route, and tests (`cacOutcomes.test.ts`, `cacFacts.test.ts`, `dataExplorerLogic.test.ts`, `DataExplorerPage.test.tsx`, `useZoomOutStatistics.test.tsx`, `e2e/data-explorer.spec.ts`).
-- **Where facts come from (decided November 18, 2026).** The page shows exactly two kinds of facts and nothing else: CAC's own yearly outcome totals, read from `frontend/src/data/cac-outcomes.csv`, and published statistics read from official APIs through the database. No fact is hand-entered. A figure with no API behind it is not shown (see "Facts with no API yet").
+- Implemented: the UI in `frontend/src/pages/public/data/` (six topic explorers on a topic path, shared frame, CAC scoreboard, paged live statistics, collapsed zoom-out section), the `/data` route, and tests (`cacFacts.test.ts`, `explorerService.test.ts`, `dataExplorerLogic.test.ts`, `DataExplorerPage.test.tsx`, `useZoomOutStatistics.test.tsx`, `e2e/data-explorer.spec.ts`).
+- **Where facts come from (decided November 18, 2026; CAC source changed December 6, 2026).** The page shows exactly two kinds of facts and nothing else: CAC's own yearly outcome totals, read from the newest published content edition (the CAC facts staff publish in the CMS), and published statistics read from official APIs through the database. No fact is hand-entered. A figure with no API behind it is not shown (see "Facts with no API yet").
 - The page reads published statistics through the two public RPCs only (`get_explorer_categories`, `get_explorer_category_statistics`). Statistics need no staff approval: the monthly refresh publishes each value automatically (see the catalog). Until a statistic has a published value, no live card appears and the scenes that depend on one show a neutral "no published statistic" state instead of a number. As of November 18, 2026 all 27 defined statistics are published on the hosted project; the page code that shows them is not yet released.
 - Sample content (the grocery basket's item prices and the clothing rail) is illustrative and none of it feeds the simulation. The page shows no "interactive scene" or "illustrative sample" caption on scenes (removed November 18, 2026 at the user's request); this limitation is recorded here instead.
 
 ## CAC outcome facts
 
-`frontend/src/data/cac-outcomes.csv` is a long-format copy of `2025 Outcomes.xlsx` (66 rows, header `key,program,group,metric,year,value,unit`). One row per workbook line, keyed `<program>.<metric>` in snake case. A later admin section will replace the file; a new year is added as more rows with the new `year`, and the page shows the newest year per key. Rules:
+Since December 6, 2026 the CAC figures come from the same CAC facts the simulation is published with. The bundled `frontend/src/data/cac-outcomes.csv` and its loader were removed. The page calls `public.get_published_cac_facts()` (migration `20261206090000_public_cac_facts.sql`) once, through `loadPublishedCacFacts` in `explorerService.ts`, and shows the newest year of each statistic. Staff change a figure in a CMS draft's CAC facts tab; it appears on this page when that draft is published (after at most the 5-minute explorer cache). See [CMS CAC facts](cms-cac-facts.md#explore-data). Rules:
 
-- The loader (`cacOutcomes.ts`) validates the header, column count, key format, four-digit year, non-negative numeric value, unit (`Number`, `Dollars`, `Pounds`) and rejects duplicate key and year. A file that fails validation shows no CAC facts and logs an error; it never shows partial or guessed data.
-- The workbook has no unit for dollar rows (it uses currency formatting), so those are recorded as `Dollars`. Two typos were corrected ("Punds" to "Pounds", "Valuie" to "Value"). Values are rounded to six decimals. Every value was compared with the workbook.
-- `cacFacts.ts` chooses which rows each topic shows and the wording after the figure. The wording is a literal reading of the workbook row and needs CAC confirmation.
-- Not used because the workbook does not make the meaning clear: "Coats for Kids # clients goal" (goal or actual), "Sales (+taxes)", the volunteer averages, and "Returns" (503) beside "Federal returns prepared" (590). The workbook states no geography or fiscal-year definition, so cards say "CAC clients" and the year.
+- The service validates every row (key format, title, whole-number year, non-negative number, unit `Number`, `Dollars` or `Pounds`). A malformed response or a failed request shows "CAC outcomes could not be loaded right now." with Retry in the CAC panel; the scene, controls and community data keep working, and the CAC lines inside scenes are left out. It never shows partial or guessed data.
+- `cacFacts.ts` chooses which statistics each topic shows, by `service_key/fact_key`, and the wording after the figure. The wording is a literal reading of the workbook row and needs CAC confirmation. A statistic missing from the published edition is left out.
+- Not used because the workbook does not make the meaning clear: Coats for Kids (goal or actual), Canopy Thrift sales (+taxes), the volunteer figures, and VITA "tax returns" (503) beside "federal returns prepared" (590). The workbook states no geography or fiscal-year definition, so cards say "CAC clients" and the year.
 
-| Topic | CAC rows shown |
+| Topic | CAC statistics shown (`service_key`) |
 | --- | --- |
-| Housing | Evictions prevented (households), people keeping a roof (individuals), financial assistance amount paid |
-| Food | Households, Mini-Market visits, pounds of food provided, meals provided |
-| Employment | Adult education unduplicated students, ESOL, computers; Empowerment Center job placement |
-| Clothing | Households (unduplicated), individuals, thrift credit |
-| Youth | Meals for Kids, School Supply, Teacher's Closet children; Hope for the Holidays individuals |
-| Finances | VITA federal returns prepared, federal refunds, combined credits, Earned Income Credit |
+| Housing | Evictions prevented (`eviction_prevention`), individuals who remained housed (`homelessness_prevention`), financial assistance amount paid (`financial_assistance`) |
+| Food | Mini-Market households, visits, pounds of food provided, meals provided (`mini_market`) |
+| Employment | Adult education students (`adult_education`), ESOL (`esol`), computer classes (`computer_classes`), job placements (`career_services`) |
+| Clothing | Canopy Thrift households, individuals, client credits (`canopy_thrift`) |
+| Youth | Meals for Kids, Tools for School and Teacher's Closet children; Hope for the Holidays individuals |
+| Finances | VITA federal returns prepared, federal refunds, total tax credits, earned income credits (`vita`) |
 
-The Youth scene's summer support line also reads the Meals for Kids row.
+The Food, Youth, Finances and Employment scenes' CAC impact lines read the Mini-Market households, Meals for Kids, VITA federal returns, and ESOL and computer class statistics.
 
 ## Facts with no API yet
 
@@ -55,10 +54,11 @@ These figures were on the earlier hand-entered page and were removed because no 
 
 ## Scenes and the published statistics they use
 
-- Housing windows: `sandy_springs_renter_cost_burden`, 20 windows, rounded to the nearest window, with the exact value, place and period beside it. Without a published share the windows are grey and unmarked. The Utilities view has no statistic and is always unmarked.
-- Youth bus: `sandy_springs_child_poverty_rate`, 18 riders, rounded to the nearest rider, exact value beside it; no published share means no riders are marked.
+- Housing windows: renter cost burden for Sandy Springs, Dunwoody (`dunwoody_renter_cost_burden`, added December 6, 2026) and the United States, chosen with the "Compare places" buttons. 20 windows, rounded to the nearest window, with the exact value, place and period beside it. A place with no published share has no button; with none published the windows are grey and unmarked. The Utilities view has no statistic and is always unmarked.
+- Youth bus: child poverty for Sandy Springs, Dunwoody (`dunwoody_child_poverty_rate`), Fulton County, DeKalb County and the United States, chosen the same way. 18 riders, rounded to the nearest rider, exact value beside it; no published share means no riders are marked.
+- Dunwoody's other ACS figures (SNAP households in Food; poverty, language, limited English, high school graduates and no computer in Employment) appear as cards beside their Sandy Springs counterparts. See the catalog's "Dunwoody statistics added December 6, 2026".
 - Food presets: `us_food_at_home_price_change` and `atl_food_beverage_cpi_change`, only when a rise between 0.1% and 15.0%.
-- Zoom out: poverty at different scales: Sandy Springs poverty, U.S. poverty, and child poverty for Sandy Springs, Fulton, DeKalb and the U.S., each as its own labeled card (`zoomOutStatistics` in `dataExplorerContent.ts`). The section is a collapsed disclosure and is hidden when none is published.
+- Zoom out: poverty at different scales: Sandy Springs, Dunwoody and U.S. poverty, and child poverty for Sandy Springs, Dunwoody, Fulton, DeKalb and the U.S., each as its own labeled card (`zoomOutStatistics` in `dataExplorerContent.ts`). The section is a collapsed disclosure and is hidden when none is published.
 
 ## Scenes tied to statistics (November 18, 2026, User Story 16)
 

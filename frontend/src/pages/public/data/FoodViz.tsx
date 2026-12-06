@@ -9,6 +9,7 @@ import {
 } from './dataExplorerLogic'
 import { ChoiceGroup, ExplorerLayout, type VizProps } from './ExplorerParts'
 import { findStatistic, formatStatisticValue } from './explorerStatistics'
+import type { CacFactsState } from './useCacFacts'
 
 // Published 12-month price changes the player can apply to the basket, in
 // this order. Nothing else changes the prices.
@@ -24,8 +25,12 @@ const PRICE_CHANGE_NAMES: Readonly<Record<string, string>> = {
   atl_food_beverage_cpi_change: 'Atlanta area food',
 }
 
-function pantryNote(): string | null {
-  const served = cacFigure('food.households')
+function pantryNote(cac: CacFactsState): string | null {
+  if (cac.status !== 'ready') return null
+  const served = cacFigure(
+    cac.facts,
+    'mini_market/households_served_by_the_cac_mini_market',
+  )
   return served
     ? `CAC food assistance served ${served.value} households in ${served.year}.`
     : null
@@ -37,6 +42,8 @@ export function FoodViz({
   onModeChange,
   live,
   onRetryLive,
+  cac,
+  onRetryCac,
 }: VizProps) {
   const [tenths, setTenths] = useState(0)
   const presets = pricePresets(
@@ -58,7 +65,7 @@ export function FoodViz({
   const lastYear = basketCents(0)
   const now = basketCents(active.value)
   const extra = now - lastYear
-  const pantry = mode === 'impact' ? pantryNote() : null
+  const pantry = mode === 'impact' ? pantryNote(cac) : null
 
   return (
     <ExplorerLayout
@@ -67,6 +74,8 @@ export function FoodViz({
       onModeChange={onModeChange}
       live={live}
       onRetryLive={onRetryLive}
+      cac={cac}
+      onRetryCac={onRetryCac}
       sceneLabel="Sample grocery basket repriced by a published price change"
       scene={
         <div className="food-scene">

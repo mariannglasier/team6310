@@ -197,7 +197,7 @@ The shared header's Explore Data link opens a public, educational explorer. It i
 - Never rely on color alone: dark windows carry an X, relit windows a check, marked riders a triangle and dashed ring, filled pictogram icons are solid and empty ones outlined, hangers an outline or check. Honor reduced motion by stopping flicker, bobbing, snow, and the belt. Stack the scene above the control rail below 56rem.
 - A closing, collapsed `Zoom out: poverty at different scales` disclosure shows published poverty statistics (Sandy Springs, the U.S., and children in Sandy Springs, Fulton, DeKalb and the U.S.) as separate labeled cards; do not draw them on one numeric scale. The section is hidden when none is published.
 - The CAC scoreboard shows only CAC outcome totals from the CAC outcomes file (labeled with the year); every other figure is a published API statistic. Nothing on the page is hand-entered or invented, and a figure with no published source is omitted rather than estimated.
-- Topic copy lives in `frontend/src/pages/public/data/dataExplorerContent.ts`; CAC outcome rows live in `frontend/src/data/cac-outcomes.csv`. Statistics publish automatically from their sources with no staff approval, as described in `docs/data-explorer.md`.
+- Topic copy lives in `frontend/src/pages/public/data/dataExplorerContent.ts`; CAC outcome figures come from the newest published content edition's CAC facts and change when staff publish an edition. Statistics publish automatically from their sources with no staff approval, as described in `docs/data-explorer.md`.
 
 ## 10. Group interfaces
 

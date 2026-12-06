@@ -60,8 +60,9 @@ statistics left blank keep their previous latest year.
 
 The repository files are versioned `20261206050000` to `20261206080000`. The hosted project
 recorded the same four changes under the names `cac_edition_facts`, `cac_registry_mirror`,
-`cac_registry_write_guard` and `cac_remove_fact_year`. Do not run `supabase db push` against hosted
-for these files; the hosted history must be reconciled first.
+`cac_registry_write_guard` and `cac_remove_fact_year`. `20261206090000_public_cac_facts.sql` is recorded
+on hosted as `public_cac_facts`. Do not run `supabase db push` against hosted for these files; the
+hosted history must be reconciled first.
 
 ## Removing a year
 
@@ -123,6 +124,33 @@ Migration `supabase/migrations/20261206060000_cac_registry_mirror.sql`; test
   edition row's `last_updated_at` is the staff edit time, while the registry's is the publication
   time. Initial imports or new services must be loaded by a database owner with the triggers
   disabled.
+
+## Explore Data
+
+The public Explore Data page (`/data`) shows CAC outcomes from published editions instead of a
+bundled CSV, which was removed on December 6, 2026.
+
+- `public.get_published_cac_facts()` (migration `20261206090000_public_cac_facts.sql`, test
+  `supabase/tests/cac-published-facts.sql`) returns the newest year of every statistic in the newest
+  published edition. That is the edition new playthroughs start on, chosen by `published_at desc,
+  version_id`. An edition with no `cac_edition_facts` rows reads the shared registry, the same baseline rule
+  as `cms_private.cac_facts`. It takes no arguments, never reads drafts, and returns only
+  `service_key`, `fact_key`, `fact_title`, `reporting_year`, `value` and `unit`. `anon`,
+  `authenticated` and `service_role` can execute it; table grants are unchanged.
+- Publishing an edition with changed CAC facts updates the page without a frontend release. The
+  browser caches the response for up to 5 minutes, so a visitor may see the earlier value until then
+  or until the page reloads. Removing a year in a published edition also shows on the page because it
+  reads the edition, not the registry, which never deletes.
+- Players are unaffected: playthroughs still read frozen text from their pinned edition.
+- The page's wording and the statistics chosen for each topic live in
+  `frontend/src/pages/public/data/cacFacts.ts`; see [data-explorer.md](data-explorer.md).
+- Verification: the rollback-only SQL suite passed in the disposable local database (registry
+  fallback, draft isolation, newest edition, newest year, six-column shape, anon execute and anon
+  table denial). Hosted, December 6, 2026: applied as `public_cac_facts`. Read-only checks found
+  edition 25 is the newest published edition, the function returns 66 rows that all match its
+  `cac_edition_facts` values (all 2025), `anon` can execute it, and `anon` cannot select
+  `cac_edition_facts`. A REST call with the publishable key and no session returned the 66 rows,
+  and a direct table read was denied (42501).
 
 ## Audit and connection plan
 

@@ -364,6 +364,48 @@ test('summed-variable bindings are validated', () => {
   assert.throws(() => buildCensusUrl({ ...BURDEN, add_moe_variables: [] }, 2024, KEY), /must match add_variables/)
 })
 
+// ---- Dunwoody city (place 24768), the same tables as Sandy Springs ---------
+const DUNWOODY_POVERTY = {
+  ...ACS,
+  geography: { for: 'place:24768', in: 'state:13' },
+  expected_name: 'Dunwoody city, Georgia',
+}
+const DUNWOODY_BURDEN = {
+  ...BURDEN,
+  geography: { for: 'place:24768', in: 'state:13' },
+  expected_name: 'Dunwoody city, Georgia',
+}
+// Values from the live API on December 6, 2026.
+const dunwoodyBody = () => [
+  ['NAME', 'S1701_C03_001E', 'S1701_C03_001M', 'state', 'place'],
+  ['Dunwoody city, Georgia', '6.1', '1.9', '13', '24768'],
+]
+const dunwoodyBurdenBody = () => [
+  ['NAME', 'DP04_0141PE', 'DP04_0142PE', 'DP04_0141PM', 'DP04_0142PM', 'state', 'place'],
+  ['Dunwoody city, Georgia', '8.3', '43.5', '3.8', '6.5', '13', '24768'],
+]
+
+test('a Dunwoody binding requests place 24768 and reads its own row', () => {
+  const url = buildCensusUrl(DUNWOODY_POVERTY, 2024, KEY)
+  assert.equal(url.searchParams.get('for'), 'place:24768')
+  assert.equal(url.searchParams.get('in'), 'state:13')
+  const result = computeCensusObservation(dunwoodyBody(), DUNWOODY_POVERTY, 2024)
+  assert.equal(result.value, 6.1)
+  assert.equal(result.periodLabel, '2020–2024 ACS 5-year estimate, margin of error ±1.9 percentage points')
+  assert.equal(result.revisionKey, 'census:acs/acs5/subject:S1701_C03_001E:place:24768:2024:6.1:1.9')
+  // sqrt(3.8^2 + 6.5^2) = 7.53 -> 7.5
+  const burden = computeCensusObservation(dunwoodyBurdenBody(), DUNWOODY_BURDEN, 2024)
+  assert.equal(burden.value, 51.8)
+  assert.equal(burden.periodLabel, '2020–2024 ACS 5-year estimate, margin of error ±7.5 percentage points')
+})
+
+test('Dunwoody and Sandy Springs rows are never mistaken for each other', () => {
+  assert.throws(() => computeCensusObservation(acsBody(), DUNWOODY_POVERTY, 2024), /instead of the expected area/)
+  const wrongCode = dunwoodyBody()
+  wrongCode[1][4] = '68516'
+  assert.throws(() => computeCensusObservation(wrongCode, DUNWOODY_POVERTY, 2024), /place code does not match/)
+})
+
 // ---- ACS 1-year, whole United States (no `in` clause) ----------------------
 const US_POVERTY = {
   provider: 'census',

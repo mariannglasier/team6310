@@ -1,6 +1,7 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { PageSection } from '../../../components/ui/PageSection'
 import type { CategoryId, Mode } from './dataExplorerContent'
+import { useCacFacts } from './useCacFacts'
 import { useExplorerCategories } from './useExplorerCategories'
 import { useExplorerStatistics } from './useExplorerStatistics'
 import { useZoomOutStatistics } from './useZoomOutStatistics'
@@ -40,6 +41,7 @@ export function DataExplorerPage() {
     () => new Set<CategoryId>(['housing']),
   )
   const { state: live, retry: retryLive } = useExplorerStatistics(activeId)
+  const { state: cac, retry: retryCac } = useCacFacts()
   const [mode, setMode] = useState<Mode>('challenge')
   const tabRefs = useRef<Partial<Record<CategoryId, HTMLButtonElement | null>>>(
     {},
@@ -144,6 +146,8 @@ export function DataExplorerPage() {
           onModeChange: setMode,
           live,
           onRetryLive: retryLive,
+          cac,
+          onRetryCac: retryCac,
         })}
       </div>
       <button
