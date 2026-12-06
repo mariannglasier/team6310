@@ -1,6 +1,7 @@
 import catalog from "../_shared/game-data-catalog.json" with { type: "json" };
-import { maintenancePayload } from "../_shared/maintenance-refresh.mjs";
+import { hasSubstitutedCpiObservation, maintenancePayload } from "../_shared/maintenance-refresh.mjs";
 import { refreshCatalog } from "../_shared/game-data.mjs";
+import { refreshFactSource } from "../_shared/scenario-fact-source.mjs";
 import { fetchCensusFacts } from "../_shared/census-facts.mjs";
 
 const headers = { "Content-Type": "application/json" };
@@ -122,8 +123,15 @@ Deno.serve(async (request: Request) => {
       });
     }
     const state = await admin("rpc/numerical_refresh_state", "POST", {});
+    const configuration = state.contract === "cms-numerical-v2"
+      ? (/^[0-9a-f]{32}$/.test(state.configuration_fingerprint)
+        ? state.configuration_fingerprint : null)
+      : (state.contract === "cms-numerical-v1" && Number.isSafeInteger(state.association_revision)
+        ? state.association_revision : null);
+    if (configuration === null)
+      return reply({ error: "Unsupported numerical refresh contract" }, 503);
     const previous = (await admin(`${row}&select=*`))[0];
-    const policy = `cms-numerical-v1:${state.source_version}:${state.association_revision}`;
+    const policy = `${state.contract}:${state.source_version}:${configuration}`;
     if (previous?.status === "published" && previous.result?.policy === policy)
       return reply({
         status: "unchanged",
@@ -139,7 +147,8 @@ Deno.serve(async (request: Request) => {
     if (
       !dryRun &&
       previous?.status === "ready" &&
-      previous.result?.projection?.payload
+      previous.result?.projection?.payload?.contract === state.contract &&
+      !hasSubstitutedCpiObservation(previous.result.projection.payload)
     ) {
       // Recover the exact committed operation even if its publication advanced
       // the head before the HTTP reply/status update was lost.
@@ -158,6 +167,7 @@ Deno.serve(async (request: Request) => {
         await admin(row, "PATCH", {
           status: "published",
           published_version: versionId,
+          ...(state.contract === "cms-numerical-v2" ? { result: { policy: saved.policy } } : {}),
         });
         return reply({
           status:
@@ -201,17 +211,31 @@ Deno.serve(async (request: Request) => {
         (name) => [name, Deno.env.get(name)],
       ),
     );
+    const factSources = state.fact_sources ?? [];
     const zipCacheRows = await admin(
       `rentcast_monthly_zip_cache?period=eq.${period}&select=zip_code,cache`,
     );
     // A ready result is bound to the source head and association revision. Its
     // exact payload (including operation/observation IDs) survives a lost reply.
     const reusable =
-      previous?.status === "ready" && previous.result?.policy === policy;
+      previous?.status === "ready" &&
+      previous.result?.policy === policy &&
+      previous.result?.projection?.payload?.contract === state.contract &&
+      !hasSubstitutedCpiObservation(previous.result.projection?.payload);
     const numerical = reusable
       ? previous.result.numerical
       : await refreshCatalog(catalog, env, {
           numericalOnly: true,
+          cpiSeries: [
+            ...state.associations
+              .filter((a: { definition?: { kind?: string; calculation?: { series?: string } } }) =>
+                a.definition?.kind === "general-cpi" &&
+                /^CUUR0000[A-Z0-9]+$/.test(a.definition.calculation?.series ?? ""))
+              .map((a: { definition: { calculation: { series: string } } }) =>
+                a.definition.calculation.series),
+            ...factSources.filter((source: { kind: string }) => source.kind === "cpi")
+              .map((source: { series: string }) => source.series),
+          ],
           jobs,
           rentcastZipCache: Object.fromEntries(
             zipCacheRows
@@ -249,6 +273,17 @@ Deno.serve(async (request: Request) => {
         blocked: projection.blocked,
         warnings: numerical.warnings,
       });
+    if (!reusable) {
+      for (const source of factSources) {
+        if (source.kind !== "acs") continue;
+        try {
+          await refreshFactSource(source, env, (name: string, payload: unknown) =>
+            admin("rpc/" + name, "POST", payload));
+        } catch {
+          numerical.warnings.push({ source: "acs-fact", message: "An ACS fact observation was unavailable." });
+        }
+      }
+    }
     const saved = {
       policy,
       catalog: { refreshPolicy: policy },
@@ -269,6 +304,7 @@ Deno.serve(async (request: Request) => {
     await admin(row, "PATCH", {
       status: "published",
       published_version: versionId,
+      ...(state.contract === "cms-numerical-v2" ? { result: { policy } } : {}),
     });
     return reply({
       status: versionId === state.source_version ? "unchanged" : "published",

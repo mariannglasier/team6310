@@ -7,12 +7,29 @@ export interface CmsDraft {
   revision: number
   updated_at: string
 }
+export type FactSource =
+  | { kind: 'cac'; id: string }
+  | { kind: 'cac'; service_key: string; fact_key: string }
+  | { kind: 'cpi'; series: string }
+  | { kind: 'eia' }
+  | {
+      kind: 'acs'
+      geography?: { state: string; place: string }
+      table: string
+      numerator: number[]
+      denominator: number[]
+      subtract: number[]
+      average: boolean
+    }
+
 export interface CmsFact {
   scenario_id?: string
   version_id?: string
   original_role?: 'general' | 'cac' | null
   fact_role: 'general' | 'cac'
   semantic_key?: string
+  fact_source?: FactSource | null
+  text_template?: string | null
   display_text: string
   source_url: string
   reporting_period: string | null
@@ -50,6 +67,8 @@ export interface CmsPersona {
   starting_job_id: string | null
   has_english_skills: boolean | null
   has_computer_skills: boolean | null
+  image_path?: string | null
+  tone?: string | null
 }
 export type PersonaFields = Partial<
   Pick<
@@ -60,6 +79,8 @@ export type PersonaFields = Partial<
     | 'cac_financial_assistance_amount'
     | 'has_english_skills'
     | 'has_computer_skills'
+    | 'image_path'
+    | 'tone'
   >
 >
 export interface CmsPersonaExpense {
@@ -178,6 +199,31 @@ export interface CmsPopupEvent extends CmsPopupFields {
   popup_event_id: string
 }
 
+export interface CmsCacFact {
+  service_key: string
+  fact_key: string
+  fact_title: string
+  reporting_year: number
+  value: number | string
+  unit: string
+  last_updated_at: string | null
+}
+export interface CmsCacService {
+  service_key: string
+  service_name: string
+}
+export interface CmsCacFactEntry {
+  service_key: string
+  fact_key: string
+  value: string
+}
+export interface CmsCacFactOption {
+  service_key: string
+  fact_key: string
+  title: string
+  year: number
+}
+
 export interface CmsContent {
   workspace: CmsDraft
   edition?: {
@@ -194,6 +240,9 @@ export interface CmsContent {
   personas: CmsPersona[]
   expenses?: CmsPersonaExpense[]
   popup_events?: CmsPopupEvent[]
+  cac_facts?: CmsCacFact[]
+  cac_services?: CmsCacService[]
+  cac_facts_baseline?: boolean
   bill_links?: { expense_id: string; scenario_id: string; version_id: string }[]
   categories: { category_id: string; name: string }[]
 }
@@ -226,16 +275,38 @@ async function rpc<T>(
       )
     if (name === 'cms_save_job')
       throw new CmsJobSaveUncertain(
-        'Unable to confirm the job save. Retry Save Changes to recover the same request before editing further.',
+        'Unable to confirm the job save. Use Check save to reload the draft.',
       )
     if (name === 'cms_save_persona_bundle')
       throw new CmsPersonaSaveUncertain(
-        'Unable to confirm the persona save. Retry Save Changes to recover the same request before editing further.',
+        'Unable to confirm the persona save. Use Check save to reload the draft.',
       )
     throw failure
   }
   const { data, error } = response
   if (error) {
+    if (name === 'cms_set_cac_facts' || name === 'cms_remove_cac_fact_year') {
+      if (error.code === '40001')
+        throw new Error(
+          'The draft changed. Reload it before saving CAC facts. Your entries are still here.',
+        )
+      if (error.code === '42501')
+        throw new Error(
+          'Active staff access is required. Sign in again; your entries are still here.',
+        )
+      if (error.code === 'P0002')
+        throw new Error(
+          'This draft is no longer available. Reopen a saved draft; your entries are still here.',
+        )
+      if (error.code === '55P03' || error.code === '40P01')
+        throw new Error(
+          'The draft is busy. Wait a moment and retry the same save. Your entries are still here.',
+        )
+      if (error.code === 'P0001') throw new Error(error.message)
+      throw new Error(
+        'Unable to confirm the CAC fact save. Reload the draft to see what was saved.',
+      )
+    }
     if (name === 'cms_write_popup_event') {
       if (error.code === '40001') {
         throw new Error(
@@ -341,7 +412,7 @@ async function rpc<T>(
         )
       if (error.code !== '40001' && name === 'cms_save_job')
         throw new CmsJobSaveUncertain(
-          'Unable to confirm the job save. Retry Save Changes before editing further.',
+          'Unable to confirm the job save. Use Check save to reload the draft.',
         )
     }
     if (error.code === '40001')
@@ -375,7 +446,7 @@ async function rpc<T>(
           `Persona could not be saved: ${error.message}. Your edits are still here.`,
         )
       throw new CmsPersonaSaveUncertain(
-        'Unable to confirm the persona save. Your edits are still here. Retry Save Changes; if it already saved, the same request will recover it.',
+        'Unable to confirm the persona save. Your edits are still here. Use Check save to reload the draft.',
       )
     }
     if (name === 'cms_set_numerical_connection') {
@@ -408,6 +479,44 @@ export const writeCmsPopupEvent = (
     p_event: event,
     p_fields: fields,
   })
+export interface CmsCacFactSaveResult {
+  changed: number
+  added: number
+  updated: number
+  revision: number
+}
+export const saveCmsCacFacts = (
+  version: string,
+  revision: number,
+  request: string,
+  year: number,
+  entries: CmsCacFactEntry[],
+) =>
+  rpc<CmsCacFactSaveResult>('cms_set_cac_facts', {
+    p_version: version,
+    p_revision: revision,
+    p_request: request,
+    p_year: year,
+    p_entries: entries,
+  })
+export interface CmsCacFactYearRemoval {
+  removed: number
+  revision: number
+}
+export const removeCmsCacFactYear = (
+  version: string,
+  revision: number,
+  request: string,
+  year: number,
+) =>
+  rpc<CmsCacFactYearRemoval>('cms_remove_cac_fact_year', {
+    p_version: version,
+    p_revision: revision,
+    p_request: request,
+    p_year: year,
+  })
+export const listCacFactOptions = (version: string | null) =>
+  rpc<CmsCacFactOption[]>('cms_cac_fact_options', { p_version: version })
 export const createCmsDraft = (source: string, name: string, request: string) =>
   rpc<string>('cms_create_draft', {
     p_source: source,
@@ -439,6 +548,10 @@ export const saveCmsScenario = (
         reporting_period: f.reporting_period,
         copy_kind: f.copy_kind,
         verified: f.verified,
+        ...(f.fact_source !== undefined && {
+          fact_source: f.fact_source,
+          text_template: f.text_template ?? null,
+        }),
       })),
       p_version: version,
       p_revision: revision,
@@ -672,6 +785,10 @@ export interface NumericalField {
   last_applied_evidence?: NumericalSourceEvidence | null
   connected: NumericalCalculation | null
   calculations: NumericalCalculation[]
+  cached_results?: Record<
+    string,
+    { cents: number; period: string; recorded_at: string }
+  >
   observation: {
     simulated?: boolean
     cents: number
@@ -738,7 +855,7 @@ export const setNumericalConnection = (
   workspace: CmsDraft,
   row: string,
   destination: NumericalDestination,
-  action: 'pause' | 'confirm',
+  action: 'pause' | 'confirm' | 'remove',
   calculation?: string,
 ) =>
   rpc<number>('cms_set_numerical_connection', {
@@ -749,6 +866,18 @@ export const setNumericalConnection = (
     p_column: destination.column,
     p_action: action,
     p_calculation: calculation ?? null,
+  })
+
+export const saveCmsClothingPrice = (
+  workspace: CmsDraft,
+  request: string,
+  amount: string,
+) =>
+  rpc<number>('cms_save_clothing_price', {
+    p_version: workspace.version_id,
+    p_revision: workspace.revision,
+    p_request: request,
+    p_amount: amount,
   })
 
 export interface CmsFactObservation {
@@ -776,3 +905,57 @@ export const readFactObservation = (
     p_scenario: scenario,
     p_role: role,
   })
+
+export const listFactServiceOptions = () =>
+  rpc<{ id: string; title: string; year: number | null }[]>(
+    'cms_fact_service_options',
+  )
+
+export async function listAcsGeographies(state?: string) {
+  const client = await getSupabaseClient()
+  const { data, error } = await client.functions.invoke<{
+    options: { code: string; name: string }[]
+  }>('preview-scenario-fact', { body: { operation: 'acs-geographies', state } })
+  if (error || !Array.isArray(data?.options)) {
+    throw new Error('Could not load Census locations.')
+  }
+  return data.options
+}
+
+interface ResolvedFact {
+  display_text: string
+  source_url: string
+  reporting_period: string
+  evidence?: { geography?: string }
+}
+
+export async function previewFactTemplate(
+  source: FactSource,
+  template: string,
+  version?: string | null,
+) {
+  const client = await getSupabaseClient()
+  // Fact-family CAC connections resolve against the edition being edited.
+  const cached = await client.rpc(
+    'cms_preview_fact_template',
+    source.kind === 'cac' && 'service_key' in source
+      ? { p_source: source, p_template: template, p_version: version ?? null }
+      : { p_source: source, p_template: template },
+  )
+  if (cached.error) {
+    if (cached.error.code === 'P0001') throw new Error(cached.error.message)
+    throw new Error('Could not read the fact preview from the database.')
+  }
+  if (cached.data || source.kind === 'cac')
+    return cached.data as ResolvedFact | null
+
+  const { data, error } = await client.functions.invoke<{
+    resolved: ResolvedFact | null
+  }>('preview-scenario-fact', { body: { source, template } })
+  if (error || !data) {
+    throw new Error(
+      'No cached reading is available, and the preview service could not fetch one.',
+    )
+  }
+  return data.resolved
+}

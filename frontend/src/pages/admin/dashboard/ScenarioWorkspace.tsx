@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { ScenarioFactsEditor } from './ScenarioFactsEditor'
 import { ChoiceEditor } from './ChoiceEditor'
 import { PersonaEditor } from './PersonaEditor'
+import { CacFactsEditor } from './CacFactsEditor'
 import { PopupEventEditor } from './PopupEventEditor'
 import { JobEditor } from './JobEditor'
 import { PublicationReview } from './PublicationReview'
@@ -25,6 +26,8 @@ import {
   listCmsPublications,
   type CmsPublishedEdition,
   readCmsDraft,
+  readNumericalOverview,
+  type NumericalOverviewObject,
   saveCmsScenario,
   type CmsContent,
   type CmsDraft,
@@ -49,6 +52,7 @@ export function ScenarioWorkspace({
   const [personaDirty, setPersonaDirty] = useState(false)
   const [jobDirty, setJobDirty] = useState(false)
   const [popupDirty, setPopupDirty] = useState(false)
+  const [cacDirty, setCacDirty] = useState(false)
   const [personaSession, setPersonaSession] = useState(0)
   const [removingScenario, setRemovingScenario] = useState<{
     scenario: CmsScenario
@@ -93,6 +97,7 @@ export function ScenarioWorkspace({
     personaDirty ||
     jobDirty ||
     popupDirty ||
+    cacDirty ||
     publicationPending
   useEffect(() => {
     onDirtyChange?.(dirty)
@@ -170,6 +175,7 @@ export function ScenarioWorkspace({
     setPersonaDirty(false)
     setJobDirty(false)
     setPopupDirty(false)
+    setCacDirty(false)
     setPublicationPending(false)
     setEditing(false)
     setSelected(null)
@@ -226,11 +232,40 @@ export function ScenarioWorkspace({
     setDrafts(await listCmsDrafts())
   }
   const isPublished = content?.edition?.status === 'published'
+  const numericalVersion = content?.workspace.version_id
+  const numericalRevision = content?.workspace.revision
+  const [connectionSummary, setConnectionSummary] = useState<{
+    version: string
+    revision: number | undefined
+    objects: NumericalOverviewObject[]
+  }>()
+  useEffect(() => {
+    if (!numericalVersion) return
+    let current = true
+    void readNumericalOverview(numericalVersion)
+      .then((objects) => {
+        if (current)
+          setConnectionSummary({
+            version: numericalVersion,
+            revision: numericalRevision,
+            objects,
+          })
+      })
+      .catch(() => undefined)
+    return () => {
+      current = false
+    }
+  }, [numericalVersion, numericalRevision])
   const numerical: NumericalControls | undefined = content
     ? {
         workspace: content.workspace,
         disabled: busy || dirty,
         readOnly: isPublished,
+        summary:
+          connectionSummary?.version === numericalVersion &&
+          connectionSummary?.revision === numericalRevision
+            ? connectionSummary?.objects
+            : undefined,
         perform,
         onSaved: saveNumerical,
       }
@@ -461,6 +496,7 @@ export function ScenarioWorkspace({
                   setPublicationPending(false)
                   setPersonaDirty(false)
                   setJobDirty(false)
+                  setCacDirty(false)
                   setEditing(false)
                   setSelected(null)
                   setNotice(
@@ -505,6 +541,7 @@ export function ScenarioWorkspace({
                     label: 'Popup Events',
                     count: content.popup_events?.length ?? 0,
                   },
+                  { id: 'cac', label: 'CAC facts' },
                   { id: 'automatic', label: 'Automatic updates' },
                 ]}
                 active={section}
@@ -518,6 +555,7 @@ export function ScenarioWorkspace({
                     setPersonaDirty(false)
                     setJobDirty(false)
                     setPopupDirty(false)
+                    setCacDirty(false)
                     setNotice('')
                     setError('')
                   })
@@ -525,9 +563,25 @@ export function ScenarioWorkspace({
               >
                 {section === 'automatic' && numerical ? (
                   <NumericalUpdates controls={numerical} />
+                ) : section === 'cac' ? (
+                  <CacFactsEditor
+                    key={`${content.workspace.version_id}:${personaSession}`}
+                    content={content}
+                    busy={busy || publicationPending}
+                    navigate={navigate}
+                    perform={perform}
+                    onDirtyChange={setCacDirty}
+                    onSaved={async (loaded) => {
+                      setDrafts(await listCmsDrafts())
+                      setContent(loaded)
+                      setNotice(
+                        'CAC facts saved and reloaded from the database.',
+                      )
+                    }}
+                  />
                 ) : section === 'popups' ? (
                   <PopupEventEditor
-                    key={`${content.workspace.version_id}:${content.workspace.revision}:${personaSession}`}
+                    key={`${content.workspace.version_id}:${personaSession}`}
                     content={content}
                     busy={busy || publicationPending}
                     navigate={navigate}
@@ -703,7 +757,11 @@ export function ScenarioWorkspace({
                               )
                               const loaded = await readCmsDraft(
                                 content.workspace.version_id,
-                              )
+                              ).catch(() => {
+                                throw new Error(
+                                  'The scenario save may have completed. Reload the draft to check before saving again.',
+                                )
+                              })
                               setContent(loaded)
                               const saved = loaded.scenarios.find(
                                 (s) => s.scenario_id === result.scenario_id,
@@ -853,6 +911,7 @@ export function ScenarioWorkspace({
                               }
                             />
                             <ScenarioFactsEditor
+                              version={content.workspace.version_id}
                               observation={
                                 selected
                                   ? {
@@ -951,6 +1010,7 @@ export function ScenarioWorkspace({
                 setPersonaDirty(false)
                 setJobDirty(false)
                 setPopupDirty(false)
+                setCacDirty(false)
                 setEditing(false)
                 setSelected(null)
               }

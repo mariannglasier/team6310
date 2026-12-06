@@ -37,6 +37,7 @@ import { SelectField, TextField } from '../../components/ui/FormFields'
 import { paths } from '../../app/paths'
 import { HouseholdCarousel } from '../../components/simulation/HouseholdCarousel'
 import { PersonaAvatar } from '../../components/simulation/PersonaAvatar'
+import { loadPersonaAppearance } from '../../services/personaImages'
 import { avatarTone } from '../../components/simulation/avatars'
 import { useHouseholds } from '../../hooks/useHouseholds'
 import '../../components/simulation/financialTracking.css'
@@ -448,6 +449,38 @@ function GroupScenarioShell({
   role: 'host' | 'participant'
   children: ReactNode
 }) {
+  const { sharedHouseholdId, versionId } = session
+  const [artwork, setArtwork] = useState<{
+    personaId: string
+    versionId: string
+    imagePath: string | null
+    tone: string | null
+  } | null>(null)
+  useEffect(() => {
+    if (!sharedHouseholdId) return
+    let active = true
+    void loadPersonaAppearance(sharedHouseholdId, versionId).then(
+      (appearance) => {
+        if (active && appearance) {
+          setArtwork({
+            personaId: sharedHouseholdId,
+            versionId,
+            imagePath: appearance.image_path,
+            tone: appearance.tone,
+          })
+        }
+      },
+      () => undefined,
+    )
+    return () => {
+      active = false
+    }
+  }, [sharedHouseholdId, versionId])
+  const appearance =
+    artwork?.personaId === sharedHouseholdId && artwork.versionId === versionId
+      ? artwork
+      : null
+
   return (
     <div className="financial-tracking financial-tracking--preview">
       <FinanceTimeline
@@ -465,11 +498,14 @@ function GroupScenarioShell({
                 <div
                   className="finance-avatar"
                   style={{
-                    backgroundColor: avatarTone(session.sharedHouseholdName),
+                    backgroundColor:
+                      appearance?.tone ??
+                      avatarTone(session.sharedHouseholdName),
                   }}
                 >
                   <PersonaAvatar
                     name={session.sharedHouseholdName}
+                    imagePath={appearance?.imagePath}
                     variant="profile"
                   />
                 </div>

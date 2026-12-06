@@ -81,6 +81,8 @@ export function toPersona(row: Row): Persona {
     id: requireString(row.persona_id, 'persona_id'),
     versionId: requireString(row.version_id, 'version_id'),
     name: requireString(row.name, 'name'),
+    imagePath: typeof row.image_path === 'string' ? row.image_path : null,
+    tone: typeof row.tone === 'string' ? row.tone : null,
     description: requireString(row.description, 'description'),
     hasEnglishSkills:
       typeof row.has_english_skills === 'boolean'
@@ -153,7 +155,7 @@ async function loadHouseholds(): Promise<PublishedHouseholds | null> {
     const personas = await supabase
       .from('personas')
       .select(
-        'persona_id,version_id,name,description,general_starting_balance,weekly_income,starting_job_id',
+        'persona_id,version_id,name,description,general_starting_balance,weekly_income,starting_job_id,image_path,tone',
       )
       .eq('version_id', version.version_id)
       .order('name')

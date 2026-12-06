@@ -1,5 +1,5 @@
 import { type NumericalControls } from './NumericalUpdates'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Badge, DetailList } from '../../../components/admin/AdminBits'
 import { money } from '../../../components/admin/format'
 import { Button } from '../../../components/ui/Button'
@@ -7,6 +7,12 @@ import { FieldInfo } from '../../../components/ui/FieldInfo'
 import { DeleteControl } from '../../../components/ui/DeleteControl'
 import { Dialog } from '../../../components/ui/Dialog'
 import { PersonaAvatar } from '../../../components/simulation/PersonaAvatar'
+import { avatarTone } from '../../../components/simulation/avatars'
+import {
+  personaImageTypes,
+  uploadPersonaImage,
+  validatePersonaImage,
+} from '../../../services/personaImages'
 import { PersonaExpenseCards } from './PersonaExpenseCards'
 import { expenseKey } from './personaExpenses'
 import {
@@ -35,6 +41,7 @@ type Values = {
   assistance: string
   english: string
   computer: string
+  tone: string
 }
 function values(persona: CmsPersona | null): Values {
   const skill = (value: boolean | null | undefined) =>
@@ -49,6 +56,7 @@ function values(persona: CmsPersona | null): Values {
         : String(persona.general_starting_balance),
     english: skill(persona?.has_english_skills),
     computer: skill(persona?.has_computer_skills),
+    tone: persona?.tone ?? '',
   }
 }
 function amount(value: string | number | null) {
@@ -93,7 +101,15 @@ export function PersonaEditor({
     id: string
   } | null>(null)
   const [validation, setValidation] = useState('')
-  const [recovering, setRecovering] = useState(false)
+  const [image, setImage] = useState<{ file: File; url: string }>()
+  useEffect(() => {
+    if (image) return () => URL.revokeObjectURL(image.url)
+  }, [image])
+  const [imageError, setImageError] = useState('')
+  const uploadedImage = useRef<{ file: File; path: string }>(undefined)
+  const [recovering, setRecovering] = useState<{ savedId?: string } | null>(
+    null,
+  )
   const [removingExpense, setRemovingExpense] =
     useState<CmsExpenseInput | null>(null)
   const [expenseError, setExpenseError] = useState('')
@@ -108,7 +124,8 @@ export function PersonaEditor({
   )
   const dirty =
     draft !== null &&
-    (recovering ||
+    (recovering !== null ||
+      image !== undefined ||
       JSON.stringify(draft.input) !== JSON.stringify(draft.initial) ||
       JSON.stringify(draft.expenses) !== draft.initialExpenses)
   useEffect(() => {
@@ -133,8 +150,11 @@ export function PersonaEditor({
       initialExpenses: JSON.stringify(expenses),
     })
     setRequest(null)
-    setRecovering(false)
+    setRecovering(null)
     setValidation('')
+    setImage(undefined)
+    setImageError('')
+    uploadedImage.current = undefined
     if (clearFeedback) onEdit()
   }
   function fields(): PersonaFields {
@@ -182,6 +202,7 @@ export function PersonaEditor({
         throw new Error('Choose Yes or No for computer skills.')
       patch.has_computer_skills = input.computer === 'yes'
     }
+    if (input.tone !== initial.tone) patch.tone = input.tone
     return patch
   }
   const filtered = content.personas.filter((p) =>
@@ -270,6 +291,43 @@ export function PersonaEditor({
                   return
                 }
                 void perform(async () => {
+                  if (recovering) {
+                    const loaded = await readCmsDraft(
+                      content.workspace.version_id,
+                    )
+                    if (loaded.workspace.revision !== draft.revision) {
+                      const id = recovering.savedId ?? draft.persona?.persona_id
+                      await onSaved(
+                        loaded,
+                        recovering.savedId
+                          ? 'Saved and reloaded from the database.'
+                          : 'Draft reloaded. Check whether your changes were saved before making them again.',
+                      )
+                      const item = loaded.personas?.find(
+                        (item) => item.persona_id === id,
+                      )
+                      if (item) edit(item, loaded, false)
+                      else {
+                        setDraft(null)
+                        setRecovering(null)
+                        setRequest(null)
+                      }
+                      return
+                    }
+                    if (recovering.savedId)
+                      throw new Error(
+                        'The saved revision could not be loaded. Check again shortly.',
+                      )
+                  }
+                  if (image) {
+                    if (uploadedImage.current?.file !== image.file) {
+                      uploadedImage.current = {
+                        file: image.file,
+                        path: await uploadPersonaImage(image.file),
+                      }
+                    }
+                    patch.image_path = uploadedImage.current.path
+                  }
                   const payload = JSON.stringify([
                     content.workspace.version_id,
                     draft.revision,
@@ -294,10 +352,10 @@ export function PersonaEditor({
                     )
                   } catch (failure) {
                     if (failure instanceof CmsPersonaSaveUncertain)
-                      setRecovering(true)
+                      setRecovering({})
                     throw failure
                   }
-                  setRecovering(true)
+                  setRecovering({ savedId: saved.persona_id })
                   let loaded: CmsContent
                   try {
                     loaded = await readCmsDraft(content.workspace.version_id)
@@ -310,7 +368,7 @@ export function PersonaEditor({
                     await onSaved(loaded)
                   } catch {
                     throw new Error(
-                      'The persona save may have completed, but it could not be reloaded. Your edits are still here. Retry Save Changes to recover the same save.',
+                      'The persona save may have completed, but it could not be reloaded. Your edits are still here. Use Check save to reload the draft.',
                     )
                   }
                   edit(
@@ -329,7 +387,7 @@ export function PersonaEditor({
                   loading={busy}
                   disabled={draft.expenses === undefined}
                 >
-                  Save Changes
+                  {recovering ? 'Check save' : 'Save Changes'}
                 </Button>
                 <div className="cms-save-status">
                   {' '}
@@ -346,6 +404,7 @@ export function PersonaEditor({
                   <RequiredFieldLegend
                     show={
                       !draft.persona ||
+                      image !== undefined ||
                       JSON.stringify(draft.input) !==
                         JSON.stringify(draft.initial) ||
                       (draft.expenses?.length ?? 0) > 0
@@ -361,18 +420,81 @@ export function PersonaEditor({
               )}
               {recovering && (
                 <p className="admin-muted">
-                  Retry Save Changes to confirm the saved content before editing
-                  further, or reload the draft.
+                  Check save to reload the draft and resolve the result before
+                  editing further.
                 </p>
               )}
               <fieldset
-                disabled={busy || recovering}
+                disabled={busy || recovering !== null}
                 className="cms-editor-fields"
               >
                 <header className="admin-card__header admin-card__header--persona">
-                  <span className="cms-persona-avatar">
-                    <PersonaAvatar name={draft.input.name} variant="profile" />
-                  </span>
+                  <div className="cms-persona-appearance">
+                    <label
+                      className="cms-persona-avatar"
+                      style={{
+                        backgroundColor:
+                          draft.input.tone || avatarTone(draft.input.name),
+                      }}
+                    >
+                      <PersonaAvatar
+                        name={draft.input.name}
+                        imagePath={draft.persona?.image_path}
+                        previewUrl={image?.url}
+                        variant="profile"
+                      />
+                      <span
+                        className="cms-persona-upload-overlay"
+                        aria-hidden="true"
+                      >
+                        <svg
+                          width="22"
+                          height="22"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <path d="M12 16V3m-5 5 5-5 5 5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" />
+                        </svg>
+                        Change image
+                      </span>
+                      <input
+                        type="file"
+                        aria-label="Change image"
+                        accept={personaImageTypes}
+                        onChange={(event) => {
+                          const file = event.currentTarget.files?.[0]
+                          event.currentTarget.value = ''
+                          if (!file) return
+                          try {
+                            validatePersonaImage(file)
+                            setImage({ file, url: URL.createObjectURL(file) })
+                            setImageError('')
+                          } catch (failure) {
+                            if (failure instanceof Error)
+                              setImageError(failure.message)
+                          }
+                        }}
+                      />
+                    </label>
+                    <label className="cms-persona-tone">
+                      Background color
+                      <input
+                        type="color"
+                        value={draft.input.tone || avatarTone(draft.input.name)}
+                        onChange={(event) =>
+                          setDraft({
+                            ...draft,
+                            input: { ...draft.input, tone: event.target.value },
+                          })
+                        }
+                      />
+                    </label>
+                    {imageError && <p role="alert">{imageError}</p>}
+                  </div>
                   <div>
                     <strong>{draft.input.name || 'New persona'}</strong>
                     <div className="admin-badges">
@@ -686,13 +808,13 @@ export function PersonaEditor({
                 const loaded = await readCmsDraft(content.workspace.version_id)
                 await onSaved(loaded, 'Persona deleted.')
                 setDraft(null)
-                setRecovering(false)
+                setRecovering(null)
                 setRemovingPersona(null)
               } catch (failure) {
                 setDeleteError(
                   failure instanceof Error
-                    ? `${failure.message} Retrying Delete persona uses the same request. Your form has been retained.`
-                    : 'Unable to confirm deletion. Retry the same deletion or reload the draft.',
+                    ? `${failure.message} If the result is unclear, reload the draft to check whether the persona is still there.`
+                    : 'Unable to confirm deletion. Reload the draft to check whether the persona is still there.',
                 )
               }
             })

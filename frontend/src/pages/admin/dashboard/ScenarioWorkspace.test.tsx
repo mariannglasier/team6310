@@ -135,8 +135,8 @@ test('creation fields only appear in dialog; scheduling toggles its day', async 
   await user.click(screen.getByText('New choice', { exact: true }))
   await user.type(screen.getByLabelText(/^Choice 1 text/), 'Pay')
   await user.click(screen.getByRole('button', { name: 'Add choice' }))
-  await user.click(screen.getByRole('button', { name: 'Move choice 2 up' }))
-  await user.click(screen.getByRole('button', { name: 'Remove choice 2' }))
+  expect(screen.queryByRole('button', { name: /Move choice/ })).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Remove choice 1' }))
   expect(screen.queryByText('Pay', { exact: true })).toBeNull()
 })
 
@@ -190,11 +190,6 @@ test('scenario help and asterisk legend use shared controls without changing req
     document.querySelector('.cms-save-status')!.lastElementChild,
   ).toHaveTextContent('* is a required field')
   expect(screen.queryByText(/Order is saved for the CMS/)).toBeNull()
-  await user.click(screen.getByRole('button', { name: 'About Choices' }))
-  expect(screen.getByRole('note')).toHaveTextContent(
-    'Gameplay currently orders choices by ID',
-  )
-  await user.keyboard('{Escape}')
   await user.click(screen.getByRole('button', { name: 'About Scenario facts' }))
   expect(screen.getByRole('note')).toHaveTextContent(
     'separate from the CAC service facts registry',
@@ -248,4 +243,49 @@ test('published maintenance editions show their separate audit identity', async 
   await user.click(await screen.findByRole('button', { name: 'Workshop' }))
   expect(await screen.findByText(/Automatic refresh/)).toBeInTheDocument()
   expect(screen.queryByText(/· Staff/)).not.toBeInTheDocument()
+})
+test('CAC facts live in the draft workspace, guard unsaved entries and save through the protected service', async () => {
+  vi.mocked(cms.readCmsDraft).mockResolvedValue({
+    ...content,
+    cac_facts_baseline: true,
+    cac_services: [{ service_key: 'thrift', service_name: 'Canopy Thrift' }],
+    cac_facts: [
+      {
+        service_key: 'thrift',
+        fact_key: 'credits',
+        fact_title: 'Client credits used',
+        reporting_year: 2025,
+        value: 1000,
+        unit: 'Dollars',
+        last_updated_at: null,
+      },
+    ],
+  })
+  const user = await open()
+  await user.click(screen.getByRole('tab', { name: /CAC facts/ }))
+  const value = screen.getByRole('textbox', {
+    name: /Canopy Thrift, Client credits used, 2025/,
+  })
+  await user.clear(value)
+  await user.type(value, '1100')
+  await user.click(screen.getByRole('tab', { name: /Scenarios/ }))
+  await user.click(screen.getByRole('button', { name: 'Keep editing' }))
+  expect(value).toHaveValue('1100')
+
+  vi.mocked(cms.saveCmsCacFacts).mockResolvedValue({
+    changed: 1,
+    added: 0,
+    updated: 1,
+    revision: 1,
+  })
+  await user.click(screen.getByRole('button', { name: 'Review changes' }))
+  await user.click(screen.getByRole('button', { name: 'Save CAC facts' }))
+  await screen.findByText('CAC facts saved and reloaded from the database.')
+  expect(cms.saveCmsCacFacts).toHaveBeenCalledWith(
+    'draft',
+    0,
+    expect.any(String),
+    2025,
+    [{ service_key: 'thrift', fact_key: 'credits', value: '1100' }],
+  )
 })

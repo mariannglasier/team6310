@@ -74,6 +74,7 @@ beforeEach(() => {
   }
   vi.mocked(cms.listCmsDrafts).mockResolvedValue([content.workspace])
   vi.mocked(cms.readCmsDraft).mockResolvedValue(content)
+  vi.mocked(cms.readNumericalOverview).mockResolvedValue([])
 })
 async function open() {
   const user = userEvent.setup()
@@ -222,7 +223,7 @@ test('shared discard guard protects persona switching, tab switching, reload and
   await user.click(screen.getByRole('button', { name: 'Discard changes' }))
   expect(screen.getByLabelText(/^Persona name/)).toHaveValue('Second household')
 })
-test('uncertain readback retains identical request, original revision and form until retry succeeds', async () => {
+test('uncertain readback retains the form and reloads the committed persona without resubmitting', async () => {
   const user = await selectLegacy()
   await user.type(screen.getByLabelText(/^Persona name/), ' saved')
   vi.mocked(cms.saveCmsPersona).mockResolvedValue({
@@ -243,11 +244,9 @@ test('uncertain readback retains identical request, original revision and form u
     workspace: { ...content.workspace, revision: 1 },
     personas: [{ ...legacy, name: 'Legacy household saved' }, second],
   })
-  await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+  await user.click(screen.getByRole('button', { name: 'Check save' }))
   await screen.findByText('Saved and reloaded from the database.')
-  expect(vi.mocked(cms.saveCmsPersona).mock.calls[0]).toEqual(
-    vi.mocked(cms.saveCmsPersona).mock.calls[1],
-  )
+  expect(cms.saveCmsPersona).toHaveBeenCalledTimes(1)
 })
 test('stale and unauthorized save errors retain edits; refresh reopens persisted values explicitly', async () => {
   const user = await selectLegacy()
@@ -573,4 +572,65 @@ test('empty unchanged existing personas have no legend until a required field is
   expect(screen.getByText(/is a required field/)).toBeVisible()
   await user.click(screen.getByText('New expense', { exact: true }))
   expect(screen.getByLabelText(/^Expense name/)).toBeRequired()
+})
+
+test('stages the image and tone and saves them together with the persona draft', async () => {
+  const user = await selectLegacy()
+  const image = new File(['image'], 'persona.png', { type: 'image/png' })
+  const imagePath = '12345678-1234-1234-1234-123456789abc.png'
+  const images = await import('../../../services/personaImages')
+  const upload = vi
+    .spyOn(images, 'uploadPersonaImage')
+    .mockResolvedValue(imagePath)
+  const sign = vi
+    .spyOn(images, 'personaImageUrl')
+    .mockResolvedValue('/saved-image.png')
+  const create = vi
+    .spyOn(URL, 'createObjectURL')
+    .mockReturnValue('blob:preview')
+  const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+  try {
+    await user.upload(screen.getByLabelText('Change image'), image)
+    const color = screen.getByLabelText('Background color')
+    fireEvent.input(color, { target: { value: '#224466' } })
+    expect(color).toHaveValue('#224466')
+    expect(document.querySelector('.cms-persona-avatar img')).toHaveAttribute(
+      'src',
+      'blob:preview',
+    )
+    expect(upload).not.toHaveBeenCalled()
+    expect(cms.saveCmsPersona).not.toHaveBeenCalled()
+
+    vi.mocked(cms.saveCmsPersona).mockResolvedValue({
+      persona_id: 'legacy',
+      revision: 1,
+    })
+    vi.mocked(cms.readCmsDraft).mockResolvedValue({
+      ...content,
+      workspace: { ...content.workspace, revision: 1 },
+      personas: [{ ...legacy, image_path: imagePath, tone: '#224466' }, second],
+    })
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+    await screen.findByText('Saved and reloaded from the database.')
+    expect(upload).toHaveBeenCalledWith(image)
+    expect(cms.saveCmsPersona).toHaveBeenCalledWith(
+      'draft',
+      0,
+      expect.any(String),
+      'legacy',
+      { image_path: imagePath, tone: '#224466' },
+      [expense],
+    )
+    await waitFor(() =>
+      expect(document.querySelector('.cms-persona-avatar img')).toHaveAttribute(
+        'src',
+        '/saved-image.png',
+      ),
+    )
+  } finally {
+    upload.mockRestore()
+    sign.mockRestore()
+    create.mockRestore()
+    revoke.mockRestore()
+  }
 })

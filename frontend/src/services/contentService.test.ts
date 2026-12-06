@@ -57,6 +57,8 @@ it('maps an unemployed persona with starting money in cents', () => {
     id: 'p1',
     versionId: 'v1',
     name: 'Alex',
+    imagePath: null,
+    tone: null,
     description: 'Alex description',
     startingBalance: 35000,
     hasEnglishSkills: null,

@@ -156,3 +156,102 @@ def verify_staff_workflow(connection):
         assert details['history'][0]['after_cents'] == 2500
         assert execute(wage_sql, draft, job)['value'] == 23.45
     assert execute('SELECT cms_private.publication_heads()') == baseline
+
+
+def verify_destination_eligibility(c):
+    """Test confirmation and staff/maintenance publication on the owned fixture."""
+    import json
+    from pathlib import Path
+    from uuid import uuid4
+
+    from psycopg.types.json import Jsonb
+
+    if not c.execute("SELECT current_setting('cac.fixture_id',true)").fetchone()[0]:
+        raise RuntimeError('Owned fixture marker required')
+    with c.transaction(force_rollback=True):
+        migration = (Path(__file__).resolve().parents[1] / 'supabase/migrations' /
+                     '20261202000000_numerical_destination_eligibility.sql')
+        body = migration.read_text().strip()
+        assert body.startswith('BEGIN;') and body.endswith('COMMIT;')
+        c.execute(body.removeprefix('BEGIN;').removesuffix('COMMIT;'))
+        staff = uuid4()
+        c.execute("INSERT INTO auth.users(id,email) VALUES (%s,'eligibility@example.invalid')",(staff,))
+        c.execute("INSERT INTO public.cac_staff(user_id,active) VALUES (%s,true)",(staff,))
+        def actor(role):
+            c.execute('RESET ROLE')
+            c.execute(f'SET LOCAL ROLE {role}')
+            claims = {'role': role, 'is_anonymous': False}
+            if role == 'authenticated':
+                claims['sub'] = str(staff)
+            c.execute("SELECT set_config('request.jwt.claims',%s,true)", (json.dumps(claims),))
+
+        def q(sql, *args):
+            return c.execute(sql, args).fetchone()[0]
+
+        source=q("SELECT cms_private.publication_heads()->>'individual'")
+        actor('authenticated')
+        draft=q("SELECT public.cms_create_draft(%s,'Eligibility rehearsal',%s)",source,uuid4())
+        content=q('SELECT public.cms_read_draft(%s)',draft)
+        tax=next(s for s in content['scenarios'] if s['title']=='Configured tax')
+        tax_choice=next(x for x in content['choices'] if x['scenario_id']==tax['scenario_id'])
+        ordinary=[x for x in content['choices'] if x['scenario_id']!=tax['scenario_id']][:2]
+        assert len(ordinary)==2
+        c.execute('RESET ROLE')
+        for i, choice in enumerate(ordinary):
+            c.execute('UPDATE public.choices SET choice_text=%s,response_text=%s WHERE choice_id=%s', (['Spend $31.00','Pay $49 today'][i],['Your charge was $31.00.','You saved $ 49.00.'][i],choice['choice_id']))
+        c.execute("UPDATE public.scenarios SET title='Time to file taxes' WHERE scenario_id=%s",(ordinary[0]['scenario_id'],))
+        actor('authenticated')
+        field="SELECT public.cms_numerical_field_details(%s,'choices',%s,%s)"
+        change='SELECT public.cms_set_numerical_connection(%s,%s,%s,%s,%s,%s,%s)'
+        assert not q(field,draft,tax_choice['choice_id'],'balance_change')['calculations']
+        for i, choice in enumerate(ordinary):
+            column=['balance_change','upfront_cost'][i]
+            details=q(field,draft,choice['choice_id'],column)
+            assert details['calculations'] and not details['unavailable_reason']
+            assert q(change,draft,i,'choices',choice['choice_id'],column,'confirm',details['calculations'][0]['key'])==i+1
+        expense=content['expenses'][0]['expense_id']
+        rent="SELECT public.cms_numerical_field_details(%s,'persona_expenses',%s,'amount')"
+        options=q(rent,draft,expense)['calculations']
+        rent_key=next(x['key'] for x in options if x['provider']=='RentCast')
+        cpi_key=next(x['key'] for x in options if x['provider']=='BLS Consumer Price Index')
+        assert q(change,draft,2,'persona_expenses',expense,'amount','confirm',rent_key)==3
+        assert q(change,draft,3,'persona_expenses',expense,'amount','confirm',cpi_key)==4
+        entries=q('SELECT public.cms_numerical_associations(%s)',draft)['associations']
+        expense_assoc=[x for x in entries if x['row_id']==expense and x['column_name']=='amount']
+        assert len(expense_assoc)==1 and expense_assoc[0]['definition']['key']==cpi_key
+        active=expense_assoc[0]
+        try:
+            with c.transaction():
+                q("SELECT public.cms_confirm_numerical_association(%s,4,%s,'persona_expenses',%s,'amount',%s,%s,false)",draft,uuid4(),expense,uuid4(),Jsonb(active['definition']))
+        except psycopg.Error as error:
+            assert error.sqlstate=='23505',error
+        else: raise AssertionError('duplicate association accepted')
+        report=q('SELECT public.cms_publication_preflight(%s)',draft)
+        assert report['can_publish'],report
+        q('SELECT public.cms_publish_draft(%s,4,%s,%s,%s)',draft,uuid4(),report['validator'],Jsonb(report['heads']))
+        actor('service_role')
+        state=q('SELECT public.numerical_refresh_state()')
+        choices=[x for x in state['associations'] if x['table_name']=='choices']
+        assert len(choices)==2 and all(not x['requires_tax_copy_approval'] for x in choices)
+        entry=next(x for x in choices if x['column_name']=='balance_change')
+        payload = {
+            'contract': 'cms-numerical-v1',
+            'request_id': str(uuid4()),
+            'source_version': state['source_version'],
+            'association_revision': state['association_revision'],
+            'observations': [{
+                'observation_id': str(uuid4()),
+                'source_id': entry['source_id'],
+                'value_cents': entry['effective_cents'] - 100,
+                'provenance': {'association_definition': entry['definition']},
+            }],
+        }
+        q("SELECT public.record_provider_observation(%s,'simulation-numerical-v1','{}'::jsonb)",payload['request_id'])
+        new = q('SELECT public.publish_scenario_source_edition(%s)',Jsonb(payload))
+        assert str(new)!=str(draft)
+        actor('authenticated')
+        after=q('SELECT public.cms_numerical_associations(%s)',new)['associations']
+        match=next(x for x in after if x['association_id']==entry['association_id'])
+        assert q(field,new,match['row_id'],entry['column_name'])['value']==(entry['effective_cents']-100)/100
+        old = next(x for x in ordinary if x['choice_id'] == entry['row_id'])
+        assert q(field,draft,old['choice_id'],entry['column_name'])['value'] == entry['effective_cents']/100

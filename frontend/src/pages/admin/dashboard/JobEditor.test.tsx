@@ -60,6 +60,7 @@ beforeEach(() => {
   }
   vi.mocked(cms.listCmsDrafts).mockResolvedValue([content.workspace])
   vi.mocked(cms.readCmsDraft).mockResolvedValue(content)
+  vi.mocked(cms.readNumericalOverview).mockResolvedValue([])
   vi.mocked(cms.readNumericalField).mockResolvedValue({
     exists: true,
     value: 10.25,
@@ -108,9 +109,12 @@ test('protected library searches/selects inactive jobs, retaining legacy values 
   expect(await screen.findByText(/\$384.38/)).toBeVisible()
   expect(screen.queryByRole('textbox', { name: /Weekly gross/ })).toBeNull()
   expect(screen.getByText(/37.5 saved hours per week/)).toBeVisible()
+  await user.click(
+    screen.getByRole('button', { name: /Hourly wage connection/ }),
+  )
   expect(
-    screen.getByText(/No accepted BLS observation is recorded/),
-  ).toBeVisible()
+    await screen.findByText(/No accepted BLS observation is recorded/),
+  ).toBeInTheDocument()
 })
 test('job editing saves only changed authored fields and reloads stable identity', async () => {
   const user = await select()
@@ -180,7 +184,7 @@ test('named deletion confirmation keeps the editor when dependencies block delet
   expect(await within(dialog).findByRole('alert')).toHaveTextContent('persona')
   expect(screen.getByLabelText(/^Job title/)).toHaveValue('Legacy job')
 })
-test('readback failure locks edits and retries the identical request without another job', async () => {
+test('readback failure locks edits and reloads the committed job without resubmitting', async () => {
   const user = await select()
   await user.type(screen.getByLabelText(/^Job description/), 'Authored')
   vi.mocked(cms.saveCmsJob).mockResolvedValue({ job_id: 'job', revision: 1 })
@@ -188,11 +192,35 @@ test('readback failure locks edits and retries the identical request without ano
   await user.click(screen.getByRole('button', { name: 'Save Changes' }))
   expect(await screen.findByText('Save awaiting confirmation')).toBeVisible()
   expect(screen.getByLabelText(/^Job description/)).toBeDisabled()
-  await user.click(screen.getByRole('button', { name: 'Save Changes' }))
-  await waitFor(() => expect(cms.saveCmsJob).toHaveBeenCalledTimes(2))
-  expect(vi.mocked(cms.saveCmsJob).mock.calls[1]).toEqual(
-    vi.mocked(cms.saveCmsJob).mock.calls[0],
+  vi.mocked(cms.readCmsDraft).mockResolvedValueOnce({
+    ...content,
+    workspace: { ...content.workspace, revision: 1 },
+    jobs: [{ ...content.jobs![0], description: 'Authored' }],
+  })
+  await user.click(screen.getByRole('button', { name: 'Check save' }))
+  await waitFor(() =>
+    expect(screen.getByLabelText(/^Job description/)).toBeEnabled(),
   )
+  expect(screen.getByLabelText(/^Job description/)).toHaveValue('Authored')
+  expect(cms.saveCmsJob).toHaveBeenCalledTimes(1)
+})
+test('a lost job save response reloads a newer revision without resubmitting', async () => {
+  const user = await select()
+  await user.type(screen.getByLabelText(/^Job description/), 'Authored')
+  vi.mocked(cms.saveCmsJob).mockRejectedValueOnce(new cms.CmsJobSaveUncertain())
+  await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+  const check = await screen.findByRole('button', { name: 'Check save' })
+  vi.mocked(cms.readCmsDraft).mockResolvedValueOnce({
+    ...content,
+    workspace: { ...content.workspace, revision: 1 },
+    jobs: [{ ...content.jobs![0], description: 'Authored' }],
+  })
+  await user.click(check)
+  expect(
+    await screen.findByText(/Check whether your changes were saved/),
+  ).toBeVisible()
+  expect(screen.getByLabelText(/^Job description/)).toHaveValue('Authored')
+  expect(cms.saveCmsJob).toHaveBeenCalledTimes(1)
 })
 test('stale or unauthorized save preserves edited text', async () => {
   const user = await select()

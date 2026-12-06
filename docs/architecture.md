@@ -236,4 +236,5 @@ Agent workflow and verification commands are defined in the root [AGENTS.md](../
 - [Security and privacy](security.md): authentication, authorization, privacy, and protected operations.
 - [UI specification](../design/ui-spec.md): screens, presentation, accessibility, and chart definitions.
 - [User flows](../design/user-flows.md): setup, gameplay, recovery, group, and staff journeys.
+- [CMS CAC facts](cms-cac-facts.md): staff-edited, edition-scoped CAC statistics and their connection to scenario facts.
 - [Agent instructions](../AGENTS.md): development process and verification requirements.

@@ -27,6 +27,8 @@ export interface GroupSession {
   question: GroupQuestion | null
   householdId: string | null
   householdName: string | null
+  householdImagePath?: string | null
+  householdTone?: string | null
   ready: boolean
   readyCount: number
   participants: GroupParticipant[] | null

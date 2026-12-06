@@ -174,7 +174,7 @@ The workflow is:
 5. Keep candidate new services and mappings in a separate content workflow; they must not block routine data publication. Ask staff to confirm candidate new services and mappings. For each newly confirmed service, create one pending draft if approved coverage is missing. Reuse an existing pending request or draft rather than creating duplicates on subsequent monthly checks. A rejected draft may be replaced by a new deliberate request.
 6. Automatically validate and atomically publish the complete updated edition for new games, without human review or staff approval. Preserve active games. Retain the existing published edition if required validation fails.
 
-A new annual CAC report can be imported by staff when received; the next maintenance check processes it, or staff can explicitly start maintenance sooner. Do not assume the CSV updates itself or that a CAC feed exists. Detect removed or renamed services for review without automatically deleting historical content.
+CAC staff can enter statistics for a new year, or correct a single statistic, in the CAC facts tab of a CMS draft; see [CMS CAC facts](cms-cac-facts.md). A new annual CAC report can also be imported by staff when received; the next maintenance check processes it, or staff can explicitly start maintenance sooner. Do not assume the CSV updates itself or that a CAC feed exists. Detect removed or renamed services for review without automatically deleting historical content.
 
 ## 7. Source bindings and resolved costs
 

@@ -74,7 +74,8 @@ needed. This migration was applied locally only; hosted rollout is not performed
 
 Only local verification data was written. No hosted mutations, commits, pushes,
 or deployments. Evidence editing and a general fact/source registry are intentionally
-not provided; annual CAC facts and structured statistics remain outside this editor.
+not provided; annual CAC facts and structured statistics remain outside this editor
+(CAC statistics are edited in the separate [CAC facts tab](cms-cac-facts.md)).
 
 ## UI refinement and integrity review
 
