@@ -317,9 +317,13 @@ test('phone joins, votes, reconnects and reads group results by keyboard', async
     expect((await tally.boundingBox())!.y).toBeGreaterThan(
       (await cost.boundingBox())!.y,
     )
-    await expect(page.getByText('1 of 1 answered · 0 unanswered')).toBeVisible()
+    const debrief = { name: 'Round results and discussion' }
+    await expect(page.getByRole('region', debrief)).toHaveCount(0)
+    await expect(facilitator.getByRole('region', debrief)).toContainText(
+      '1 of 1 answered · 0 unanswered',
+    )
     await expect(
-      page.getByText('Percentages are based on 1 vote cast.'),
+      facilitator.getByText('Percentages are based on 1 vote cast.'),
     ).toBeVisible()
     await expect(
       page.getByText('A verified fact about this household decision.'),

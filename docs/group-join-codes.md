@@ -75,7 +75,9 @@ question remains visible.
 After revealing an ordinary scenario vote, the facilitator confirms its
 winning choice. The shared balance changes once, and both views show a saved
 receipt and highlighted scenario facts on the same day. The facilitator
-continues after the group reviews the outcome.
+continues after the group reviews the outcome. The round results and
+discussion panel is visible only to the facilitator. Both views show the
+per-option vote counts.
 
 Revealed results show the share of votes cast, the number who answered, and
 the number who did not. The question’s verified, edition-pinned community

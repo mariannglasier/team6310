@@ -502,11 +502,7 @@ function GroupScenarioShell({
               }
             />
             <span>Weekly pay: {weeklyPay(session.weeklyIncome)}</span>
-            <span>
-              {session.cacSupportEnabled
-                ? 'Playing with CAC support'
-                : 'Standard mode'}
-            </span>
+            {session.cacSupportEnabled && <span>Playing with CAC support</span>}
             <FinanceTotals
               starting={groupMoney(session.startingBalance)}
               income={groupMoney(session.incomeReceived)}
@@ -1468,7 +1464,6 @@ export function JoinPage() {
                       : 'Voting is closed. Waiting for the facilitator to reveal the results.'}
                   </p>
                 )}
-                <GroupRoundDebrief session={session} />
                 {session.roundState === 'results' && (
                   <p role="status">
                     {session.emptyRevealedBallot ||

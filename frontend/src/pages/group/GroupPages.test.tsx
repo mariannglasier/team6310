@@ -950,6 +950,11 @@ test.each(['host', 'participant'] as const)(
       await user.click(screen.getByRole('button', { name: /Join session/ }))
     }
     const fact = await screen.findByText('610 students')
+    const discussion = screen.queryByRole('region', {
+      name: 'Round results and discussion',
+    })
+    if (viewer === 'host') expect(discussion).toBeVisible()
+    else expect(discussion).not.toBeInTheDocument()
     expect(
       screen.getByText('2 votes (100%)').compareDocumentPosition(fact) &
         Node.DOCUMENT_POSITION_FOLLOWING,
