@@ -51,7 +51,9 @@ export function ServicesPanel({
     <>
       <p className="admin-muted">
         Services and facts are shared across editions and come from CAC annual
-        reporting.
+        reporting. Values here change only when an edition is published, which
+        records when; to change statistics, use the CAC facts tab in a CMS
+        draft.
       </p>
       <div className="admin-filters">
         <SearchField
@@ -98,6 +100,7 @@ export function ServicesPanel({
                         <th scope="col">Value</th>
                         <th scope="col">Unit</th>
                         <th scope="col">Reporting year</th>
+                        <th scope="col">Last updated</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -109,6 +112,11 @@ export function ServicesPanel({
                           </td>
                           <td>{fact.unit ?? MISSING}</td>
                           <td>{fact.reportingYear ?? MISSING}</td>
+                          <td>
+                            {formatDate(
+                              fact.lastUpdatedAt ?? service.confirmedAt,
+                            )}
+                          </td>
                         </tr>
                       ))}
                     </tbody>

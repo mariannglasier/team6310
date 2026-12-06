@@ -129,6 +129,7 @@ export interface AdminServiceFact {
   readonly value: number | null
   readonly unit: string | null
   readonly reportingYear: number | null
+  readonly lastUpdatedAt: string | null
 }
 
 export interface AdminContent {

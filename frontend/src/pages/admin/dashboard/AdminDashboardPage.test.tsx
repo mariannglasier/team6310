@@ -223,6 +223,7 @@ const content: AdminContent = {
       value: 1108,
       unit: 'Number',
       reportingYear: 2025,
+      lastUpdatedAt: '2026-12-06T18:00:00Z',
     },
     {
       id: 'f2',
@@ -232,6 +233,7 @@ const content: AdminContent = {
       value: 250000,
       unit: 'Dollars',
       reportingYear: 2025,
+      lastUpdatedAt: null,
     },
   ],
 }
@@ -455,6 +457,13 @@ test('CAC service facts expand to show values and units, and search filters', as
   expect(within(table).getByText('evictions prevented')).toBeInTheDocument()
   expect(within(table).getByText('1,108')).toBeInTheDocument()
   expect(within(table).getByText('$250,000')).toBeInTheDocument()
+  expect(
+    within(table).getByRole('columnheader', { name: 'Last updated' }),
+  ).toBeInTheDocument()
+  // A fact without its own stamp shows the date its service was confirmed.
+  expect(within(table).queryByText('Original import')).toBeNull()
+  expect(within(table).getByText(/Dec(ember)? 6, 2026/)).toBeInTheDocument()
+  expect(within(table).getByText(/Nov(ember)? 6, 2026/)).toBeInTheDocument()
   await user.click(screen.getByText('Food Pantry'))
   expect(
     screen.getByText('No facts are stored for this service.'),
