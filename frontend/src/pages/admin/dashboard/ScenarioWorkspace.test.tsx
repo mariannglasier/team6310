@@ -135,8 +135,8 @@ test('creation fields only appear in dialog; scheduling toggles its day', async 
   await user.click(screen.getByText('New choice', { exact: true }))
   await user.type(screen.getByLabelText(/^Choice 1 text/), 'Pay')
   await user.click(screen.getByRole('button', { name: 'Add choice' }))
-  await user.click(screen.getByRole('button', { name: 'Move choice 2 up' }))
-  await user.click(screen.getByRole('button', { name: 'Remove choice 2' }))
+  expect(screen.queryByRole('button', { name: /Move choice/ })).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Remove choice 1' }))
   expect(screen.queryByText('Pay', { exact: true })).toBeNull()
 })
 
@@ -190,11 +190,6 @@ test('scenario help and asterisk legend use shared controls without changing req
     document.querySelector('.cms-save-status')!.lastElementChild,
   ).toHaveTextContent('* is a required field')
   expect(screen.queryByText(/Order is saved for the CMS/)).toBeNull()
-  await user.click(screen.getByRole('button', { name: 'About Choices' }))
-  expect(screen.getByRole('note')).toHaveTextContent(
-    'Gameplay currently orders choices by ID',
-  )
-  await user.keyboard('{Escape}')
   await user.click(screen.getByRole('button', { name: 'About Scenario facts' }))
   expect(screen.getByRole('note')).toHaveTextContent(
     'separate from the CAC service facts registry',

@@ -11,16 +11,16 @@ export const numericalDestinations = Object.freeze({
 export function numericalRefreshPlan({
   sourceVersion,
   associationRevision,
+  configurationFingerprint,
   associations,
   observations,
   effectiveValues,
 }) {
-  if (
-    !sourceVersion ||
-    !Number.isInteger(associationRevision) ||
-    associationRevision < 0
-  )
-    throw new Error("Source version and association revision required");
+  const validConfiguration = configurationFingerprint === undefined
+    ? Number.isInteger(associationRevision) && associationRevision >= 0
+    : typeof configurationFingerprint === "string" && /^[0-9a-f]{32}$/.test(configurationFingerprint);
+  if (!sourceVersion || !validConfiguration)
+    throw new Error("Source version and numerical configuration identity required");
   const changes = [],
     blocked = [],
     seen = new Set();
@@ -80,7 +80,7 @@ export function numericalRefreshPlan({
   );
   return {
     sourceVersion,
-    associationRevision,
+    ...(configurationFingerprint === undefined ? { associationRevision } : { configurationFingerprint }),
     changes,
     blocked,
     publish: changes.length > 0,

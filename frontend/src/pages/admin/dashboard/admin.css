@@ -803,21 +803,10 @@ button.admin-stat:hover {
 }
 .cms-choice {
   display: grid;
-  grid-template-columns: 30px minmax(0, 1fr) 30px;
+  grid-template-columns: minmax(0, 1fr) 30px;
   align-items: start;
   gap: 0.5rem;
   padding: 0.5rem;
-}
-.cms-choice-moves .ui-button {
-  min-height: 28px;
-  min-width: 28px;
-  padding: 0.15rem;
-  font-size: 0.875rem;
-}
-.cms-choice-moves {
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
 }
 .cms-choice summary span {
   display: inline;
@@ -1217,4 +1206,154 @@ button.admin-stat:hover {
   gap: 0.25rem;
   margin-block: 0.35rem;
   padding-inline-start: 0.7rem;
+}
+
+.cms-connection-wrench {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  padding: 0.2rem;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.cms-connection-wrench svg {
+  stroke: currentColor;
+  stroke-width: 1;
+  fill: none;
+}
+
+.cms-connection-wrench[data-state='active'] {
+  color: #237744;
+}
+
+.cms-connection-wrench[data-state='active'] svg {
+  fill: currentColor;
+}
+
+.cms-connection-wrench[data-state='paused'] {
+  color: #795900;
+  background: repeating-linear-gradient(
+    135deg,
+    #ffdf7d 0 3px,
+    transparent 3px 6px
+  );
+}
+
+.cms-connection-wrench:hover,
+.cms-connection-wrench:focus-visible,
+.cms-connection-wrench[aria-expanded='true'] {
+  background-color: var(--accent-surface);
+}
+
+.cms-connection-popover {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  box-sizing: border-box;
+  max-height: min(50vh, 32rem);
+  overflow: auto;
+  padding: 1rem;
+  border: 1px solid #757575;
+  border-radius: 0.5rem;
+  background: white;
+  color: #222;
+}
+
+[data-numerical-field] input:read-only {
+  background: #eee;
+}
+
+.cms-connection-warning {
+  background: #ffedac;
+  color: #493600;
+  padding: 0.5rem;
+}
+
+.cms-fact-connection {
+  position: relative;
+}
+
+.cms-fact-connection-panel {
+  position: absolute;
+  inset-inline: 0;
+  z-index: 5;
+  box-sizing: border-box;
+  max-height: min(65dvh, 40rem);
+  overflow: auto;
+  background: white;
+  color: inherit;
+}
+
+.cms-fact-connection-panel[hidden] {
+  display: none;
+}
+
+.cms-fact-connection-panel > * {
+  margin-block: 0.5rem;
+}
+
+.cms-template-keyword-warning {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 50%;
+  background: #b42318;
+  color: white;
+  font-size: 0.8rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.cms-template-keyword-tooltip {
+  position: absolute;
+  inset-block-start: calc(100% + 0.25rem);
+  inset-inline-end: -1rem;
+  z-index: 1;
+  visibility: hidden;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.25rem;
+  background: #222;
+  color: white;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.cms-template-keyword-warning:is(:hover, :focus-visible)
+  .cms-template-keyword-tooltip {
+  visibility: visible;
+}
+
+.cms-acs-fraction {
+  display: grid;
+  gap: 0.5rem;
+  padding-inline: 1rem;
+}
+
+.cms-acs-denominator {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end;
+  gap: 0.5rem;
+  border-top: 1px solid currentColor;
+  padding-top: 0.5rem;
+}
+
+.cms-acs-denominator > span {
+  place-self: center;
+}
+
+.cms-acs-location {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.cms-acs-location .ui-field {
+  min-width: 0;
 }

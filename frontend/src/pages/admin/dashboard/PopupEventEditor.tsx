@@ -106,14 +106,28 @@ export function PopupEventEditor({
     if (request.current?.payload !== payload) {
       request.current = { payload, id: crypto.randomUUID() }
     }
-    await writeCmsPopupEvent(
+    const saved = await writeCmsPopupEvent(
       version,
       revision,
       request.current.id,
       eventId,
       input,
     )
-    await onSaved(await readCmsDraft(version))
+    const loaded = await readCmsDraft(version).catch(() => {
+      throw new Error(
+        'The popup change was saved. Reload the draft to check it before saving again.',
+      )
+    })
+    await onSaved(loaded)
+    setEventId(input ? saved.popup_event_id : null)
+    setFields(
+      input
+        ? (loaded.popup_events?.find(
+            (event) => event.popup_event_id === saved.popup_event_id,
+          ) ?? input)
+        : defaults,
+    )
+    setRemoving(false)
     onDirtyChange(false)
   }
 

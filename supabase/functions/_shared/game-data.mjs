@@ -348,6 +348,7 @@ export async function refreshCatalog(input, env, options = {}) {
   const cpiIds = [
     ...new Set([
       "CUUR0000SA0",
+      ...(options.cpiSeries ?? []),
       ...Object.values(result.bindings)
         .filter((b) => b.source === "cpi" && b.amount > 0)
         .map((b) => b.series),
@@ -467,7 +468,14 @@ export async function refreshCatalog(input, env, options = {}) {
             observations[binding.series] ?? [],
             binding.baselinePeriod,
           );
-        } catch {
+        } catch (error) {
+          if (options.numericalOnly) {
+            warnings.push({
+              source: key,
+              message: "Selected CPI series unavailable; keeping the saved value",
+            });
+            throw error;
+          }
           resolvedSeries = "CUUR0000SA0";
           amount = cpiPrice(
             amount,

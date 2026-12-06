@@ -91,7 +91,9 @@ export function PersonaEditor({
     id: string
   } | null>(null)
   const [validation, setValidation] = useState('')
-  const [recovering, setRecovering] = useState(false)
+  const [recovering, setRecovering] = useState<{ savedId?: string } | null>(
+    null,
+  )
   const [removingExpense, setRemovingExpense] =
     useState<CmsExpenseInput | null>(null)
   const [expenseError, setExpenseError] = useState('')
@@ -106,7 +108,7 @@ export function PersonaEditor({
   )
   const dirty =
     draft !== null &&
-    (recovering ||
+    (recovering !== null ||
       JSON.stringify(draft.input) !== JSON.stringify(draft.initial) ||
       JSON.stringify(draft.expenses) !== draft.initialExpenses)
   useEffect(() => {
@@ -131,7 +133,7 @@ export function PersonaEditor({
       initialExpenses: JSON.stringify(expenses),
     })
     setRequest(null)
-    setRecovering(false)
+    setRecovering(null)
     setValidation('')
     if (clearFeedback) onEdit()
   }
@@ -258,6 +260,34 @@ export function PersonaEditor({
                   return
                 }
                 void perform(async () => {
+                  if (recovering) {
+                    const loaded = await readCmsDraft(
+                      content.workspace.version_id,
+                    )
+                    if (loaded.workspace.revision !== draft.revision) {
+                      const id = recovering.savedId ?? draft.persona?.persona_id
+                      await onSaved(
+                        loaded,
+                        recovering.savedId
+                          ? 'Saved and reloaded from the database.'
+                          : 'Draft reloaded. Check whether your changes were saved before making them again.',
+                      )
+                      const item = loaded.personas?.find(
+                        (item) => item.persona_id === id,
+                      )
+                      if (item) edit(item, loaded, false)
+                      else {
+                        setDraft(null)
+                        setRecovering(null)
+                        setRequest(null)
+                      }
+                      return
+                    }
+                    if (recovering.savedId)
+                      throw new Error(
+                        'The saved revision could not be loaded. Check again shortly.',
+                      )
+                  }
                   const payload = JSON.stringify([
                     content.workspace.version_id,
                     draft.revision,
@@ -282,10 +312,10 @@ export function PersonaEditor({
                     )
                   } catch (failure) {
                     if (failure instanceof CmsPersonaSaveUncertain)
-                      setRecovering(true)
+                      setRecovering({})
                     throw failure
                   }
-                  setRecovering(true)
+                  setRecovering({ savedId: saved.persona_id })
                   let loaded: CmsContent
                   try {
                     loaded = await readCmsDraft(content.workspace.version_id)
@@ -298,7 +328,7 @@ export function PersonaEditor({
                     await onSaved(loaded)
                   } catch {
                     throw new Error(
-                      'The persona save may have completed, but it could not be reloaded. Your edits are still here. Retry Save Changes to recover the same save.',
+                      'The persona save may have completed, but it could not be reloaded. Your edits are still here. Use Check save to reload the draft.',
                     )
                   }
                   edit(
@@ -317,7 +347,7 @@ export function PersonaEditor({
                   loading={busy}
                   disabled={draft.expenses === undefined}
                 >
-                  Save Changes
+                  {recovering ? 'Check save' : 'Save Changes'}
                 </Button>
                 <div className="cms-save-status">
                   {' '}
@@ -349,12 +379,12 @@ export function PersonaEditor({
               )}
               {recovering && (
                 <p className="admin-muted">
-                  Retry Save Changes to confirm the saved content before editing
-                  further, or reload the draft.
+                  Check save to reload the draft and resolve the result before
+                  editing further.
                 </p>
               )}
               <fieldset
-                disabled={busy || recovering}
+                disabled={busy || recovering !== null}
                 className="cms-editor-fields"
               >
                 <header className="admin-card__header admin-card__header--persona">
@@ -663,13 +693,13 @@ export function PersonaEditor({
                 const loaded = await readCmsDraft(content.workspace.version_id)
                 await onSaved(loaded, 'Persona deleted.')
                 setDraft(null)
-                setRecovering(false)
+                setRecovering(null)
                 setRemovingPersona(null)
               } catch (failure) {
                 setDeleteError(
                   failure instanceof Error
-                    ? `${failure.message} Retrying Delete persona uses the same request. Your form has been retained.`
-                    : 'Unable to confirm deletion. Retry the same deletion or reload the draft.',
+                    ? `${failure.message} If the result is unclear, reload the draft to check whether the persona is still there.`
+                    : 'Unable to confirm deletion. Reload the draft to check whether the persona is still there.',
                 )
               }
             })

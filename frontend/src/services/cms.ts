@@ -7,12 +7,28 @@ export interface CmsDraft {
   revision: number
   updated_at: string
 }
+export type FactSource =
+  | { kind: 'cac'; id: string }
+  | { kind: 'cpi'; series: string }
+  | { kind: 'eia' }
+  | {
+      kind: 'acs'
+      geography?: { state: string; place: string }
+      table: string
+      numerator: number[]
+      denominator: number[]
+      subtract: number[]
+      average: boolean
+    }
+
 export interface CmsFact {
   scenario_id?: string
   version_id?: string
   original_role?: 'general' | 'cac' | null
   fact_role: 'general' | 'cac'
   semantic_key?: string
+  fact_source?: FactSource | null
+  text_template?: string | null
   display_text: string
   source_url: string
   reporting_period: string | null
@@ -224,11 +240,11 @@ async function rpc<T>(
       )
     if (name === 'cms_save_job')
       throw new CmsJobSaveUncertain(
-        'Unable to confirm the job save. Retry Save Changes to recover the same request before editing further.',
+        'Unable to confirm the job save. Use Check save to reload the draft.',
       )
     if (name === 'cms_save_persona_bundle')
       throw new CmsPersonaSaveUncertain(
-        'Unable to confirm the persona save. Retry Save Changes to recover the same request before editing further.',
+        'Unable to confirm the persona save. Use Check save to reload the draft.',
       )
     throw failure
   }
@@ -339,7 +355,7 @@ async function rpc<T>(
         )
       if (error.code !== '40001' && name === 'cms_save_job')
         throw new CmsJobSaveUncertain(
-          'Unable to confirm the job save. Retry Save Changes before editing further.',
+          'Unable to confirm the job save. Use Check save to reload the draft.',
         )
     }
     if (error.code === '40001')
@@ -373,7 +389,7 @@ async function rpc<T>(
           `Persona could not be saved: ${error.message}. Your edits are still here.`,
         )
       throw new CmsPersonaSaveUncertain(
-        'Unable to confirm the persona save. Your edits are still here. Retry Save Changes; if it already saved, the same request will recover it.',
+        'Unable to confirm the persona save. Your edits are still here. Use Check save to reload the draft.',
       )
     }
     if (name === 'cms_set_numerical_connection') {
@@ -437,6 +453,10 @@ export const saveCmsScenario = (
         reporting_period: f.reporting_period,
         copy_kind: f.copy_kind,
         verified: f.verified,
+        ...(f.fact_source !== undefined && {
+          fact_source: f.fact_source,
+          text_template: f.text_template ?? null,
+        }),
       })),
       p_version: version,
       p_revision: revision,
@@ -670,6 +690,10 @@ export interface NumericalField {
   last_applied_evidence?: NumericalSourceEvidence | null
   connected: NumericalCalculation | null
   calculations: NumericalCalculation[]
+  cached_results?: Record<
+    string,
+    { cents: number; period: string; recorded_at: string }
+  >
   observation: {
     simulated?: boolean
     cents: number
@@ -736,7 +760,7 @@ export const setNumericalConnection = (
   workspace: CmsDraft,
   row: string,
   destination: NumericalDestination,
-  action: 'pause' | 'confirm',
+  action: 'pause' | 'confirm' | 'remove',
   calculation?: string,
 ) =>
   rpc<number>('cms_set_numerical_connection', {
@@ -747,6 +771,18 @@ export const setNumericalConnection = (
     p_column: destination.column,
     p_action: action,
     p_calculation: calculation ?? null,
+  })
+
+export const saveCmsClothingPrice = (
+  workspace: CmsDraft,
+  request: string,
+  amount: string,
+) =>
+  rpc<number>('cms_save_clothing_price', {
+    p_version: workspace.version_id,
+    p_revision: workspace.revision,
+    p_request: request,
+    p_amount: amount,
   })
 
 export interface CmsFactObservation {
@@ -774,3 +810,53 @@ export const readFactObservation = (
     p_scenario: scenario,
     p_role: role,
   })
+
+export const listFactServiceOptions = () =>
+  rpc<{ id: string; title: string; year: number | null }[]>(
+    'cms_fact_service_options',
+  )
+
+export async function listAcsGeographies(state?: string) {
+  const client = await getSupabaseClient()
+  const { data, error } = await client.functions.invoke<{
+    options: { code: string; name: string }[]
+  }>('preview-scenario-fact', { body: { operation: 'acs-geographies', state } })
+  if (error || !Array.isArray(data?.options)) {
+    throw new Error('Could not load Census locations.')
+  }
+  return data.options
+}
+
+interface ResolvedFact {
+  display_text: string
+  source_url: string
+  reporting_period: string
+  evidence?: { geography?: string }
+}
+
+export async function previewFactTemplate(
+  source: FactSource,
+  template: string,
+) {
+  const client = await getSupabaseClient()
+  const cached = await client.rpc('cms_preview_fact_template', {
+    p_source: source,
+    p_template: template,
+  })
+  if (cached.error) {
+    if (cached.error.code === 'P0001') throw new Error(cached.error.message)
+    throw new Error('Could not read the fact preview from the database.')
+  }
+  if (cached.data || source.kind === 'cac')
+    return cached.data as ResolvedFact | null
+
+  const { data, error } = await client.functions.invoke<{
+    resolved: ResolvedFact | null
+  }>('preview-scenario-fact', { body: { source, template } })
+  if (error || !data) {
+    throw new Error(
+      'No cached reading is available, and the preview service could not fetch one.',
+    )
+  }
+  return data.resolved
+}
