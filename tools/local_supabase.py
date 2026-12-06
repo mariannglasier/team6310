@@ -51,7 +51,8 @@ enable_confirmations = false
 LEGACY_CONFIG = CONFIG
 CONFIG = CONFIG.replace('[studio]\nenabled = false', '[studio]\nenabled = true\nport = 55323\napi_url = "http://127.0.0.1"')
 NETWORK = PROJECT + '-loopback'
-EXCLUDED = 'realtime,storage-api,imgproxy,mailpit,edge-runtime,logflare,vector,supavisor'
+# The persona editor uploads images through the local Storage API.
+EXCLUDED = 'realtime,imgproxy,mailpit,edge-runtime,logflare,vector,supavisor'
 
 
 def main():

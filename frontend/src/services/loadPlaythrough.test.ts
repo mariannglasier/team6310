@@ -81,6 +81,11 @@ it('loads the owned run and its pinned persona while retaining all run fields', 
     current_job_id: 'job',
     employment_state: { opaque: ['preserve'] },
   }
+  records.personas.data = {
+    ...(records.personas.data as Record<string, unknown>),
+    image_path: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.png',
+    tone: '#123456',
+  }
   const loaded = await loadPlaythrough('run')
   expect(loaded).toEqual({
     id: 'run',
@@ -100,6 +105,8 @@ it('loads the owned run and its pinned persona while retaining all run fields', 
       id: 'persona',
       versionId: 'pinned-version',
       name: 'Alex',
+      imagePath: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.png',
+      tone: '#123456',
       description: null,
     },
   })

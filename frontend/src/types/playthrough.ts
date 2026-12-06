@@ -1,4 +1,4 @@
-import type { UsdCents } from './domain'
+import type { PersonaAppearance, UsdCents } from './domain'
 
 // Read-only copy of recorded state, not a gameplay or synchronization contract.
 export interface LoadedPlaythrough {
@@ -16,10 +16,12 @@ export interface LoadedPlaythrough {
   readonly currentJobId: string | null
   // Opaque database value: no employment structure or semantics are defined here.
   readonly employmentState: unknown
-  readonly persona: {
-    readonly id: string
-    readonly versionId: string
-    readonly name: string
-    readonly description: string | null
-  } | null
+  readonly persona:
+    | (PersonaAppearance & {
+        readonly id: string
+        readonly versionId: string
+        readonly name: string
+        readonly description: string | null
+      })
+    | null
 }
