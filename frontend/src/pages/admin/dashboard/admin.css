@@ -943,11 +943,64 @@ button.admin-stat:hover {
   align-items: start;
 }
 
+.cms-persona-appearance {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
 .cms-persona-avatar {
+  position: relative;
   display: block;
-  width: 3rem;
-  height: 3rem;
+  width: 6rem;
+  height: 6rem;
   flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 0.5rem;
+}
+
+.cms-persona-avatar input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.cms-persona-avatar:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.cms-persona-upload-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 0.25rem;
+  background: rgb(0 0 0 / 65%);
+  color: white;
+  font-size: 0.75rem;
+  opacity: 0;
+}
+
+.cms-persona-avatar:hover .cms-persona-upload-overlay,
+.cms-persona-avatar:focus-within .cms-persona-upload-overlay {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .cms-persona-upload-overlay {
+    opacity: 1;
+  }
+}
+
+.cms-persona-tone {
+  display: grid;
+  gap: 0.25rem;
 }
 .cms-persona-avatar .persona-avatar {
   display: block;

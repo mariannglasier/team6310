@@ -65,6 +65,8 @@ export interface CmsPersona {
   starting_job_id: string | null
   has_english_skills: boolean | null
   has_computer_skills: boolean | null
+  image_path?: string | null
+  tone?: string | null
 }
 export type PersonaFields = Partial<
   Pick<
@@ -74,6 +76,8 @@ export type PersonaFields = Partial<
     | 'general_starting_balance'
     | 'has_english_skills'
     | 'has_computer_skills'
+    | 'image_path'
+    | 'tone'
   >
 >
 export interface CmsPersonaExpense {

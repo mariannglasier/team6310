@@ -46,6 +46,8 @@ Selectable household profiles and initial financial conditions. Persona definiti
 | general_starting_balance | numeric(12,2)            | Initial available balance.                             | Naming normalized; allowed range unresolved (I4, C2).                                                    |
 | weekly_income            | numeric(12,2)            | Approved weekly income for the persona/job definition. | USD; use approved job qualifications. A run's changing income is stored in playthrough employment state. |
 | version_id               | uuid                     | Owning content version.                                | Specified FK → content_versions.version_id; C1.                                                          |
+| image_path               | text                     | Optional persona artwork object key.                   | Private `persona-images` bucket. Each replacement creates a new object key.                               |
+| tone                     | text                     | Optional background color in `#RRGGBB` format.         | Both appearance values are copied with the content edition.                                               |
 
 ### `scenarios`
 

@@ -110,9 +110,14 @@ export function HouseholdCarousel({
                 >
                   <span
                     className="household-photo"
-                    style={{ backgroundColor: avatarTone(persona.name) }}
+                    style={{
+                      backgroundColor: persona.tone ?? avatarTone(persona.name),
+                    }}
                   >
-                    <PersonaAvatar name={persona.name} />
+                    <PersonaAvatar
+                      name={persona.name}
+                      imagePath={persona.imagePath}
+                    />
                   </span>
                   <span className="household-card__content">
                     <strong className="household-name">{persona.name}</strong>

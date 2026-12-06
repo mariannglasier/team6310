@@ -11,7 +11,11 @@ export interface EditionRecord {
   readonly id: string
   readonly versionId: string
 }
-export interface Persona extends EditionRecord {
+export interface PersonaAppearance {
+  readonly imagePath?: string | null
+  readonly tone?: string | null
+}
+export interface Persona extends EditionRecord, PersonaAppearance {
   readonly name: string
   readonly description: string
   readonly startingBalance: UsdCents

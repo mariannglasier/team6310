@@ -375,11 +375,14 @@ function GroupScenarioShell({
                   <div
                     className="finance-avatar"
                     style={{
-                      backgroundColor: avatarTone(session.householdName),
+                      backgroundColor:
+                        session.householdTone ??
+                        avatarTone(session.householdName),
                     }}
                   >
                     <PersonaAvatar
                       name={session.householdName}
+                      imagePath={session.householdImagePath}
                       variant="profile"
                     />
                   </div>
