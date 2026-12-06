@@ -40,6 +40,7 @@ export interface GroupSession {
   sharedHouseholdId: string | null
   sharedHouseholdName: string | null
   sharedBalance: number | string | null
+  cacAssistanceBalance?: number | string | null
   startingBalance?: number | string | null
   incomeReceived?: number | string | null
   expensesCharged?: number | string | null
@@ -58,6 +59,7 @@ export interface GroupSession {
   weeklyIncome: number | string
   lastPayday?: number | null
   lastPaycheckAmount?: number | string | null
+  lastPaycheckMissedDays?: number | string | null
   activeBill?: GroupBillRound | null
   isBillDay?: boolean
   overdueBills?: GroupBill[]
@@ -95,17 +97,20 @@ export interface GroupBill {
   lateFee: number | string
   total: number | string
 }
-export type BillChoice = 'pay' | 'ignore'
+export type BillChoice = 'pay' | 'ignore' | 'cac'
 export interface GroupBillReceipt {
   billId: string
   name: string
   paid: boolean
+  dueDay?: number
+  cacAssistanceUsed?: number | string | null
   total: number | string
 }
 export type BillAction = 'end_voting' | 'confirm' | 'reopen' | 'open_overdue'
 export interface GroupBillRound extends GroupBill {
   round: number
   payVotes: number | null
+  cacVotes?: number | null
   ignoreVotes: number | null
   voteCount: number
   selectedChoice: BillChoice | null
@@ -284,6 +289,7 @@ async function request(
     sharedHouseholdId: data.sharedHouseholdId ?? null,
     sharedHouseholdName: data.sharedHouseholdName ?? null,
     sharedBalance: data.sharedBalance ?? null,
+    cacAssistanceBalance: data.cacAssistanceBalance ?? null,
     startingBalance: data.startingBalance ?? null,
     incomeReceived: data.incomeReceived ?? null,
     expensesCharged: data.expensesCharged ?? null,

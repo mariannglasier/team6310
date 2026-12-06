@@ -90,6 +90,12 @@ const popupSession: GroupSession = {
   ...session,
   currentDay: 7,
   roundState: 'results',
+  question: {
+    scenarioId: 'day-seven',
+    title: 'Today’s household decision',
+    description: 'A choice for the household.',
+    choices: [],
+  },
   popup: { id: 'saved-popup', description: 'Your work schedule changed.' },
   weeklyIncome: 500,
   sharedBalance: 100,
@@ -104,6 +110,7 @@ test('the host continues the saved popup and sees actual paycheck and weekly pay
     roundState: 'voting',
     lastPayday: 7,
     lastPaycheckAmount: 300,
+    lastPaycheckMissedDays: 2,
     sharedBalance: 400,
   })
   render(
@@ -111,7 +118,12 @@ test('the host continues the saved popup and sees actual paycheck and weekly pay
       <HostPage />
     </MemoryRouter>,
   )
-  expect(await screen.findByText('Your work schedule changed.')).toBeVisible()
+  expect(
+    await screen.findByRole('dialog', { name: 'Consequence' }),
+  ).toHaveTextContent('Your work schedule changed.')
+  expect(
+    screen.getByRole('heading', { name: 'Today’s household decision' }),
+  ).toBeInTheDocument()
   expect(screen.queryByText('+$300.00 received')).not.toBeInTheDocument()
   expect(screen.getByText('Weekly pay: $500.00')).toBeVisible()
   await user.click(screen.getByRole('button', { name: 'Continue' }))
@@ -120,6 +132,7 @@ test('the host continues the saved popup and sees actual paycheck and weekly pay
     'popup:saved-popup',
   )
   expect(await screen.findByText('+$300.00 received')).toBeVisible()
+  expect(screen.getByText('-2 days')).toBeVisible()
   expect(screen.getByText('Weekly pay: $500.00')).toBeVisible()
 })
 
@@ -137,7 +150,9 @@ test('the participant sees the shared popup and waits for the host', async () =>
   )
   await user.type(screen.getByLabelText(/Session code/), session.joinCode)
   await user.click(screen.getByRole('button', { name: /Join session/ }))
-  expect(await screen.findByText('Your work schedule changed.')).toBeVisible()
+  expect(
+    await screen.findByRole('dialog', { name: 'Consequence' }),
+  ).toHaveTextContent('Your work schedule changed.')
   expect(screen.getByText('Waiting for the host to continue.')).toBeVisible()
   expect(
     screen.queryByRole('button', { name: 'Continue' }),

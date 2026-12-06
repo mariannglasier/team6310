@@ -5,8 +5,12 @@ import type {
 } from '../../services/billGameplay'
 import { useState, useRef, useEffect } from 'react'
 import { RadioGroup } from '../ui/RadioGroup'
-import { scenarioDescription } from '../../lib/gameplayText'
-import { settlement } from '../../services/billGameplay'
+import {
+  cacBillDescription,
+  cacBillLabel,
+  scenarioDescription,
+} from '../../lib/gameplayText'
+import { billAssistanceUsed, settlement } from '../../services/billGameplay'
 import { formatUsd } from '../../lib/money'
 import { Button } from '../ui/Button'
 import { ExpenseRow } from './ExpenseRow'
@@ -16,7 +20,21 @@ import { usdCents } from '../../types/domain'
 
 export type BillAction = (id: string, action: BillDecisionAction) => void
 
-const cacBillLabel = 'Use CAC assistance to pay the bill'
+function paymentReceipt(bill: Bill) {
+  return {
+    choice: bill.paidAt
+      ? bill.paidWithCac
+        ? cacBillLabel
+        : 'Pay the bill'
+      : 'Ignore the bill for now',
+    change: usdCents(
+      bill.paidAt ? billAssistanceUsed(bill) - settlement(bill) : 0,
+    ),
+    cacAssistanceUsed: bill.cacAssistanceUsed,
+    balanceAfter: bill.paymentBalanceAfter ?? undefined,
+    outstanding: bill.ignoredAt && !bill.paidAt ? settlement(bill) : undefined,
+  }
+}
 
 function BillDecision({
   bill,
@@ -36,6 +54,7 @@ function BillDecision({
     if (wasBusy.current && !busy) sending.current = false
     wasBusy.current = busy
   }, [busy])
+  const assistance = snapshot.run.cacAssistanceBalance
   const resolved = Boolean(bill.paidAt || bill.ignoredAt)
   return (
     <article className="bill-decision" aria-label={bill.name}>
@@ -50,24 +69,7 @@ function BillDecision({
             : undefined
         }
         day={bill.dueDay}
-        receipt={
-          resolved
-            ? {
-                choice: bill.paidAt
-                  ? bill.paidWithCac
-                    ? cacBillLabel
-                    : 'Pay the bill'
-                  : 'Ignore the bill for now',
-                change:
-                  bill.paidAt && !bill.paidWithCac
-                    ? usdCents(-settlement(bill))
-                    : usdCents(0),
-                balanceAfter: bill.paymentBalanceAfter ?? undefined,
-                outstanding:
-                  bill.ignoredAt && !bill.paidAt ? settlement(bill) : undefined,
-              }
-            : undefined
-        }
+        receipt={resolved ? paymentReceipt(bill) : undefined}
       />
       {!resolved ? (
         <fieldset
@@ -98,9 +100,14 @@ function BillDecision({
                     {
                       value: 'cac',
                       label: cacBillLabel,
+                      disabled: assistance === 0,
                       description:
-                        'CAC covers the full amount. Your balance stays the same.',
-                      ariaLabel: `Use CAC assistance to pay ${bill.name}`,
+                        assistance === 0
+                          ? 'No CAC financial assistance remaining.'
+                          : assistance == null
+                            ? 'CAC pays this bill.'
+                            : cacBillDescription,
+                      ariaLabel: `${cacBillLabel} to pay ${bill.name}`,
                     },
                   ]
                 : []),
@@ -132,80 +139,46 @@ function BillDecision({
   )
 }
 
-function BillRow({
+function OverdueBillRow({
   bill,
   onAction,
   busy,
-  overdue = false,
   supportEnabled,
+  assistanceExhausted,
 }: {
   bill: Bill
   onAction: BillAction
   busy: boolean
-  overdue?: boolean
   supportEnabled: boolean
+  assistanceExhausted: boolean
 }) {
-  const pay = (
-    <Button
-      disabled={busy}
-      aria-label={`Pay ${bill.name}`}
-      onClick={() => onAction(bill.id, 'pay')}
-    >
-      Pay
-    </Button>
-  )
-  const controls = (
-    <>
-      {pay}
-      {!overdue && (
-        <Button
-          disabled={busy}
-          variant="secondary"
-          aria-label={`Ignore ${bill.name}`}
-          onClick={() => onAction(bill.id, 'ignore')}
-        >
-          Ignore
-        </Button>
-      )}
-    </>
-  )
-  const resolved = bill.paidAt || (bill.ignoredAt && !overdue)
-  const detail = (
-    <>
-      {bill.ignoredAt && <small>Late fee: {formatUsd(bill.fee)}</small>}
-      {!overdue &&
-        (bill.paidAt ? (
-          <p role="status">Paid {formatUsd(settlement(bill))}</p>
-        ) : bill.ignoredAt ? (
-          <p role="status">
-            Ignored · {formatUsd(settlement(bill))} outstanding
-          </p>
-        ) : (
-          <small>Ignoring adds a late fee of {formatUsd(bill.fee)}.</small>
-        ))}
-    </>
-  )
   return (
     <ExpenseRow
       name={bill.name}
       dueLabel={`Due Day ${bill.dueDay}`}
       amount={settlement(bill)}
-      variant={overdue ? 'overdue' : 'due'}
-      detail={detail}
-      iconActions={overdue && !resolved ? pay : undefined}
+      variant="overdue"
+      detail={<small>Late fee: {formatUsd(bill.fee)}</small>}
       actions={
-        !resolved && overdue && supportEnabled ? (
+        <>
           <Button
             disabled={busy}
-            variant="secondary"
-            aria-label={`Use CAC assistance to pay ${bill.name}`}
-            onClick={() => onAction(bill.id, 'cac')}
+            aria-label={`Pay ${bill.name}`}
+            onClick={() => onAction(bill.id, 'pay')}
           >
-            Pay with CAC
+            Pay
           </Button>
-        ) : !overdue && !resolved ? (
-          controls
-        ) : undefined
+          {supportEnabled && (
+            <Button
+              disabled={busy || assistanceExhausted}
+              variant="secondary"
+              aria-label={`Use CAC assistance to pay ${bill.name}`}
+              onClick={() => onAction(bill.id, 'cac')}
+            >
+              Use CAC assistance
+            </Button>
+          )}
+        </>
       }
     />
   )
@@ -265,18 +238,18 @@ export function OverdueBills({
   return (
     <section className="finance-overdue" aria-label="Overdue">
       <h2>Overdue</h2>
-      <p>
+      <p className="finance-overdue-total">
         Total outstanding: <strong>{formatUsd(snapshot.overdueTotal)}</strong>
       </p>
       <ul className="finance-upcoming">
         {overdue.map((bill) => (
-          <BillRow
+          <OverdueBillRow
             key={bill.id}
             bill={bill}
             onAction={onAction}
             busy={busy || !active}
             supportEnabled={snapshot.run.supportEnabled === true}
-            overdue
+            assistanceExhausted={snapshot.run.cacAssistanceBalance === 0}
           />
         ))}
       </ul>

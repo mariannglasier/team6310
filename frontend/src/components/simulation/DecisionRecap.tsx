@@ -24,6 +24,7 @@ export function DecisionRecap({
     change: UsdCents
     balanceAfter?: UsdCents
     outstanding?: UsdCents
+    cacAssistanceUsed?: UsdCents
     unaffordable?: boolean
   }
   outcome?: string | null
@@ -97,6 +98,12 @@ export function DecisionRecap({
                 {formatUsd(amount)}
               </dd>
             </div>
+            {receipt.cacAssistanceUsed !== undefined && (
+              <div>
+                <dt>CAC ASSISTANCE USED</dt>
+                <dd>{formatUsd(receipt.cacAssistanceUsed)}</dd>
+              </div>
+            )}
             {receipt.outstanding !== undefined && (
               <div>
                 <dt>STILL OWED</dt>

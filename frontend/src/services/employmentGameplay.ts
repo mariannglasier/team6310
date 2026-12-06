@@ -346,6 +346,11 @@ export async function employmentSnapshot(
         day: Number(e.day),
         text: e.text,
         change: parseUsdCents(e.change, 'change'),
+        ...(typeof e.missedDays === 'number' &&
+        Number.isFinite(e.missedDays) &&
+        e.missedDays > 0
+          ? { missedDays: e.missedDays }
+          : {}),
       }
     }),
   }

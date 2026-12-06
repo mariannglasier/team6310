@@ -2,7 +2,7 @@ import { Link } from 'react-router'
 import { ButtonLink } from '../../components/ui/Button'
 import { PageSection } from '../../components/ui/PageSection'
 import { paths } from '../../app/paths'
-import pantryPhoto from '../../assets/foodpantry2.png'
+import pantryPhoto from '../../assets/cac-home-pantry.jpg'
 import { landingContent as copy } from './landingContent'
 import './LandingPage.css'
 
@@ -65,10 +65,10 @@ export function LandingPage() {
         <div className="landing-photo">
           <img
             src={pantryPhoto}
-            width="1120"
-            height="840"
+            width="1440"
+            height="961"
             fetchPriority="high"
-            alt="People sorting fresh produce into bins at a food pantry."
+            alt="Two people looking at a box of food in the CAC pantry."
           />
         </div>
       </div>

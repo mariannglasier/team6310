@@ -1,3 +1,4 @@
+import { cacBillDescription, cacBillLabel } from '../../lib/gameplayText'
 import { Button } from '../../components/ui/Button'
 import { RadioGroup } from '../../components/ui/RadioGroup'
 import { ExpenseRow } from '../../components/simulation/ExpenseRow'
@@ -75,15 +76,20 @@ export function GroupUpcomingExpenses({ session }: { session: GroupSession }) {
 export function GroupBillBallot({
   bill,
   acceptingVotes,
+  assistance,
   onVote,
   currentDay,
 }: {
   bill: GroupBillRound
   acceptingVotes: boolean
+  assistance?: number | string | null
   onVote?: (choice: BillChoice) => void
   currentDay: number
 }) {
   const overdue = bill.dueDay < currentDay
+  const choices: BillChoice[] =
+    assistance == null ? ['pay', 'ignore'] : ['pay', 'cac', 'ignore']
+  const exhausted = assistance != null && Number(assistance) === 0
   return (
     <>
       <h1 id="page-heading">{bill.name}</h1>
@@ -102,26 +108,42 @@ export function GroupBillBallot({
           value={onVote ? bill.selectedChoice : null}
           disabled={!onVote || !acceptingVotes}
           onChange={(choice) => {
-            if (choice === 'pay' || choice === 'ignore') onVote?.(choice)
+            if (choice === 'pay' || choice === 'ignore' || choice === 'cac')
+              onVote?.(choice)
           }}
-          options={(['pay', 'ignore'] as const).map((choice) => {
-            const votes = choice === 'pay' ? bill.payVotes : bill.ignoreVotes
-            const label = choice === 'pay' ? 'Pay bill' : 'Ignore bill'
+          options={choices.map((choice) => {
+            const votes =
+              choice === 'pay'
+                ? bill.payVotes
+                : choice === 'cac'
+                  ? bill.cacVotes
+                  : bill.ignoreVotes
+            const label =
+              choice === 'pay'
+                ? 'Pay bill'
+                : choice === 'cac'
+                  ? cacBillLabel
+                  : 'Ignore bill'
             return {
               value: choice,
               label,
+              disabled: choice === 'cac' && exhausted,
               ariaLabel:
                 onVote && bill.selectedChoice === choice
                   ? `${label}, Selected`
                   : label,
               description:
-                votes !== null
+                votes != null
                   ? formatVoteTally(votes, bill.voteCount)
                   : choice === 'pay'
                     ? money(bill.total)
-                    : overdue
-                      ? 'Leave unpaid'
-                      : `${money(bill.lateFee)} late fee`,
+                    : choice === 'cac'
+                      ? exhausted
+                        ? 'No CAC financial assistance remaining.'
+                        : cacBillDescription
+                      : overdue
+                        ? 'Leave unpaid'
+                        : `${money(bill.lateFee)} late fee`,
             }
           })}
         />
@@ -140,18 +162,42 @@ export function GroupBillResults({
   return (
     <>
       <h1 id="page-heading">Today’s bills are resolved.</h1>
+      <GroupBillReceipts bills={bills} day={day} />
+    </>
+  )
+}
+
+export function GroupBillReceipts({
+  bills,
+  day,
+}: {
+  bills: readonly GroupBillReceipt[]
+  day: number
+}) {
+  return (
+    <>
       {bills.map((bill) => {
         const total = parseUsdCents(bill.total, 'Bill total')
+        const assistance =
+          bill.cacAssistanceUsed == null
+            ? undefined
+            : parseUsdCents(bill.cacAssistanceUsed, 'CAC assistance used')
         return (
           <DecisionRecap
             key={bill.billId}
             title={bill.name}
             day={day}
             focusReceipt={false}
+            group
             outcome={bill.paid ? 'Bill paid in full.' : 'Bill remains unpaid.'}
             receipt={{
-              choice: bill.paid ? 'Pay bill' : 'Leave unpaid',
-              change: usdCents(bill.paid ? -total : 0),
+              choice: bill.paid
+                ? assistance === undefined
+                  ? 'Pay bill'
+                  : cacBillLabel
+                : 'Leave unpaid',
+              change: usdCents(bill.paid ? (assistance ?? 0) - total : 0),
+              cacAssistanceUsed: assistance,
               outstanding: bill.paid ? undefined : total,
             }}
           />

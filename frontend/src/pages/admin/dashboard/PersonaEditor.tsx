@@ -32,6 +32,7 @@ type Values = {
   name: string
   description: string
   balance: string
+  assistance: string
   english: string
   computer: string
 }
@@ -41,6 +42,7 @@ function values(persona: CmsPersona | null): Values {
   return {
     name: persona?.name ?? '',
     description: persona?.description ?? '',
+    assistance: String(persona?.cac_financial_assistance_amount ?? 0),
     balance:
       persona?.general_starting_balance == null
         ? ''
@@ -159,6 +161,16 @@ export function PersonaEditor({
           'Enter a starting balance from $0 to less than $10 billion, with at most two decimal places.',
         )
       patch.general_starting_balance = input.balance
+    }
+    if (input.assistance !== initial.assistance) {
+      if (
+        !/^[0-9]+(\.[0-9]{1,2})?$/.test(input.assistance) ||
+        Number(input.assistance) >= 10000000000
+      )
+        throw new Error(
+          'Enter a CAC financial assistance amount from $0 to less than $10 billion, with at most two decimal places.',
+        )
+      patch.cac_financial_assistance_amount = input.assistance
     }
     if (!persona || input.english !== initial.english) {
       if (!['yes', 'no'].includes(input.english))
@@ -408,6 +420,17 @@ export function PersonaEditor({
                       setDraft({
                         ...draft,
                         input: { ...draft.input, balance: e.target.value },
+                      })
+                    }
+                  />
+                  <TextField
+                    label="CAC financial assistance amount (USD)"
+                    inputMode="decimal"
+                    value={draft.input.assistance}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        input: { ...draft.input, assistance: e.target.value },
                       })
                     }
                   />

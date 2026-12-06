@@ -1,3 +1,4 @@
+import * as scenarioContent from '../../services/scenarioContent'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Routes, Route } from 'react-router'
@@ -90,6 +91,51 @@ function show(state: Walkthrough) {
 beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(hasPending).mockResolvedValue(false)
+})
+
+it('shows consecutive consequences over the day and advances one saved revision at a time', async () => {
+  const first: Walkthrough = {
+    ...base,
+    stage: 'popup',
+    day: 9,
+    popup: { id: 'first', description: 'Your work schedule changed.' },
+  }
+  const second = {
+    ...first,
+    popup: { id: 'second', description: 'A late charge appeared.' },
+  }
+  vi.spyOn(scenarioContent, 'loadConsequenceScenario').mockResolvedValue({
+    id: 'scenario',
+    versionId: 'v',
+    categoryId: 'category',
+    title: 'A choice for today',
+    description: 'The day?s scenario.',
+    choices: [],
+    scheduleType: 'scheduled',
+  })
+  vi.mocked(submitEmployment)
+    .mockResolvedValueOnce(snapshot(second, 2))
+    .mockResolvedValueOnce(snapshot({ ...base, day: 9, stage: 'day' }, 3))
+  show(first)
+  expect(
+    await screen.findByRole('dialog', { name: 'Consequence' }),
+  ).toHaveTextContent(first.popup!.description)
+  expect(
+    await screen.findByRole('heading', { name: 'A choice for today' }),
+  ).toBeInTheDocument()
+  expect(screen.queryByText(second.popup.description)).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
+  expect(
+    await screen.findByRole('dialog', { name: 'Consequence' }),
+  ).toHaveTextContent(second.popup.description)
+  expect(screen.queryByText(first.popup!.description)).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
+  await waitFor(() =>
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+  )
+  expect(
+    vi.mocked(submitEmployment).mock.calls.map(([, revision]) => revision),
+  ).toEqual([1, 2])
 })
 
 it('opens the end screen for an unaffordable scenario and lets the player replay', async () => {

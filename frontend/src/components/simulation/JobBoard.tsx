@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Button } from '../ui/Button'
 import { formatUsd } from '../../lib/money'
+import { cacPreparationLabel } from '../../lib/gameplayText'
+import { EmpowermentCenterDescription } from './EmpowermentCenterDescription'
 import type { WalkthroughJob } from '../../state/employmentWalkthrough'
 import './employment.css'
 
@@ -27,13 +29,9 @@ export function JobBoard({
           aria-label="Build skills with CAC"
         >
           <Button variant="secondary" onClick={onPrepare}>
-            Join CAC Adult Education classes
+            {cacPreparationLabel}
           </Button>
-          <p>
-            The CAC offers a variety of adult education programs. English as a
-            Second or Other Language classes or computer skills classes could
-            help you be more qualified for jobs.
-          </p>
+          <EmpowermentCenterDescription />
         </section>
       )}
       <div

@@ -2,6 +2,7 @@ import type { UsdCents } from './domain'
 
 // Read-only copy of recorded state, not a gameplay or synchronization contract.
 export interface LoadedPlaythrough {
+  cacAssistanceBalance?: UsdCents | null
   readonly id: string
   readonly personaId: string
   readonly versionId: string | null

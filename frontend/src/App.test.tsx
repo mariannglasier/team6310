@@ -183,8 +183,8 @@ test('landing header and hero reflect the revised actions and photo', () => {
     '/data',
   )
   expect(
-    screen.getByRole('img', { name: /sorting fresh produce/ }),
-  ).toHaveAttribute('src', expect.stringContaining('foodpantry2'))
+    screen.getByRole('img', { name: /looking at a box of food/ }),
+  ).toHaveAttribute('src', expect.stringContaining('cac-home-pantry'))
   expect(screen.queryByText('Your month at a glance')).not.toBeInTheDocument()
   expect(
     screen.queryByText(/Fictional households\. An exercise/),

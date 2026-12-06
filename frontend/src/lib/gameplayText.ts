@@ -52,3 +52,11 @@ export function scenarioDescription(
       ', or give your time.',
     )
 }
+
+export const cacBillLabel = 'Use CAC financial assistance'
+export const cacBillDescription =
+  'Pay from your financial assistance amount, then pay cash for any remainder.'
+
+export const cacPreparationLabel = 'Use resources at the CAC Empowerment Center'
+export const cacPreparationDescription =
+  'The CAC offers a variety of adult education programs. English as a Second or Other Language classes, computer skills classes, career services, and job training could help you to be more qualified for jobs and to show those skills in resumes and interviews.'
