@@ -114,7 +114,7 @@ Question aggregates may include submitted responses from early-ended runs. Endin
 
 The private individual end screen shows a decision comparison for any nonempty cohort matching the player's saved answer, household, edition, and assistance setting. The endpoint requires ownership of the finished run and exposes aggregate values only.
 
-Raw data is not retained indefinitely. Retention and cleanup are centrally configured and enforced by maintenance tooling rather than hardcoded into UI components. Retain active state for supported recovery and historical content while referenced by retained runs. Cleanup must cover expired anonymous identities, orphaned group/run records, and unnecessary logs. Do not delete credentials/content still required by active runs. Restrict maintenance actions to trusted operators.
+Retention is enforced by trusted maintenance tooling. The approved gameplay policy uses 30 days of inactivity for abandoned individual play and unfinished workshops, and 30 days after closure for group vote history. Terminal individual playthroughs, their responses and expenses, and their eligibility for comparisons have no scheduled expiration under this policy. Retain historical content while referenced by preserved runs. See the [retention rollout and operating instructions](anonymous-gameplay-retention.md).
 
 ## Content integrity and auditing
 

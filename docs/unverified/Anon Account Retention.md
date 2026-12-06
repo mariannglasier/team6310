@@ -1,6 +1,6 @@
 # Proposed Policy: Anonymous Account and Playthrough Retention
 
-**Status**: Proposed — implementation deferred until database schema and cleanup mechanisms are established.
+**Status**: Historical proposal. See the [approved policy and implementation record](../anonymous-gameplay-retention.md) for current decisions.
 
 ## 1. Anonymous Account Retention
 

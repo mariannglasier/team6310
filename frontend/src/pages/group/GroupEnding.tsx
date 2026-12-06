@@ -104,7 +104,7 @@ export function GroupEnding({
         ) : review === null ? (
           <p role="status">Loading saved choices…</p>
         ) : review.length === 0 ? (
-          <p>No scenario votes were recorded.</p>
+          <p>No scenario votes are available.</p>
         ) : (
           review.map((decision) => {
             const totalVotes = countVotes(decision.choices)

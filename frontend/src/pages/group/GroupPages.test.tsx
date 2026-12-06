@@ -700,7 +700,7 @@ test('review failure offers retry and keeps replay available', async () => {
     screen.getByRole('button', { name: 'Retry loading choices' }),
   )
   expect(
-    await screen.findByText('No scenario votes were recorded.'),
+    await screen.findByText('No scenario votes are available.'),
   ).toBeInTheDocument()
 })
 test('creates a committed session and copies its code', async () => {

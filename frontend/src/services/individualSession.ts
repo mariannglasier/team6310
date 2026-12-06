@@ -1,4 +1,7 @@
-import { ensureParticipantSession } from './participantSession'
+import {
+  ensureParticipantSession,
+  isMissingSession,
+} from './participantSession'
 import { getSupabaseClient } from './supabase'
 
 export class IndividualSessionError extends Error {}
@@ -12,6 +15,7 @@ export async function individualPlayerId(): Promise<string> {
     if (error || !data.user?.id)
       throw new IndividualSessionError(
         'Unable to verify your simulation session. Please retry.',
+        { cause: error },
       )
     if (data.user.is_anonymous === true) return data.user.id
     const { data: authorized, error: authorizationError } =
@@ -38,14 +42,27 @@ async function prepareSession(): Promise<void> {
   try {
     const client = await getSupabaseClient()
     const { data, error } = await client.auth.getSession()
-    if (error)
+    if (error && !isMissingSession(error))
       throw new IndividualSessionError(
         'Unable to restore your simulation session. Please retry.',
       )
     // The strict participant service rechecks before creating anonymous Auth,
     // including if another caller establishes a session in the meantime.
     if (!data.session) await ensureParticipantSession()
-    await individualPlayerId()
+    try {
+      await individualPlayerId()
+    } catch (error) {
+      const cause = error instanceof IndividualSessionError ? error.cause : null
+      if (
+        data.session?.user?.is_anonymous !== true ||
+        !cause ||
+        typeof cause !== 'object' ||
+        !isMissingSession(cause)
+      )
+        throw error
+      await ensureParticipantSession()
+      await individualPlayerId()
+    }
   } catch (error) {
     if (error instanceof IndividualSessionError) throw error
     throw new IndividualSessionError(
