@@ -1410,3 +1410,30 @@ button.admin-stat:hover {
 .cms-acs-location .ui-field {
   min-width: 0;
 }
+
+/* CAC facts editor */
+.cms-cac-facts__controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1rem;
+  align-items: end;
+}
+.cms-cac-facts .admin-table {
+  min-width: 46rem;
+}
+.cms-cac-facts .admin-table input {
+  width: 100%;
+  min-width: 8rem;
+  font-variant-numeric: tabular-nums;
+}
+.cms-cac-facts .admin-table tr[data-changed] {
+  background: var(--accent-surface);
+}
+.cms-cac-facts__review {
+  display: grid;
+  gap: 0.5rem;
+  max-height: 18rem;
+  margin: 0 0 1rem;
+  padding-left: 1.25rem;
+  overflow-y: auto;
+}

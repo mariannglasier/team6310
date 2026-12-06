@@ -8,7 +8,7 @@ import {
 } from '../../../components/ui/FormFields'
 import {
   listAcsGeographies,
-  listFactServiceOptions,
+  listCacFactOptions,
   previewFactTemplate,
   type CmsFact,
   type FactSource,
@@ -53,8 +53,8 @@ const sources = [
   {
     label: 'CAC fact',
     description:
-      'Choose a published statistic from the CAC service facts registry.',
-    initial: { kind: 'cac', id: '' },
+      'Choose a CAC statistic. The fact uses the latest year saved in this draft’s CAC facts.',
+    initial: { kind: 'cac', service_key: '', fact_key: '' },
   },
   {
     label: 'CPI',
@@ -193,7 +193,9 @@ function AcsLocation({
 function keywords(source: FactSource) {
   switch (source.kind) {
     case 'cac':
-      return ['value', 'unit', 'period']
+      return 'service_key' in source
+        ? ['value', 'unit', 'period', 'display_value']
+        : ['value', 'unit', 'period']
     case 'cpi':
       return ['period', 'prior_period', 'percentage', 'direction']
     case 'acs':
@@ -238,9 +240,11 @@ function AcsCells({
 export function FactConnection({
   fact,
   onChange,
+  version,
   children,
 }: {
   fact: CmsFact
+  version?: string | null
   onChange: (patch: Partial<CmsFact>) => void
   children: (wrench: React.ReactNode) => React.ReactNode
 }) {
@@ -252,7 +256,7 @@ export function FactConnection({
   const templateRef = useRef<HTMLTextAreaElement>(null)
   const [showTemplateError, setShowTemplateError] = useState(false)
   const [options, setOptions] =
-    useState<Awaited<ReturnType<typeof listFactServiceOptions>>>()
+    useState<Awaited<ReturnType<typeof listCacFactOptions>>>()
   const [optionsError, setOptionsError] = useState(false)
   const [preview, setPreview] =
     useState<Awaited<ReturnType<typeof previewFactTemplate>>>()
@@ -296,7 +300,7 @@ export function FactConnection({
   }, [expanded, source?.kind])
   function loadOptions() {
     setOptionsError(false)
-    void listFactServiceOptions()
+    void listCacFactOptions(version ?? null)
       .then(setOptions)
       .catch(() => setOptionsError(true))
   }
@@ -311,7 +315,9 @@ export function FactConnection({
     setPreview(undefined)
     setPreviewKey(key)
     try {
-      setPreview(await previewFactTemplate(source, fact.text_template ?? ''))
+      setPreview(
+        await previewFactTemplate(source, fact.text_template ?? '', version),
+      )
     } catch (failure) {
       setError(
         failure instanceof Error
@@ -379,16 +385,34 @@ export function FactConnection({
               <>
                 <SelectField
                   label="CAC service fact"
-                  value={source.id}
-                  onChange={(event) =>
-                    onChange({
-                      fact_source: { kind: 'cac', id: event.target.value },
-                    })
+                  value={
+                    'service_key' in source
+                      ? source.service_key
+                        ? source.service_key + '|' + source.fact_key
+                        : ''
+                      : '|legacy'
                   }
+                  onChange={(event) => {
+                    const [service_key, fact_key] = event.target.value
+                      .split('|')
+                      .map((part) => part ?? '')
+                    if (!service_key || fact_key === 'legacy') return
+                    onChange({
+                      fact_source: { kind: 'cac', service_key, fact_key },
+                    })
+                  }}
                 >
                   <option value="">Choose a service fact</option>
+                  {!('service_key' in source) && (
+                    <option value="|legacy">
+                      Pinned statistic (choose a fact to follow the latest year)
+                    </option>
+                  )}
                   {options?.map((option) => (
-                    <option value={option.id} key={option.id}>
+                    <option
+                      value={option.service_key + '|' + option.fact_key}
+                      key={option.service_key + '|' + option.fact_key}
+                    >
                       {option.title}
                       {option.year ? ' · ' + option.year : ''}
                     </option>

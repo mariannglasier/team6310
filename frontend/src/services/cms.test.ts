@@ -11,6 +11,10 @@ import {
   CmsJobSaveUncertain,
   saveCmsPersona,
   deleteCmsPersona,
+  saveCmsCacFacts,
+  removeCmsCacFactYear,
+  listCacFactOptions,
+  previewFactTemplate,
   type CmsPersonaExpense,
 } from './cms'
 const rpc = vi.hoisted(() => vi.fn())
@@ -315,4 +319,100 @@ test.each([
   await expect(publishCmsDraft(review, 'request')).rejects.toThrow(
     new RegExp(expected, 'i'),
   )
+})
+
+const cacEntry = { service_key: 'thrift', fact_key: 'credits', value: '12.50' }
+test('CAC fact saves send the protected request with the revision and year', async () => {
+  rpc.mockResolvedValue({
+    data: { changed: 1, added: 0, updated: 1, revision: 5 },
+    error: null,
+  })
+  await expect(
+    saveCmsCacFacts('draft', 4, 'request', 2026, [cacEntry]),
+  ).resolves.toMatchObject({ revision: 5 })
+  expect(rpc).toHaveBeenCalledWith('cms_set_cac_facts', {
+    p_version: 'draft',
+    p_revision: 4,
+    p_request: 'request',
+    p_year: 2026,
+    p_entries: [cacEntry],
+  })
+})
+test.each([
+  ['40001', 'The draft changed. Reload it before saving CAC facts'],
+  ['42501', 'Active staff access is required'],
+  ['P0002', 'This draft is no longer available'],
+  ['55P03', 'The draft is busy'],
+])(
+  'CAC fact save error %s keeps the entries and says what to do',
+  async (code, text) => {
+    rpc.mockResolvedValue({ data: null, error: { code, message: 'raw' } })
+    await expect(
+      saveCmsCacFacts('draft', 4, 'request', 2026, [cacEntry]),
+    ).rejects.toThrow(text)
+  },
+)
+test('CAC fact validation messages from the database are shown as written', async () => {
+  rpc.mockResolvedValue({
+    data: null,
+    error: { code: 'P0001', message: 'Unknown CAC fact thrift/credits.' },
+  })
+  await expect(
+    saveCmsCacFacts('draft', 4, 'request', 2026, [cacEntry]),
+  ).rejects.toThrow('Unknown CAC fact thrift/credits.')
+  rpc.mockResolvedValue({ data: null, error: { code: 'XX000', message: 'x' } })
+  await expect(
+    saveCmsCacFacts('draft', 4, 'request', 2026, [cacEntry]),
+  ).rejects.toThrow('Unable to confirm the CAC fact save')
+})
+test('removing a CAC fact year sends the revision and request and maps the same errors', async () => {
+  rpc.mockResolvedValue({ data: { removed: 30, revision: 6 }, error: null })
+  await expect(
+    removeCmsCacFactYear('draft', 5, 'request', 2026),
+  ).resolves.toMatchObject({ removed: 30 })
+  expect(rpc).toHaveBeenCalledWith('cms_remove_cac_fact_year', {
+    p_version: 'draft',
+    p_revision: 5,
+    p_request: 'request',
+    p_year: 2026,
+  })
+  rpc.mockResolvedValue({
+    data: null,
+    error: { code: '40001', message: 'raw' },
+  })
+  await expect(
+    removeCmsCacFactYear('draft', 5, 'request', 2026),
+  ).rejects.toThrow('The draft changed')
+  rpc.mockResolvedValue({
+    data: null,
+    error: { code: 'P0001', message: 'No CAC facts are stored for 2026.' },
+  })
+  await expect(
+    removeCmsCacFactYear('draft', 5, 'request', 2026),
+  ).rejects.toThrow('No CAC facts are stored for 2026.')
+})
+test('CAC fact options are read for the edited draft', async () => {
+  rpc.mockResolvedValue({ data: [], error: null })
+  await listCacFactOptions('draft')
+  expect(rpc).toHaveBeenCalledWith('cms_cac_fact_options', {
+    p_version: 'draft',
+  })
+})
+test('family CAC previews resolve against the draft while pinned sources keep the original call', async () => {
+  rpc.mockResolvedValue({ data: { display_text: 'x' }, error: null })
+  await previewFactTemplate(
+    { kind: 'cac', service_key: 'thrift', fact_key: 'credits' },
+    '{display_value}',
+    'draft',
+  )
+  expect(rpc).toHaveBeenLastCalledWith('cms_preview_fact_template', {
+    p_source: { kind: 'cac', service_key: 'thrift', fact_key: 'credits' },
+    p_template: '{display_value}',
+    p_version: 'draft',
+  })
+  await previewFactTemplate({ kind: 'cac', id: 'fact' }, '{value}', 'draft')
+  expect(rpc).toHaveBeenLastCalledWith('cms_preview_fact_template', {
+    p_source: { kind: 'cac', id: 'fact' },
+    p_template: '{value}',
+  })
 })

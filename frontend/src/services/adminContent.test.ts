@@ -7,14 +7,16 @@ vi.mock('./supabase', () => ({ getSupabaseClient }))
 type Rows = Record<string, Record<string, unknown>[]>
 const requested: { table: string; from: number; to: number }[] = []
 
-function fakeClient(tables: Rows, failing?: string) {
+function fakeClient(tables: Rows, failing?: string, rejectedColumn?: string) {
   return {
     from(table: string) {
       return {
-        select: () => ({
+        select: (columns: string) => ({
           order: () => ({
             range: async (from: number, to: number) => {
               requested.push({ table, from, to })
+              if (rejectedColumn && columns.includes(rejectedColumn))
+                return { data: null, error: { message: 'unknown column' } }
               if (table === failing)
                 return { data: null, error: { message: 'raw sql detail' } }
               return {
@@ -102,6 +104,7 @@ describe('loadAdminContent', () => {
             value: 1108,
             unit: 'Number',
             reporting_year: 2025,
+            last_updated_at: '2026-12-06T18:00:00+00:00',
           },
         ],
       }),
@@ -133,8 +136,34 @@ describe('loadAdminContent', () => {
       title: 'evictions prevented',
       value: 1108,
       reportingYear: 2025,
+      lastUpdatedAt: '2026-12-06T18:00:00+00:00',
     })
     expect(content.statistics).toEqual([])
+  })
+
+  it('still loads service facts when the last-updated column does not exist yet', async () => {
+    getSupabaseClient.mockResolvedValue(
+      fakeClient(
+        {
+          cac_service_facts: [
+            {
+              fact_id: 'f1',
+              service_key: 'eviction_prevention',
+              fact_key: 'evictions_prevented',
+              fact_title: 'evictions prevented',
+              value: 1108,
+              unit: 'Number',
+              reporting_year: 2025,
+            },
+          ],
+        },
+        undefined,
+        'last_updated_at',
+      ),
+    )
+    const content = await loadAdminContent()
+    expect(content.serviceFacts).toHaveLength(1)
+    expect(content.serviceFacts[0].lastUpdatedAt).toBeNull()
   })
 
   it('shows unreadable amounts as missing instead of failing the whole load', async () => {

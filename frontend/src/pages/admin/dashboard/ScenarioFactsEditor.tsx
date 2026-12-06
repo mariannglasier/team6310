@@ -17,7 +17,9 @@ export function ScenarioFactsEditor({
   facts,
   onChange,
   observation,
+  version,
 }: {
+  version?: string | null
   observation?: { version: string; scenario: string; revision: number }
   facts: CmsFact[]
   onChange: (facts: CmsFact[]) => void
@@ -97,7 +99,11 @@ export function ScenarioFactsEditor({
                 <p className="admin-muted">
                   Semantic key: {f.semantic_key ?? 'Assigned when saved'}
                 </p>
-                <FactConnection fact={f} onChange={(patch) => update(i, patch)}>
+                <FactConnection
+                  fact={f}
+                  version={version}
+                  onChange={(patch) => update(i, patch)}
+                >
                   {(wrench) => (
                     <TextAreaField
                       label={`${f.fact_role} fact text`}
