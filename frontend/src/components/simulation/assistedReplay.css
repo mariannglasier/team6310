@@ -22,12 +22,11 @@
   margin: 0;
 }
 
-.assisted-replay__photo {
+.assisted-replay__logo {
   display: block;
-  width: 100%;
-  aspect-ratio: 16 / 10;
-  object-fit: cover;
-  border-radius: 10px;
+  width: min(100%, 12rem);
+  height: auto;
+  justify-self: center;
 }
 
 .assisted-replay__content {
@@ -88,8 +87,8 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .assisted-replay__photo {
-    max-height: 10rem;
+  .assisted-replay__logo {
+    width: min(100%, 8rem);
   }
 
   .assisted-replay__services {

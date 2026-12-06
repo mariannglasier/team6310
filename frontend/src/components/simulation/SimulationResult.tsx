@@ -1,7 +1,7 @@
 ﻿import { useEffect, useState, type ReactNode } from 'react'
 import { Button, ExternalButtonLink } from '../ui/Button'
 import { AssistedReplayButton } from './AssistedReplayButton'
-import pantryPhoto from '../../assets/foodpantry2.png'
+import pantryPhoto from '../../assets/cac-results-pantry.jpg'
 import { externalLinks } from '../../app/externalLinks'
 import { paths } from '../../app/paths'
 import { formatUsd } from '../../lib/money'

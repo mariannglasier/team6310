@@ -6,7 +6,7 @@ interface DialogProps {
   open: boolean
   title: string
   description: string
-  onDismiss: () => void
+  onDismiss?: () => void
   children?: ReactNode
   content?: ReactNode
   headerAside?: ReactNode
@@ -56,7 +56,7 @@ export function Dialog({
       aria-describedby={`${id}-description`}
       onCancel={(event) => {
         event.preventDefault()
-        if (!dismissDisabled) onDismiss()
+        if (!dismissDisabled) onDismiss?.()
       }}
     >
       <div className="ui-dialog__header">
@@ -73,17 +73,21 @@ export function Dialog({
         {headerAside}
       </div>
       {content}
-      <div className="ui-dialog__actions">
-        <Button
-          ref={dismissRef}
-          variant="secondary"
-          disabled={dismissDisabled}
-          onClick={onDismiss}
-        >
-          {dismissLabel}
-        </Button>
-        {children}
-      </div>
+      {(onDismiss || children) && (
+        <div className="ui-dialog__actions">
+          {onDismiss && (
+            <Button
+              ref={dismissRef}
+              variant="secondary"
+              disabled={dismissDisabled}
+              onClick={onDismiss}
+            >
+              {dismissLabel}
+            </Button>
+          )}
+          {children}
+        </div>
+      )}
     </dialog>
   )
 }

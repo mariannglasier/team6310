@@ -1,0 +1,12 @@
+.ui-dialog.consequence-dialog {
+  width: min(32rem, calc(100% - 2rem));
+  border-top: 4px solid var(--primary);
+}
+
+.consequence-dialog::backdrop {
+  background: rgb(18 28 37 / 28%);
+}
+
+.consequence-dialog h2 {
+  margin-top: 0;
+}

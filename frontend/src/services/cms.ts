@@ -45,6 +45,7 @@ export interface CmsPersona {
   name: string
   description: string | null
   general_starting_balance: string | number | null
+  cac_financial_assistance_amount?: string | number
   weekly_income: string | number | null
   starting_job_id: string | null
   has_english_skills: boolean | null
@@ -56,6 +57,7 @@ export type PersonaFields = Partial<
     | 'name'
     | 'description'
     | 'general_starting_balance'
+    | 'cac_financial_assistance_amount'
     | 'has_english_skills'
     | 'has_computer_skills'
   >

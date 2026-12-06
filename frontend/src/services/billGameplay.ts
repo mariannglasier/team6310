@@ -14,6 +14,8 @@ export interface Bill {
   ignoredAt: string | null
   paidAt: string | null
   paidWithCac?: boolean
+  cacAssistanceUsed?: UsdCents
+  paidDay?: number
   paymentBalanceAfter: UsdCents | null
 }
 export interface BillSnapshot {
@@ -51,6 +53,12 @@ function money(value: unknown): UsdCents {
 }
 export function settlement(bill: Bill): UsdCents {
   return usdCents(bill.principal + (bill.ignoredAt ? bill.fee : 0))
+}
+export function billAssistanceUsed(bill: Bill): UsdCents {
+  return (
+    bill.cacAssistanceUsed ??
+    (bill.paidWithCac ? settlement(bill) : usdCents(0))
+  )
 }
 export async function loadBillSnapshot(
   expected: LoadedPlaythrough,
@@ -117,6 +125,10 @@ export async function loadBillSnapshot(
       ignoredAt,
       paidAt,
       ...(b.paid_with_cac === true ? { paidWithCac: true } : {}),
+      ...(paidAt ? { paidDay: Number(b.paid_day) } : {}),
+      ...(b.cac_assistance_used == null
+        ? {}
+        : { cacAssistanceUsed: money(b.cac_assistance_used) }),
       paymentBalanceAfter: paidAt ? money(b.payment_balance_after) : null,
     }
   })
@@ -131,14 +143,15 @@ export async function loadBillSnapshot(
       currentJobId: r.current_job_id === null ? null : text(r.current_job_id),
       supportEnabled: r.cac_support_enabledabled as boolean | null,
       employmentState: r.employment_state,
+      cacAssistanceBalance:
+        r.cac_assistance_balance == null
+          ? null
+          : money(r.cac_assistance_balance),
     },
     items,
     paidTotal: usdCents(
       money(value.paid_total) -
-        items.reduce(
-          (total, bill) => total + (bill.paidWithCac ? settlement(bill) : 0),
-          0,
-        ),
+        items.reduce((total, bill) => total + billAssistanceUsed(bill), 0),
     ),
     overdueTotal: money(value.overdue_total),
     outstandingTotal: money(value.outstanding_total),
@@ -165,8 +178,8 @@ export async function submitBill(
   if (error) {
     if (error.code === 'P0001' && error.message.includes('Insufficient funds'))
       throw new Error(
-        run.supportEnabled
-          ? 'There is not enough money to pay this bill in full. You can use CAC assistance.'
+        run.supportEnabled && run.cacAssistanceBalance == null
+          ? 'There is not enough money to pay this bill in full. You can use CAC assistance or Ignore it for now.'
           : 'There is not enough money to pay this bill in full. You can Ignore it for now.',
       )
     throw new Error(

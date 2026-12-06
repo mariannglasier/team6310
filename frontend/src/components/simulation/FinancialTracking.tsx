@@ -189,7 +189,9 @@ export function FinancialTracking({
     committed && income !== null && charged !== null
       ? usdCents(committed.balance - income + charged)
       : null
-  const lastPay = history?.findLast((entry) => entry.change > 0)
+  const lastPay = history?.findLast(
+    (entry) => entry.text === 'Weekly pay received',
+  )
   const employed =
     committed?.hiredDay !== null && committed?.hiredDay !== undefined
   const job = employed
@@ -275,8 +277,23 @@ export function FinancialTracking({
                     ? `${run.id}:${lastPay.day}`
                     : undefined
                 }
-                income={committed?.weeklyIncome ?? usdCents(0)}
+                income={lastPay?.change ?? usdCents(0)}
+                missedDays={lastPay?.missedDays}
               />
+              {bills?.run?.status === 'active' &&
+                bills.run.cacAssistanceBalance != null && (
+                  <div className="finance-assistance">
+                    <span className="finance-label">
+                      CAC financial assistance
+                    </span>
+                    <BalanceDisplay
+                      balance={bills.run.cacAssistanceBalance}
+                      label="CAC financial assistance"
+                      income={usdCents(0)}
+                      animateDecrease
+                    />
+                  </div>
+                )}
               {preview && (
                 <p className="finance-confirmed">
                   Server-confirmed balance:{' '}

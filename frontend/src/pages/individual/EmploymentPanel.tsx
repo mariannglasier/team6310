@@ -1,3 +1,5 @@
+import { ConsequenceDialog } from '../../components/simulation/ConsequenceDialog'
+import { ConsequenceScenario } from '../../components/simulation/ConsequenceScenario'
 import { JobSearchIntro } from '../../components/simulation/JobSearchIntro'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
@@ -189,12 +191,13 @@ export function EmploymentPanel({
     billsReady &&
     !dueToday &&
     (state.day === 2 || (state.day === 3 && state.hiredDay === 3))
+  const popup = state?.stage === 'popup' ? state.popup : undefined
   const automatic = skipInterviewDay || state?.stage === 'income'
   return (
     <>
-      {error && <p role="alert">{error}</p>}
+      {error && !popup && <p role="alert">{error}</p>}
       {recoverable && <PlaythroughRecovery />}
-      {uncertain && (
+      {uncertain && !popup && (
         <Button
           loading={pending}
           onClick={() => {
@@ -217,7 +220,9 @@ export function EmploymentPanel({
         aria-busy={pending || automatic}
         className="employment-controls"
       >
-        {state?.stage === 'income' ? (
+        {popup && snapshot ? (
+          <ConsequenceScenario run={snapshot.run} popupId={popup.id} />
+        ) : state?.stage === 'income' ? (
           <p className="scenario-loading" role="status">
             Loading…
           </p>
@@ -314,6 +319,20 @@ export function EmploymentPanel({
           </section>
         )}
       </fieldset>
+      {popup && (
+        <ConsequenceDialog
+          key={popup.id}
+          description={popup.description}
+          busy={pending}
+          disabled={billBusy || (mutation.busy && !uncertain)}
+          continueLabel={
+            uncertain ? 'Reconcile pending submission' : 'Continue'
+          }
+          onContinue={() => void send({ type: 'continue' }, uncertain)}
+        >
+          {error && <p role="alert">{error}</p>}
+        </ConsequenceDialog>
+      )}
     </>
   )
 }
