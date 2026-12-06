@@ -34,21 +34,24 @@ DECLARE
  patch record;
 BEGIN
  FOR patch IN SELECT * FROM (VALUES
-   ($a$'has_computer_skills')) THEN$a$, $b$'has_computer_skills','image_path','tone')) THEN$b$),
+   -- Insert appearance fields before the existing fields so installations with
+   -- CAC financial assistance retain their validation and persistence.
+   ($a$('name','description','general_starting_balance','has_english_skills','has_computer_skills'$a$,
+    $b$('image_path','tone','name','description','general_starting_balance','has_english_skills','has_computer_skills'$b$),
    ($a$  updated := jsonb_populate_record(prior, p_fields);$a$, $b$  updated := jsonb_populate_record(prior, p_fields);
   IF p_fields ? 'image_path' AND updated.image_path IS NOT NULL AND NOT EXISTS (
     SELECT FROM storage.objects WHERE bucket_id = 'persona-images' AND name = updated.image_path
   ) THEN RAISE EXCEPTION 'Persona image upload is missing'; END IF;$b$),
-   ($a$weekly_income,starting_job_id,has_english_skills,has_computer_skills)$a$,
-    $b$weekly_income,starting_job_id,has_english_skills,has_computer_skills,image_path,tone)$b$),
-   ($a$0,NULL,updated.has_english_skills,updated.has_computer_skills);$a$,
-    $b$0,NULL,updated.has_english_skills,updated.has_computer_skills,updated.image_path,updated.tone);$b$),
+   ($a$weekly_income,starting_job_id,has_english_skills,has_computer_skills$a$,
+    $b$image_path,tone,weekly_income,starting_job_id,has_english_skills,has_computer_skills$b$),
+   ($a$0,NULL,updated.has_english_skills,updated.has_computer_skills$a$,
+    $b$updated.image_path,updated.tone,0,NULL,updated.has_english_skills,updated.has_computer_skills$b$),
    ($a$has_computer_skills = updated.has_computer_skills$a$,
     $b$has_computer_skills = updated.has_computer_skills,
       image_path = updated.image_path, tone = updated.tone$b$)
  ) AS replacements(old_text, new_text)
  LOOP
-   IF strpos(body, patch.old_text) = 0 THEN
+   IF length(body) - length(replace(body, patch.old_text, '')) <> length(patch.old_text) THEN
      RAISE EXCEPTION 'Persona save definition changed: %', patch.old_text;
    END IF;
    body := replace(body, patch.old_text, patch.new_text);
@@ -60,10 +63,12 @@ END $migration$;
 DO $migration$
 DECLARE
  body text := pg_get_functiondef('cms_private.invalidate_household_associations()'::regprocedure);
- anchor text := 'ARRAY[''name'',''persona_id'',''version_id'']';
+ anchor text := 'ARRAY[''name'',''persona_id'',''version_id''';
 BEGIN
- IF strpos(body, anchor) = 0 THEN RAISE EXCEPTION 'Household invalidation definition changed'; END IF;
- EXECUTE replace(body, anchor, 'ARRAY[''name'',''persona_id'',''version_id'',''image_path'',''tone'']');
+ IF length(body) - length(replace(body, anchor, '')) <> 2 * length(anchor) THEN
+   RAISE EXCEPTION 'Household invalidation definition changed';
+ END IF;
+ EXECUTE replace(body, anchor, anchor || ',''image_path'',''tone''');
 END $migration$;
 
 -- Group appearance follows the participant's persona in the session edition.

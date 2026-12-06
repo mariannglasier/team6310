@@ -15,6 +15,17 @@ editions. Earlier editions keep their original image paths and colors.
 Storage uploads and draft saves are separate operations, so an upload that
 never gets saved may leave an unreferenced object.
 
+## Verify against hosted Supabase
+
+Apply the reviewed persona appearance migration before connecting the updated
+frontend. The migration creates an empty `persona-images` bucket and adds the
+appearance fields. Images in the local verification bucket stay local.
+
+For a hosted backend smoke test, run the updated frontend locally with the
+hosted Supabase URL and publishable key. Open the CMS and save a fresh test
+image to a draft. Reload the draft and check the image and color. A Cloudflare
+Pages deployment is needed when the public site should run the updated frontend.
+
 ## Scan for unused local images
 
 With the local verification database running and the persona appearance

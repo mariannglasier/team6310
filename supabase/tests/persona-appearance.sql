@@ -19,14 +19,22 @@ DECLARE
  draft_persona uuid;
  saved jsonb;
  report jsonb;
+ fields jsonb := '{"name":"Appearance fixture","description":"Fixture","general_starting_balance":"100",
+     "has_english_skills":true,"has_computer_skills":false,
+     "image_path":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.png","tone":"#123456"}';
+ has_cac_amount boolean := EXISTS (
+   SELECT 1 FROM information_schema.columns
+   WHERE table_schema = 'public' AND table_name = 'personas'
+     AND column_name = 'cac_financial_assistance_amount'
+ );
 BEGIN
  SELECT version_id INTO STRICT latest FROM public.content_versions
  WHERE status = 'published' AND published_at IS NOT NULL ORDER BY version_number DESC LIMIT 1;
  source := public.cms_create_draft(latest, 'Persona appearance source fixture', gen_random_uuid());
- saved := public.cms_save_persona_bundle(source, 0, gen_random_uuid(), NULL,
-   '{"name":"Appearance fixture","description":"Fixture","general_starting_balance":"100",
-     "has_english_skills":true,"has_computer_skills":false,
-     "image_path":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.png","tone":"#123456"}', '[]');
+ IF has_cac_amount THEN
+   fields := fields || '{"cac_financial_assistance_amount":"25.50"}';
+ END IF;
+ saved := public.cms_save_persona_bundle(source, 0, gen_random_uuid(), NULL, fields, '[]');
  persona := (saved->>'persona_id')::uuid;
  report := public.cms_publication_preflight(source);
  PERFORM public.cms_publish_draft(source, 1, gen_random_uuid(), report->>'validator', report->'heads');
@@ -55,6 +63,12 @@ BEGIN
  );
  ASSERT (SELECT image_path = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.png' AND tone = '#123456'
    FROM public.personas WHERE persona_id = persona);
+ IF has_cac_amount THEN
+   ASSERT (SELECT (to_jsonb(p)->>'cac_financial_assistance_amount')::numeric = 25.50
+     FROM public.personas p WHERE p.persona_id = persona);
+   ASSERT (SELECT (to_jsonb(p)->>'cac_financial_assistance_amount')::numeric = 25.50
+     FROM public.personas p WHERE p.persona_id = draft_persona);
+ END IF;
 
  BEGIN
    PERFORM public.cms_save_persona_bundle(draft, 1, gen_random_uuid(), draft_persona,
