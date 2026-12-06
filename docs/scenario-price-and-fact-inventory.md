@@ -736,7 +736,7 @@ Authored timing — scheduled; approved occurrence due day UNRESOLVED. No automa
 
 Development bill principal — Alex $693.50; Sofia $868.50; Jordan $1,737.00; Patricia $1,387.00. Due Day 6. One-time Ignore late fee $35.00.
 
-The development bill controls offer Pay and Ignore. Later settlement includes principal plus any incurred fee. CAC bill settlement remains unfinished. Monthly source bindings are listed in scenario-source-bindings.md.
+For an active individual run at the day stage, due bills offer Pay and Ignore; CAC-enabled runs can settle due or overdue independent occurrences in full, including any incurred fee, without changing cash. CAC assistance is controlled by the run's support setting, not by a logical bill scenario card. Group sessions are excluded. Monthly source bindings are listed in scenario-source-bindings.md.
 
 **D006-PAY — Pay the bill**
 
@@ -873,7 +873,7 @@ Authored timing — scheduled; approved occurrence due day UNRESOLVED. No automa
 
 Development bill principal — $145.00. Due Day 12. One-time Ignore late fee $10.00.
 
-The development bill controls offer Pay and Ignore. Later settlement includes principal plus any incurred fee. CAC bill settlement remains unfinished. Monthly source bindings are listed in scenario-source-bindings.md.
+For an active individual run at the day stage, due bills offer Pay and Ignore; CAC-enabled runs can settle due or overdue independent occurrences in full, including any incurred fee, without changing cash. CAC assistance is controlled by the run's support setting, not by a logical bill scenario card. Group sessions are excluded. Monthly source bindings are listed in scenario-source-bindings.md.
 
 **D007-PAY — Pay the bill**
 
@@ -1010,7 +1010,7 @@ Authored timing — scheduled; approved occurrence due day UNRESOLVED. No automa
 
 Development bill principal — $68.00. Due Day 27. One-time Ignore late fee $8.00.
 
-The development bill controls offer Pay and Ignore. Later settlement includes principal plus any incurred fee. CAC bill settlement remains unfinished. Monthly source bindings are listed in scenario-source-bindings.md.
+For an active individual run at the day stage, due bills offer Pay and Ignore; CAC-enabled runs can settle due or overdue independent occurrences in full, including any incurred fee, without changing cash. CAC assistance is controlled by the run's support setting, not by a logical bill scenario card. Group sessions are excluded. Monthly source bindings are listed in scenario-source-bindings.md.
 
 **D008-PAY — Pay the bill**
 
@@ -1147,7 +1147,7 @@ Authored timing — scheduled; approved occurrence due day UNRESOLVED. No automa
 
 Development bill principal — $100.00. Due Day 16. One-time Ignore late fee $5.00.
 
-The development bill controls offer Pay and Ignore. Later settlement includes principal plus any incurred fee. CAC bill settlement remains unfinished. Monthly source bindings are listed in scenario-source-bindings.md.
+For an active individual run at the day stage, due bills offer Pay and Ignore; CAC-enabled runs can settle due or overdue independent occurrences in full, including any incurred fee, without changing cash. CAC assistance is controlled by the run's support setting, not by a logical bill scenario card. Group sessions are excluded. Monthly source bindings are listed in scenario-source-bindings.md.
 
 **D009-PAY — Pay the bill**
 
@@ -1279,7 +1279,7 @@ Authored timing — scheduled; approved occurrence due day UNRESOLVED. No automa
 
 Development bill principal — $65.00. Due Day 23. One-time Ignore late fee $7.00.
 
-The development bill controls offer Pay and Ignore. Later settlement includes principal plus any incurred fee. CAC bill settlement remains unfinished. Monthly source bindings are listed in scenario-source-bindings.md.
+For an active individual run at the day stage, due bills offer Pay and Ignore; CAC-enabled runs can settle due or overdue independent occurrences in full, including any incurred fee, without changing cash. CAC assistance is controlled by the run's support setting, not by a logical bill scenario card. Group sessions are excluded. Monthly source bindings are listed in scenario-source-bindings.md.
 
 **D010-PAY — Pay the bill**
 
@@ -1416,7 +1416,7 @@ Authored timing — scheduled; approved occurrence due day UNRESOLVED. No automa
 
 Development bill principal — $130.00. Due Day 4. One-time Ignore late fee $0.00.
 
-The development bill controls offer Pay and Ignore. Later settlement includes principal plus any incurred fee. CAC bill settlement remains unfinished. Monthly source bindings are listed in scenario-source-bindings.md.
+For an active individual run at the day stage, due bills offer Pay and Ignore; CAC-enabled runs can settle due or overdue independent occurrences in full, including any incurred fee, without changing cash. CAC assistance is controlled by the run's support setting, not by a logical bill scenario card. Group sessions are excluded. Monthly source bindings are listed in scenario-source-bindings.md.
 
 **D011-PAY — Pay the bill**
 
@@ -1544,7 +1544,7 @@ Authored timing — scheduled; approved occurrence due day UNRESOLVED. No automa
 
 Development bill principal — $190.00. Due Day 7. One-time Ignore late fee $0.00.
 
-The development bill controls offer Pay and Ignore. Later settlement includes principal plus any incurred fee. CAC bill settlement remains unfinished. Monthly source bindings are listed in scenario-source-bindings.md.
+For an active individual run at the day stage, due bills offer Pay and Ignore; CAC-enabled runs can settle due or overdue independent occurrences in full, including any incurred fee, without changing cash. CAC assistance is controlled by the run's support setting, not by a logical bill scenario card. Group sessions are excluded. Monthly source bindings are listed in scenario-source-bindings.md.
 
 **D012-PAY — Pay the bill**
 
@@ -1671,7 +1671,7 @@ Authored timing — scheduled; approved occurrence due day UNRESOLVED. No automa
 
 Development bill principal — $260.00. Due Day 8. One-time Ignore late fee $25.00.
 
-The development bill controls offer Pay and Ignore. Later settlement includes principal plus any incurred fee. CAC bill settlement remains unfinished. Monthly source bindings are listed in scenario-source-bindings.md.
+For an active individual run at the day stage, due bills offer Pay and Ignore; CAC-enabled runs can settle due or overdue independent occurrences in full, including any incurred fee, without changing cash. CAC assistance is controlled by the run's support setting, not by a logical bill scenario card. Group sessions are excluded. Monthly source bindings are listed in scenario-source-bindings.md.
 
 **D013-PAY — Pay the bill**
 
@@ -1803,7 +1803,7 @@ Authored timing — scheduled; approved occurrence due day UNRESOLVED. No automa
 
 Development bill principal — $62.00. Due Day 14. One-time Ignore late fee $0.00.
 
-The development bill controls offer Pay and Ignore. Later settlement includes principal plus any incurred fee. CAC bill settlement remains unfinished. Monthly source bindings are listed in scenario-source-bindings.md.
+For an active individual run at the day stage, due bills offer Pay and Ignore; CAC-enabled runs can settle due or overdue independent occurrences in full, including any incurred fee, without changing cash. CAC assistance is controlled by the run's support setting, not by a logical bill scenario card. Group sessions are excluded. Monthly source bindings are listed in scenario-source-bindings.md.
 
 **D014-PAY — Pay the bill**
 
@@ -1935,7 +1935,7 @@ Authored timing — scheduled; approved occurrence due day UNRESOLVED. No automa
 
 Development bill principal — $240.00. Due Day 11. One-time Ignore late fee $0.00.
 
-The development bill controls offer Pay and Ignore. Later settlement includes principal plus any incurred fee. CAC bill settlement remains unfinished. Monthly source bindings are listed in scenario-source-bindings.md.
+For an active individual run at the day stage, due bills offer Pay and Ignore; CAC-enabled runs can settle due or overdue independent occurrences in full, including any incurred fee, without changing cash. CAC assistance is controlled by the run's support setting, not by a logical bill scenario card. Group sessions are excluded. Monthly source bindings are listed in scenario-source-bindings.md.
 
 **D015-PAY — Pay the bill**
 
@@ -2062,7 +2062,7 @@ Authored timing — scheduled; approved occurrence due day UNRESOLVED. No automa
 
 Development bill principal — $75.00. Due Day 29. One-time Ignore late fee $9.00.
 
-The development bill controls offer Pay and Ignore. Later settlement includes principal plus any incurred fee. CAC bill settlement remains unfinished. Monthly source bindings are listed in scenario-source-bindings.md.
+For an active individual run at the day stage, due bills offer Pay and Ignore; CAC-enabled runs can settle due or overdue independent occurrences in full, including any incurred fee, without changing cash. CAC assistance is controlled by the run's support setting, not by a logical bill scenario card. Group sessions are excluded. Monthly source bindings are listed in scenario-source-bindings.md.
 
 **D018-PAY — Pay the bill**
 
@@ -2334,7 +2334,7 @@ Authored timing — scheduled; approved occurrence due day UNRESOLVED. No automa
 
 Development bill principal — $320.00. Due Day 21. One-time Ignore late fee $0.00.
 
-The development bill controls offer Pay and Ignore. Later settlement includes principal plus any incurred fee. CAC bill settlement remains unfinished. Monthly source bindings are listed in scenario-source-bindings.md.
+For an active individual run at the day stage, due bills offer Pay and Ignore; CAC-enabled runs can settle due or overdue independent occurrences in full, including any incurred fee, without changing cash. CAC assistance is controlled by the run's support setting, not by a logical bill scenario card. Group sessions are excluded. Monthly source bindings are listed in scenario-source-bindings.md.
 
 **D020-PAY — Pay the bill**
 

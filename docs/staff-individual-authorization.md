@@ -1,7 +1,7 @@
 # Staff individual gameplay: Stage 1
 
 **November 14 update:** the reviewed migration is now applied and verified on
-local Supabase. See the [local application and test record](staff-individual-stage1-local-verification.md).
+local Supabase. See the [local application and test record](investigations/staff-individual-stage1-local-verification.md).
 Hosted deployment and Stage 3 remain unperformed. The original preparation record
 below is retained for history.
 

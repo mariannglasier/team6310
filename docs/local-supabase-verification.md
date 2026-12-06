@@ -19,6 +19,13 @@ stack therefore has automatic migrations and seeds **disabled**. Starting it
 creates Supabase infrastructure, not a faithful application database. No
 replacement baseline or application fixture is installed by this procedure.
 
+Historical local verification stacks have also used manually reconstructed
+application schemas without a `supabase_migrations.schema_migrations` ledger.
+For an existing stack, migration filenames alone do not establish which SQL was
+applied. Compare the live local catalog with its recorded baseline and inspect
+the installation record before applying migrations; do not blindly replay files
+or manufacture migration-history entries.
+
 ## Prerequisites and commands
 
 Use Node 24, Python 3.11+ (tomllib), Docker with the local Unix socket available,
@@ -113,8 +120,11 @@ memberships and default privileges remain required before migration approval.
 Until the evidence gap is resolved, do not apply the Phase 2 migration to this
 empty database or call that a deployment compatibility test. No live gameplay,
 RLS boundary, real multi-connection race/lock, rollback or browser-persistence
-result is established by startup alone. Existing PGlite and mocked browser results
-remain separate, narrower evidence documented in phase-2-employment.md.
+result is established by startup alone. Existing PGlite results are recorded in
+the [Stage 1 local verification](investigations/staff-individual-stage1-local-verification.md);
+full-schema local compatibility and API results are recorded in the
+[hosted-schema compatibility report](hosted-schema-compatibility.md). Neither
+local result is hosted deployment evidence.
 
 The current migration creates **three** functions (two SECURITY DEFINER functions
 and one SECURITY INVOKER validator), plus one trigger. After a faithful local

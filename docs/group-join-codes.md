@@ -129,12 +129,17 @@ Starting from the lobby requires 30 distinct, voteable published scenarios
 eligible for the winning household. The lobby displays the server's error if
 the pinned edition does not meet that requirement.
 
-Leaving the host lobby through Back to home closes the session before
-navigation. The facilitator can also end an active round from the host view.
-Participants in a session ended by the facilitator return to the join form
-when the next session update arrives. Normal completion opens the saved review.
-Host a group on the landing page closes any leftover open session and opens
-fresh setup. Reloading the host page directly restores an open session.
+The host's explicit **Back to home** action closes the open session before
+navigation; the host can also end an active session from the host view. This
+is an in-app action, not browser-exit detection. Refreshing the host page does
+not close the session: the same authenticated host can restore its open lobby
+or active session. Closing the tab/window or navigating away outside the
+provided in-app close action does not notify the application or end the
+session. The implementation does not distinguish an intentional browser exit
+from a refresh. Participants in a session ended by the facilitator return to
+the join form when the next session update arrives. Normal completion opens the
+saved review. Host a group on the landing page closes any leftover open session
+and opens fresh setup.
 The facilitator-exit migration records whether the host ended the session.
 This migration still needs to be applied to hosted Supabase.
 

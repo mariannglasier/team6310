@@ -1,97 +1,47 @@
-# Explore Data page — phase 1 notes
+# Explore Data
 
-Staff and developer reference for the public Explore Data page (`/data`). The player-facing behavior is specified in `design/ui-spec.md` section 9A.
+Explore Data is the public `/data` feature. It presents selected CAC annual outcomes alongside source-attributed community statistics in six topics: Housing, Food, Employment, Clothing, Youth, and Finances. Its visual scenes are explanatory presentations, not simulation inputs. Some scene elements remain illustrative; their values must not be interpreted as measured data.
 
-## Status
+## How the page gets its information
 
-- Implemented: the UI in `frontend/src/pages/public/data/` (six topic explorers on a topic path, shared frame, CAC scoreboard, paged live statistics, collapsed zoom-out section), the `/data` route, and tests (`cacOutcomes.test.ts`, `cacFacts.test.ts`, `dataExplorerLogic.test.ts`, `DataExplorerPage.test.tsx`, `useZoomOutStatistics.test.tsx`, `e2e/data-explorer.spec.ts`).
-- **Where facts come from (decided November 18, 2026).** The page shows exactly two kinds of facts and nothing else: CAC's own yearly outcome totals, read from `frontend/src/data/cac-outcomes.csv`, and published statistics read from official APIs through the database. No fact is hand-entered. A figure with no API behind it is not shown (see "Facts with no API yet").
-- The page reads published statistics through the two public RPCs only (`get_explorer_categories`, `get_explorer_category_statistics`). Statistics need no staff approval: the monthly refresh publishes each value automatically (see the catalog). Until a statistic has a published value, no live card appears and the scenes that depend on one show a neutral "no published statistic" state instead of a number. As of November 18, 2026 all 27 defined statistics are published on the hosted project; the page code that shows them is not yet released.
-- Sample content (the grocery basket's item prices and the clothing rail) is illustrative and none of it feeds the simulation. The page shows no "interactive scene" or "illustrative sample" caption on scenes (removed November 18, 2026 at the user's request); this limitation is recorded here instead.
+The frontend is in `frontend/src/pages/public/data/`. `DataExplorerPage` composes topic scenes, topic navigation, presentation controls, CAC outcome cards, and published-statistic views. `dataExplorerContent.ts` defines topic/story configuration, and the scene components render values and visualizations. `cac-outcomes.csv` is a checked-in copy of CAC's annual outcomes; `cacOutcomes.ts` validates it and `cacFacts.ts` selects and formats the rows shown. This local CAC content is separate from database-backed community statistics.
 
-## CAC outcome facts
+The live statistics path is:
 
-`frontend/src/data/cac-outcomes.csv` is a long-format copy of `2025 Outcomes.xlsx` (66 rows, header `key,program,group,metric,year,value,unit`). One row per workbook line, keyed `<program>.<metric>` in snake case. A later admin section will replace the file; a new year is added as more rows with the new `year`, and the page shows the newest year per key. Rules:
+```text
+Page and topic hook
+  -> explorerService.ts (validate returned fields)
+  -> Supabase RPCs: get_explorer_categories / get_explorer_category_statistics
+  -> published statistic definitions joined to published observations
+```
 
-- The loader (`cacOutcomes.ts`) validates the header, column count, key format, four-digit year, non-negative numeric value, unit (`Number`, `Dollars`, `Pounds`) and rejects duplicate key and year. A file that fails validation shows no CAC facts and logs an error; it never shows partial or guessed data.
-- The workbook has no unit for dollar rows (it uses currency formatting), so those are recorded as `Dollars`. Two typos were corrected ("Punds" to "Pounds", "Valuie" to "Value"). Values are rounded to six decimals. Every value was compared with the workbook.
-- `cacFacts.ts` chooses which rows each topic shows and the wording after the figure. The wording is a literal reading of the workbook row and needs CAC confirmation.
-- Not used because the workbook does not make the meaning clear: "Coats for Kids # clients goal" (goal or actual), "Sales (+taxes)", the volunteer averages, and "Returns" (503) beside "Federal returns prepared" (590). The workbook states no geography or fiscal-year definition, so cards say "CAC clients" and the year.
+The frontend sends no provider request and performs no writes. The public RPCs expose published rows, not staged observations or source bindings. Calls do not require a player or staff login; database grants and function logic provide the public read boundary. Direct table access and refresh/maintenance operations are restricted separately. If the read fails, the page displays an unavailable/retry state rather than substituting a made-up value.
 
-| Topic | CAC rows shown |
-| --- | --- |
-| Housing | Evictions prevented (households), people keeping a roof (individuals), financial assistance amount paid |
-| Food | Households, Mini-Market visits, pounds of food provided, meals provided |
-| Employment | Adult education unduplicated students, ESOL, computers; Empowerment Center job placement |
-| Clothing | Households (unduplicated), individuals, thrift credit |
-| Youth | Meals for Kids, School Supply, Teacher's Closet children; Hope for the Holidays individuals |
-| Finances | VITA federal returns prepared, federal refunds, combined credits, Earned Income Credit |
+Database-backed statistics are defined in `explorer_statistics`, their sources in `explorer_sources`, and retrieved values in `explorer_statistic_observations`. `get_explorer_categories` supplies topic summaries/counts; `get_explorer_category_statistics` returns a topic's published observations with display/source metadata. See the schema and functions in `supabase/migrations/20261117150000_explorer_statistics.sql` and the later statistic migrations.
 
-The Youth scene's summer support line also reads the Meals for Kids row.
+## Publication and refresh
 
-## Facts with no API yet
+Explore Data is not the staff CMS and is not the scenario numerical refresh pipeline. It has its own statistic definitions, provider adapters, observations, and publication functions. The `refresh-explorer-statistics` Edge Function fetches and validates configured sources and records observations through a service-role RPC. For active statistics, `record_explorer_observation` automatically publishes a first value, a new revision, or a value whose period is not older than the published period. Identical checks are idempotent. An older-period result remains staged; failed/invalid fetches do not replace the last published value. Staff-only restore tools remain available, but routine publication does not require staff approval. The automatic behavior is implemented in `20261118120000_explorer_automatic_publication.sql`.
 
-These figures were on the earlier hand-entered page and were removed because no API backs them. They return only as API-backed statistics. Some were replaced on November 18, 2026 (see the right-hand column).
+Cron migrations define a monthly refresh schedule, but checked-in migrations do not establish that a schedule or function is installed in a hosted project. See [the statistics catalog](explorer-statistics-catalog.md) for providers and measures, and [the game-data setup guide](supabase-game-data-setup.md) for the separate scenario refresh pipeline. The four-stage database installation instructions are [here](sql/cms-installation/README.md).
 
-| Former fact | Why it is removed | What could replace it |
-| --- | --- | --- |
-| U.S. cost-burdened renters (JCHS) | JCHS publishes reports and files, no API | The Sandy Springs renter cost burden (ACS, built) covers the Housing windows. Replaced November 18, 2026 by `us_renter_cost_burden` (ACS 1-year, whole U.S.) |
-| Energy-insecure households (EIA RECS) | RECS is a survey file, not in the EIA API | None found. The Housing Utilities view is unmarked until an energy-cost share exists |
-| Food-insecure households (USDA ERS) | ERS publishes downloads, no API | None found |
-| "1 in 6 children may face hunger" (Atlanta Community Food Bank) | Report figure, no API, no stated year | None found. The Youth bus now marks riders from the published Sandy Springs child poverty share |
-| Earnings and unemployment by education (BLS Education Pays) | The published page has no API | BLS and FRED expose the underlying series (for example FRED `LNS14027659`, `LNS14027660`, `LNS14027689`, `LNS14027662` unemployment by education (monthly, seasonally adjusted, latest October 2026); FRED `LEU0252916700Q`, `LEU0252917300Q` and `LEU0252918500Q` median usual weekly earnings (less than high school, high school graduates, bachelor's and higher)). Replaced November 18, 2026 by `us_unemployment_*` and `us_weekly_earnings_*` (three education levels each; "some college" is not defined) |
-| U.S. poverty rate and U.S. child poverty (Census report) | Hand-entered | Replaced November 18, 2026 by `us_poverty_rate` and `us_child_poverty_rate` (ACS 1-year, whole U.S.) |
-| 37% cannot cover a $400 emergency (Federal Reserve SHED) | SHED is a downloadable survey, no API | None found; FINRA NFCS is a CSV, not an API |
-| $67,000 VITA income limit; EITC non-claim rate (IRS) | IRS web pages, no API | None found |
-| Derived Sandy Springs child estimate (1,600-2,000) | Hand-derived | Superseded by the published ACS share |
+## Adding or changing a statistic
 
-## Illustrative content (not source data)
+Statistic definitions include topic, source, title/description, unit, geography, provider reference, display order, visualization type/configuration, and optional derivation note. The current adapters interpret provider references and implement supported transforms. Adding a statistic generally requires a migration that defines its source and statistic, an adapter/transform if no existing provider path supports it, and frontend scene/configuration work if it needs a new presentation. A database row alone cannot add a new provider implementation or a new bespoke scene.
 
-- Grocery cart: eight items totaling $500, a round budget with prices chosen to total it. The price slider starts at last year's prices; its presets come only from published price changes. The earlier "+6.8% (example)" preset and the fixed U.S. 2022 and 2023 presets were removed.
-- Job board: 12 generic postings with education, English, and computer-skill requirements. It is not the simulation's approved job catalog and does not estimate real labor-market shares.
-- Budget workbench: $2,000 income, $1,850 essentials, an emergency slider, and $25 allocation steps, following the mockup's values.
-- Housing windows relight half of the dark windows in CAC mode and the school bus equalizes all riders; these show support at work, not measured CAC outcomes.
-- Clothing belt: generic garment scenarios by moment; no garment counts are claimed. The narrative lines on each moment (for example "After a move or an emergency, families may leave with only what they can carry.") are copy, not data, and still need team review.
+The frontend currently supports units `percent`, `percent_change`, `usd`, `cents_per_kwh`, `index`, and `count`, and visualization metadata `meter`, `pictogram`, `trend`, `comparison`, and `figure`. A supported schema value does not guarantee a particular scene can render every presentation; scene wiring and configuration still matter. The page also uses selected statistics for specific visual scenes, so changing keys or interpretation requires checking `dataExplorerContent.ts`, scene components, and tests.
 
-## Scenes and the published statistics they use
+## CAC outcomes and illustrative scenes
 
-- Housing windows: `sandy_springs_renter_cost_burden`, 20 windows, rounded to the nearest window, with the exact value, place and period beside it. Without a published share the windows are grey and unmarked. The Utilities view has no statistic and is always unmarked.
-- Youth bus: `sandy_springs_child_poverty_rate`, 18 riders, rounded to the nearest rider, exact value beside it; no published share means no riders are marked.
-- Food presets: `us_food_at_home_price_change` and `atl_food_beverage_cpi_change`, only when a rise between 0.1% and 15.0%.
-- Zoom out: poverty at different scales: Sandy Springs poverty, U.S. poverty, and child poverty for Sandy Springs, Fulton, DeKalb and the U.S., each as its own labeled card (`zoomOutStatistics` in `dataExplorerContent.ts`). The section is a collapsed disclosure and is hidden when none is published.
+CAC outcome figures come from the CSV and are not live API observations or statistics published by the Explorer database. The CSV loader rejects malformed input rather than showing a partial/guessed dataset. The labels and year/geography interpretation should follow the source workbook and CAC review.
 
-## Scenes tied to statistics (November 18, 2026, User Story 16)
+The grocery basket, clothing rail, and selected icon-scene quantities are illustrative presentation devices. Where a scene maps a published percentage to a fixed number of icons/windows/riders, the displayed exact statistic and geography/period provide the source meaning; the icon count is a rounded visualization, not a separate population estimate. A scene with no published dependency should show its neutral/unmarked state.
 
-Interactions now exist only to teach a published number (see `design/ui-spec.md` 9A). Housing and Youth compare places on the same icons; Food applies only published price changes to a sample basket; Employment pairs published unemployment and weekly earnings by education; Finances draws the published saving and loan delinquency rates as 100 icons. The job board, item-removal grocery cart, season toggles, budget workbench and tax checklist were removed. The grocery basket's item prices and the Clothing rail remain illustrative samples. Clothing has no published statistic; the planned apparel price change needs a new FRED series and a hosted migration, which have not been requested or applied. Published counts verified through the public read function on November 18, 2026: Housing 5, Food 3, Employment 13, Youth 4, Finances 2, Clothing 0.
+## Developer references
 
-## Layout simplification (November 18, 2026)
-
-In response to feedback that the page was wordy and boxy, the intro paragraphs and fact cards were removed. Topics are chosen on an icon path with a `Next` button and visited checks; the view toggle slides between modes; the control rail speaks through a status bubble; the numbers behind the scene appear one set at a time (community data or CAC outcomes), three statistics per page; explanatory text moved into disclosures. The background image, scenes, data rules and sources are unchanged. Food price chips are shortened (for example `+1.8% · U.S. groceries`) and show the full place and period once chosen.
-
-## Phase 2 database foundation (November 17, 2026)
-
-- Added `supabase/migrations/20261117150000_explorer_statistics.sql` and `supabase/tests/explorer-statistics.sql`: separate explorer tables, published-only public read functions, and staff-only publish and restore. Verified on a disposable local database, then applied to the hosted project on November 17, 2026 (see the catalog's hosted deployment record). The page code that reads these functions is not yet released, and no value is published.
-- The proposed statistics, their sources, and verification flags are in [explorer-statistics-catalog.md](explorer-statistics-catalog.md). Schema details are in `data-model.md`.
-- Decisions: keep the tab layout (add icon and description to the tabs), store explorer statistics separately (this resolves open decision 1 below), and defer simulation-player data.
-- Statistics publish and refresh without staff approval (decided November 17 and 18, 2026). `record_explorer_observation` publishes a first value at once, keeps the published value when the source returns the same value, replaces it when the source returns a newer one, and leaves a value for an older period staged. Ingestion for FRED, EIA, Census and Fulton County open data exists; the `refresh-explorer-statistics` Edge Function is deployed and scheduled monthly (the 2nd at 06:00 UTC), and all 27 statistics were published on November 18, 2026 (see the catalog's deployment record). The page never falls back to hand-entered facts (see Status).
-
-## Later phase: API connections
-
-The notes list candidate sources. Each fact must keep source, units, geography, and period (see `docs/api.md`). A new statistic is added with a migration, after its series or variables are checked against the live API.
-
-| Topic | Candidate source | Possible use |
-| --- | --- | --- |
-| Housing | Eviction Lab data files (CSV, no API); Fulton County open-data eviction filings; EIA electricity retail price API | Share of windows; a seasonal utility view |
-| Food | FRED series `CUURA319SAF` (Atlanta food and beverage CPI) | Slider presets (built) |
-| Employment | FRED `ATLA013URN`; Census ACS 5-year (Sandy Springs place 1368516); O*NET knowledge and education data | Language and education shares; requirement filters for the job board |
-| Clothing | CAC records (no outside source found) | Garment totals on the belt |
-| Youth | Census SAIPE; KIDS COUNT Data Center API | Children in poverty; free and reduced-price lunch eligibility |
-| Finances | FRED savings and delinquency series; FINRA NFCS CSV for Georgia; GFLEC P-Fin | Cushion and literacy comparisons |
-
-Open decisions for the team:
-
-1. Resolved: explorer statistics are stored in separate tables and publish automatically with no approval (November 17 and 18, 2026).
-2. Whether the sample job board stays illustrative or later reads the approved job catalog.
-3. CAC outcome figures now come from the CSV above. Open: CAC's confirmation of each label, the geography and fiscal year, the meaning of the Coats for Kids row, and the staff admin section that will replace the file (yearly entry, validation, audit).
-4. Whether any sample budget value should be tied to a sourced cost.
-5. The notes also describe a seasonal utility price bar and a scroll-linked clothing animation. The first version uses a winter/summer toggle and a timed, pausable belt instead.
+- Frontend data access: `frontend/src/services/explorerService.ts` and `frontend/src/pages/public/data/useExplorerStatistics.ts`.
+- Topic and scene configuration: `frontend/src/pages/public/data/dataExplorerContent.ts` and adjacent scene components.
+- Provider refresh: `supabase/functions/refresh-explorer-statistics/` and `supabase/functions/_shared/explorer-*.mjs`.
+- Definitions, access controls, observations, and RPCs: `supabase/migrations/20261117150000_explorer_statistics.sql` and subsequent Explorer migrations.
+- Per-statistic source and derivation reference: [explorer-statistics-catalog.md](explorer-statistics-catalog.md).
+- Broader system boundaries: [architecture](architecture.md) and [external integrations](api.md).

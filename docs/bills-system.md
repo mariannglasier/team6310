@@ -2,7 +2,28 @@
 
 Main bill events show their stored descriptions. Activating a bill option immediately saves the decision and opens its receipt and facts. Pending actions remain locked against duplicate activation. Continue remains available after the saved recap.
 
-For now, CAC-enabled individual runs can use CAC assistance to pay any due or overdue bill in full, including incurred late fees, with no change to their cash balance. The server records the settled occurrence and the use of CAC assistance. The authorization and departure guards apply to these payments.
+## Status and evidence boundaries
+
+**Approved core bill behavior:** bills are independent of scenarios; Pay, Ignore,
+late-fee, timing and Day 30 rules below record the November 8, 2026 approval.
+The six-occurrence cap is a separate November 17 approval. These decisions do not
+by themselves establish hosted deployment.
+
+**CAC assistance behavior in the repository:** the owner of an active,
+CAC-enabled individual run can settle an unpaid occurrence at the day stage on
+or after its due day through Day 30. Settlement covers the full principal and any
+incurred fee without changing cash; the server marks it paid with CAC and records
+assistance use. An already paid occurrence returns its saved receipt on retry.
+Availability follows the run's CAC-support setting, not a linked scenario card.
+The `pay_bill_with_cac` RPC rejects group sessions. This document does not record
+a separate approval date or establish a broader CAC eligibility or service-
+benefit policy.
+
+**Verification and deployment:** checked-in migrations, frontend controls, and
+bill tests provide repository/local verification evidence. They do not prove
+that migrations or frontend code are installed or deployed to hosted Supabase.
+Hosted state has not been verified here. Keep release approval and deployment
+verification separate from implementation status.
 
 ## Configured schedule for new individual runs
 
@@ -25,8 +46,9 @@ recurrence means one-time. Each run snapshots occurrences through Day 30 into
 Bills cannot be prepaid. Pay settles one occurrence in full when affordable;
 insufficient funds changes neither cash nor run status and leaves Ignore available.
 Ignore immediately incurs one fixed fee, without deducting cash. Overdue bills can
-be settled later. Principal and fee remain separate; partial payments, interest and
-CAC bill assistance are excluded. Multiple due bills have independent controls.
+be settled later. Principal and fee remain separate; partial payments and interest
+are not supported. CAC assistance is available under the scope described above.
+Multiple due bills have independent controls.
 
 Bills and ordinary scenarios cannot occupy the same major-interaction day. Bills
 may follow the existing employment sequence on Days 2 and 3 at the `day` stage;
@@ -90,6 +112,10 @@ Prepared migrations:
   guard, bill/scenario content collision checks and publication validation.
 - `20261108030000_bill_financial_snapshot.sql`: one STABLE invoker/RLS SELECT
   returning run, employment document, bill receipts/totals and scenario aggregates.
+- `20261118060000_cac_bill_assistance.sql`: records CAC-paid receipts and defines
+  `pay_bill_with_cac` for owned, CAC-enabled individual runs. The function rejects
+  group sessions, validates the active due/overdue bill, leaves the run balance
+  unchanged, records assistance use, and returns an existing receipt on retry.
 
 Pay and Ignore lock the anonymous participant's individual run first, then its
 occurrence, and validate pinned editions. Existing receipts return unchanged even
@@ -121,9 +147,16 @@ acknowledged first; controls are disabled during employment/income processing.
 The final summary reports remaining cash and total unpaid obligations including
 fees. Sidebar payments are disabled after completion.
 
-All migrations remain unapplied to hosted Supabase. Deploy reviewed SQL before the
-new frontend, which uses the same bills snapshot for every individual run. No production expense content,
-legacy schedule migration, CAC bill assistance or hosted deployment is included.
+`BillControls` exposes CAC payment only when the individual run has CAC support
+enabled. Due bills offer Pay, Ignore, and the conditional CAC action; overdue bills
+can be paid or, when enabled, settled with CAC assistance. The UI calls the
+protected RPC and displays the saved receipt; it does not change cash locally.
+
+The CAC assistance migration and frontend are present in the repository, but
+hosted installation/deployment is not established by this document. Review the
+target environment and follow separately approved release procedures before
+claiming the behavior is available there. No production expense content or legacy
+schedule migration is supplied by this work.
 
 For financial integration, `playthroughs.current_balance` remains authoritative.
 Paid settlements enter reconstructed charged-expense totals exactly once, alongside

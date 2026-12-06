@@ -1,6 +1,6 @@
 # Scenario library authority: dependencies and removal implications
 
-Investigation only, November 25, 2026. Evidence: integrated repository sources, Git history and captured catalog metadata. No database connections, SQL execution, generator execution, implementation changes or commits. The pre-existing `main-content-and-source-systems-investigation.md` is preserved. “Current” means final repository definitions, not verified deployment.
+Investigation only, November 25, 2026. Evidence: integrated repository sources, Git history and captured catalog metadata. No database connections, SQL execution, generator execution, implementation changes or commits. The companion [main content and source systems investigation](../investigations/main-content-and-source-systems-investigation.md) is preserved as historical evidence. “Current” in this report means final repository definitions at that time, not verified deployment; later numerical-maintenance implementation is documented in the maintained guides.
 
 The intended direction is treated as the question's premise: CMS-authored relational content must not be replaced by developer catalog content. This report identifies dependencies and preservation obligations; it does not prescribe a replacement schema, interface or implementation sequence.
 

@@ -191,7 +191,7 @@ partially migrated database. All 13 use explicit BEGIN/COMMIT transaction bounda
 no migration ledger to list; do not report all files as officially “applied,”
 invent timestamps, or use migration repair to manufacture a history. Previous
 local tooling deliberately used direct reviewed SQL, with automatic migration
-application disabled (`docs/local-schema-reconciliation.md`).
+application disabled (`docs/investigations/local-schema-reconciliation-2026-11-13.md`).
 
 Nevertheless, current catalog effects are strong evidence:
 
@@ -597,7 +597,7 @@ authorization. No publisher, importer, cron or grant was changed in this task.
 references base application tables such as `content_versions`/`personas` not created
 by an earlier migration. Categories, staff/CAC registries and other legacy structures
 also rely on reviewed external/local reconstruction history. See
-`docs/local-schema-reconciliation.md`, `docs/local-supabase-verification.md`,
+`docs/investigations/local-schema-reconciliation-2026-11-13.md`, `docs/local-supabase-verification.md`,
 `docs/admin-panel-followups.md` and `tools/reconstruct_local_schema.py`.
 
 Therefore **80 files in order are not a reproducible application installation from

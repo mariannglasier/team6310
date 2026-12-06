@@ -1,5 +1,7 @@
 # CMS direction — November 18, 2026
 
+This dated roadmap is the CMS documentation entry point: it summarizes current authoring direction and links to the detailed contracts below. Read it as repository-level direction and implementation notes, not as proof of hosted deployment. For architecture and operational boundaries, see [system architecture](architecture.md), [numerical management](cms-numerical-management.md), and the [four-stage manual installation guide](sql/cms-installation/README.md). Focused specifications: [publication](cms-publication-design.md), [scenario facts](cms-scenario-facts.md), [persona editor](cms-persona-editor-design.md), [job editor](cms-job-editor.md), and [editor information policy](cms-editor-information-policy.md).
+
 The Scenario Editor is the centerpiece: functional draft authoring is the priority.
 Scenario management includes creating, editing and safely deleting draft scenarios.
 Persona-specific and general scenarios stay in one global library with persona

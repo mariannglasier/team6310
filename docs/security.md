@@ -1,16 +1,10 @@
-> **CMS Stage 1 — November 16, 2026:** New CMS RPCs recheck active CAC staff, restrict writes to marked draft workspaces, use expected revisions and retry receipts, and grant no browser table writes. Private workspace/lineage/receipt tables have RLS. Existing public reads remain unchanged; maintenance cannot write CMS-owned content. Verified locally; not hosted deployment. See [CMS Stage 1](cms-stage1.md).
-
-> **Documentation reconciliation — November 6, 2026:** Separated ordinary and employment event days are approved design, preserving the Day 2 interview/result/immediate reapplication exception. This approval does not authorize gameplay implementation changes.
->
-> **Bills approval — November 8, 2026:** Independent bills, fixed per-expense fees incurred once on Ignore, later full settlement, non-ending payment rejection, post-employment Day 2/3 bills, and Day 30 completion with unpaid obligations are approved. See [the bills specification and staged implementation record](bills-system.md). This supersedes the earlier optional-only notices and scenario-based bill flow. Actual content remains designer-supplied. The branch now includes prepared SQL and frontend integration; this is not evidence of hosted deployment. See the staged implementation and verification record.
->
-> **Current implementation boundary — updated November 7, 2026:** Employment uses server-controlled `employment_state` JSONB and `submit_employment_action`. The current branch includes protected ordinary direct-balance submissions, saved responses/recaps, atomic restoration and scheduled scenario progression through `submit_scenario_decision`, `restore_scenario_decision` and a progression trigger. The normal simulation uses these services; the development preview is not the only scenario path. This does not implement the 60-card library, expense settlement, unpaid debt, late fees or general branching. Repository code is evidence of implementation, not proof of deployment; see [the reconciliation report](gameplay-documentation-reconciliation.md). Hosted Supabase remains the maintained production database. Do not reconstruct historical migrations, reset or recreate hosted Supabase, automatically apply hosted migrations, replace anonymous authentication, or let clients independently write authoritative balances.
-
 # CAC Poverty Simulation — Security and Privacy
+
+> **Status note — November 28, 2026:** This document is a security and privacy specification, not a deployment attestation. The repository contains staff authorization, protected CMS/gameplay operations, RLS policies, and server-side refresh code described below. Migration and local test evidence does not establish that the hosted database has those changes. Check the [four-stage installation guide](sql/cms-installation/README.md) and its approval gates before operational action.
 
 ## Purpose and scope
 
-This standing specification defines authentication, authorization, data handling, and security constraints for the CAC poverty simulation. Follow it together with [UI specification](./design/ui-spec.md), [User flows](./design/user-flows.md), and the project's architecture, data-model, and API specifications. These are implementation requirements, not claims that protections have already been implemented or tested.
+This standing specification defines authentication, authorization, data handling, and security constraints for the CAC poverty simulation. Follow it together with [UI specification](../design/ui-spec.md), [User flows](../design/user-flows.md), and the project's [architecture](architecture.md), [data model](data-model.md), and [API integration guide](api.md). These are implementation requirements, not claims that protections have already been implemented or tested.
 
 Protect anonymous player runs, group sessions, staff credentials, content integrity, and application secrets. Players interact with fictional households; the application must not collect their actual household finances or treat their decisions as demographic facts.
 
@@ -38,28 +32,27 @@ Use a protected staff authorization record or server-controlled claim. Users mus
 
 Supabase Auth manages password storage and verification. Never store passwords in application tables or logs. Sign-out clears local staff credentials and returns the interface to public access. Every protected request must validate the current session and authorization. Revoking staff access must prevent subsequent protected operations even if an existing token remains valid.
 
-### Staff sign-in implementation status
+### Repository implementation evidence
+
+The following describes checked-in implementation, not confirmed hosted enforcement.
 
 - The browser signs in with `supabase.auth.signInWithPassword` and then calls `public.is_cac_staff()`. Only a literal `true` opens the dashboard. Valid credentials without staff authorization are signed out immediately; if the check cannot complete, access fails closed.
-- `public.cac_staff` (`user_id` → `auth.users`, `active`, `provisioned_at`) has RLS enabled, no policies, and no grants to `anon` or `authenticated`. `is_cac_staff()` is `SECURITY DEFINER`, uses an empty `search_path`, requires a non-anonymous Auth user, and is executable by `authenticated` (not `anon`). `assert_cac_staff(uuid)` is for protected server-side operations only. The migration `20261109000000_cac_staff_authorization.sql` reproduces the objects already present on the hosted project.
+- The staff authorization migration defines `public.cac_staff`, enables RLS without browser table access, and provides `is_cac_staff()` for authenticated non-anonymous users plus protected staff assertions. Treat this as repository state; the migration file does not prove the objects are present on hosted Supabase.
 - Provision staff only through a trusted process: create the Auth user (Supabase Dashboard → Authentication → Users, with a password and a confirmed email), then in the SQL editor run `insert into public.cac_staff (user_id) select id from auth.users where email = '<work email>';`. Revoke with `update public.cac_staff set active = false where user_id = ...;`, which takes effect on the next `is_cac_staff()` check even if the token is unexpired.
-- The UI gate is a convenience. Every future staff record or mutation must itself call `is_cac_staff()`/`assert_cac_staff()` or an equivalent RLS policy.
-- A staff sign-in replaces any anonymous player session in the same browser; use a separate browser profile for staff and play.
-- The read-only dashboard queries stored content with the signed-in session, so Row Level Security decides what returns. Scenarios, choices, personas, expenses, jobs, statistics, and scenario links come through the existing published-edition policies (jobs: approved and active only). `cac_services` and `cac_service_facts` have staff-only read policies. `staff_read_categories` (migration `20261109120000_staff_read_categories.sql`, applied to the hosted project) lets staff read `categories`. Unpublished drafts are not yet visible to staff; that needs staff read policies when draft editing is built.
-- `public.categories` retains broad table grants to `anon` and `authenticated` and relies on RLS having no write policies; revoke the write grants when the table is next reviewed.
-- Not yet verified: hosted Auth settings (email provider enabled, signup restrictions, CAPTCHA/rate limits), and end-to-end sign-in against the hosted project with a real staff account.
+- The UI gate is a convenience. Staff records and mutations must enforce authorization at the database/API boundary. CMS protected RPCs recheck active staff, use draft/revision controls, and do not grant browser table writes; see [CMS Stage 1](cms-stage1.md) and [CMS publication design](cms-publication-design.md).
+- A staff sign-in replaces the anonymous player session in the same browser; use a separate browser profile for staff and play. The dashboard now includes CMS authoring, publication, and numerical management; it is not a read-only content viewer. CMS draft access uses protected operations rather than broad browser table writes.
+- The repository includes staff-only reads for selected service/category information and published-content read policies. Review current migrations for exact table/function grants; older statements in this document about every table using published-edition policies and category grants are not a complete current privilege inventory.
+- Hosted Auth settings and end-to-end sign-in against the hosted project have not been verified by this document. Do not infer current hosted behavior from migration history.
 
 ## Authorization matrix
 
-Staff individual-gameplay database authorization is applied and verified on
-local Supabase, including [genuine Stage 3 Auth/API testing](staff-individual-stage3-api-verification.md).
-It has not been deployed to hosted Supabase. The frontend
+Staff individual-gameplay database authorization has local verification evidence, including [Stage 3 Auth/API testing](investigations/staff-individual-stage3-api-verification.md). This does not establish hosted deployment or enforcement. The frontend
 now includes the separate [Stage 2 individual identity service](staff-individual-frontend.md);
 staff gameplay requires the Stage 1 database contract on the target environment.
 See the [Stage 1 implementation and
 verification record](staff-individual-authorization.md) for the approved rule,
 revocation behavior and exact migration scope. The
-[Stage 4 browser walkthrough](staff-individual-stage4-browser-verification.md)
+[Stage 4 browser walkthrough](investigations/staff-individual-stage4-browser-verification.md)
 also passed locally, with an unchanged staff Auth UUID and no anonymous signup
 or sign-out during staff gameplay.
 
@@ -69,7 +62,7 @@ or sign-out during staff gameplay.
 | Anonymous player     | Create owned runs; read owned state; submit valid decisions through protected operations                                           | Access another player's raw run; directly set balances, completion flags, or content versions           |
 | Group participant    | Join an active group through a validated code; access own household/run and permitted group aggregates                             | Advance other participants, end the group, inspect others' raw histories                                |
 | Group host           | Create owned sessions, view participant progress, advance session members individually, end owned sessions, view group comparisons | Control another host's session, change participant answers, edit simulation content                     |
-| Authorized CAC staff | Read/edit statistics and questions; inspect content status and audit records                                                       | Unrestricted access to player identities, credentials, or raw runs merely because they can edit content |
+| Authorized CAC staff | Manage authorized CMS content and numerical records; inspect permitted status and audit information             | Unrestricted access to player identities, credentials, or raw runs merely because they can edit content |
 
 A person may have multiple capabilities, but each operation must check the appropriate one. Apply access checks to API calls, database operations, and realtime subscriptions, not only to visible buttons.
 
@@ -112,13 +105,13 @@ Question aggregates may include submitted responses from early-ended runs. Endin
 
 The private individual end screen shows a decision comparison for any nonempty cohort matching the player's saved answer, household, edition, and assistance setting. The endpoint requires ownership of the finished run and exposes aggregate values only.
 
-Raw data is not retained indefinitely. Retention and cleanup are centrally configured and enforced by maintenance tooling rather than hardcoded into UI components. Retain active state for supported recovery and historical content while referenced by retained runs. Cleanup must cover expired anonymous identities, orphaned group/run records, and unnecessary logs. Do not delete credentials/content still required by active runs. Restrict maintenance actions to trusted operators.
+Retention and cleanup are security requirements, not a verified current policy or maintenance feature. The proposal in [unverified anonymous account retention](unverified/Anon%20Account%20Retention.md) is not approved authority. Do not infer an expiry period or implement anonymous-account cleanup from it. Preserve active gameplay recovery and content versions referenced by retained runs; any cleanup policy requires explicit approval and verified operational safeguards.
 
 ## Content integrity and auditing
 
 Only authorized staff can save pending question/statistic/scenario draft changes and approve publication. Validate required values, units, sources, geography, dates, category/persona/service links, fact roles, option relationships, and financial fields. Published editions are immutable; preserve references to earlier editions for existing runs. Newly started simulations use the latest published edition; active runs retain their initial version, including after refresh.
 
-Explore Data statistics (migration `20261117150000_explorer_statistics.sql`, applied to the hosted project on November 17, 2026 and checked there at the API boundary; see the catalog's hosted deployment record): the browser roles have no table privileges on the explorer tables. Public visitors and anonymous player sessions read through `get_explorer_categories` and `get_explorer_category_statistics`, which return published rows only and omit staged values, source bindings, and status. Only staff (`is_cac_staff()`) can read staged data or call `publish_explorer_observation` and `restore_explorer_observation`; no client write policy exists. Ingestion is a server-side service-role task through `record_explorer_observation`, which is not executable by browser roles or staff sessions. By the November 17 and 18, 2026 decisions (migration `20261118120000_explorer_automatic_publication.sql`, applied to the hosted project on November 18 and checked there at the API boundary), every value from the refresh publishes without staff approval, including the first value of a statistic; only a value for an older period than the published one stays staged, and a value identical to the published one changes nothing. Staff publish and restore remain available to roll a value back. Observations are immutable and undeletable. The scheduled refresh authenticates with a token that exists only in Supabase Vault (`explorer_refresh_token`) and is verified by `explorer_refresh_token_valid`, a service-role-only function that compares SHA-256 digests and returns only true or false; the Edge Function never reads or returns the token.
+Explore Data statistics are separate from scenario numerical refresh. The repository migration `20261118120000_explorer_automatic_publication.sql` changes the Explore Data observation publication rules: the public read RPCs expose published rows only; automatic publication applies to new/current observations while older-period observations remain staged, and unchanged values are no-ops. Staff operations can publish or restore observations. Refresh ingestion is server-side and uses a Vault-backed token check; browser roles do not receive the provider credential. These behaviors are defined in checked-in migrations and Edge Function code, but this document does not verify hosted installation. See [the statistics catalog](explorer-statistics-catalog.md) for the statistic-specific rules and current evidence.
 
 Record content changes with staff actor, affected record/version, action, and time. Do not log passwords or tokens. Content removal must preserve valid historical references and must not alter already committed player outcomes.
 
