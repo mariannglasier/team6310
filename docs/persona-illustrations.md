@@ -26,19 +26,55 @@ hosted Supabase URL and publishable key. Open the CMS and save a fresh test
 image to a draft. Reload the draft and check the image and color. A Cloudflare
 Pages deployment is needed when the public site should run the updated frontend.
 
-## Scan for unused local images
+## Clean up unused local images
 
-With the local verification database running and the persona appearance
-migration applied, run this from the repository root:
+Start the local verification stack with Storage and apply the persona appearance
+and [cleanup migrations](../supabase/migrations/20261206090000_persona_image_cleanup.sql).
+Run these commands from the repository root:
 
 ```bash
-python3 tools/scan_persona_images_local.py
+python3 tools/scan_persona_images_local.py          # list candidates
+python3 tools/scan_persona_images_local.py --delete # remove candidates
 ```
 
-The report lists paths in the local `persona-images` bucket that are at least
-seven days past their last change and have no persona reference in any edition,
-including drafts and older publications. The scan uses a read-only database
-transaction and does not delete files.
+Each run lists or processes up to 100 objects. A file qualifies once it has gone
+seven days without a change and no persona in any edition references it. This
+includes references from drafts and older publications. A deletion claim
+blocks new references to the file until the Storage API completes removal and
+the database confirms the object is gone. Incomplete claims are available for
+retry after ten minutes.
+
+## Install cleanup on hosted Supabase
+
+1. Confirm the hosted persona appearance migration is already applied. The
+   private `persona-images` bucket and the `personas.image_path` column should
+   exist.
+2. Open the hosted project's SQL Editor. Run the entire
+   [persona image cleanup migration](../supabase/migrations/20261206090000_persona_image_cleanup.sql)
+   once, from `BEGIN` to `COMMIT`. Record the migration in your manual deployment
+   notes. Installing it creates the cleanup operations and the reference guard.
+3. In a local Bash terminal, set the hosted project URL and enter its server-only
+   secret key at the hidden prompt. Keep the key out of frontend configuration.
+
+   ```bash
+   export PERSONA_CLEANUP_SUPABASE_URL='https://YOUR_PROJECT_REF.supabase.co'
+   read -rsp 'Supabase secret key: ' PERSONA_CLEANUP_SECRET_KEY
+   printf '\n'
+   export PERSONA_CLEANUP_SECRET_KEY
+   python3 tools/scan_persona_images_local.py --hosted
+   ```
+
+4. Review the report. When ready to remove eligible files from hosted
+   Storage, run the same command with `--delete`, then clear the credentials
+   from the terminal environment.
+
+   ```bash
+   python3 tools/scan_persona_images_local.py --hosted --delete
+   unset PERSONA_CLEANUP_SECRET_KEY PERSONA_CLEANUP_SUPABASE_URL
+   ```
+
+Cleanup runs on demand. Installing the migration does not start a schedule,
+and the cleanup requires no Cloudflare Pages deployment.
 
 ## Bundled illustrations
 

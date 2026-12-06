@@ -5,9 +5,10 @@ SELECT user_id AS staff_id FROM public.cac_staff WHERE active LIMIT 1 \gset
 SELECT set_config('request.jwt.claim.sub', :'staff_id', true);
 SELECT set_config('request.jwt.claim.role', 'authenticated', true);
 SET LOCAL ROLE authenticated;
-INSERT INTO storage.objects (bucket_id, name) VALUES
-  ('persona-images', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.png'),
-  ('persona-images', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb.webp');
+INSERT INTO storage.objects (bucket_id, name, created_at, updated_at) VALUES
+  ('persona-images', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.png', now() - interval '8 days', now() - interval '8 days'),
+  ('persona-images', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb.webp', now() - interval '8 days', now() - interval '8 days'),
+  ('persona-images', 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee.png', now() - interval '8 days', now() - interval '8 days');
 RESET ROLE;
 
 DO $$
@@ -19,6 +20,8 @@ DECLARE
  draft_persona uuid;
  saved jsonb;
  report jsonb;
+ claim jsonb;
+ orphan constant text := 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee.png';
  fields jsonb := '{"name":"Appearance fixture","description":"Fixture","general_starting_balance":"100",
      "has_english_skills":true,"has_computer_skills":false,
      "image_path":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.png","tone":"#123456"}';
@@ -76,6 +79,24 @@ BEGIN
    RAISE EXCEPTION 'Invalid RGB color was accepted';
  EXCEPTION WHEN check_violation THEN NULL;
  END;
+
+ IF to_regprocedure('public.list_persona_image_cleanup()') IS NOT NULL THEN
+   ASSERT NOT has_function_privilege('authenticated', 'public.claim_persona_image_cleanup(text)', 'EXECUTE');
+   ASSERT has_function_privilege('service_role', 'public.claim_persona_image_cleanup(text)', 'EXECUTE');
+   ASSERT public.claim_persona_image_cleanup('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.png') IS NULL;
+   ASSERT public.claim_persona_image_cleanup('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb.webp') IS NULL;
+   claim := public.claim_persona_image_cleanup(orphan);
+   ASSERT (claim->>'object_exists')::boolean;
+   ASSERT public.claim_persona_image_cleanup(orphan) IS NULL, 'Only one active claim is allowed';
+   ASSERT NOT public.finish_persona_image_cleanup(orphan, (claim->>'token')::uuid), 'Cannot finish before Storage removes the object';
+   BEGIN
+     PERFORM public.cms_save_persona_bundle(draft, 1, gen_random_uuid(), draft_persona,
+       jsonb_build_object('image_path', orphan), '[]');
+     RAISE EXCEPTION 'Claimed image was attached to a persona';
+   EXCEPTION WHEN check_violation THEN
+     ASSERT SQLERRM = 'Persona image is unavailable. Upload a new image.';
+   END;
+ END IF;
 END $$;
 
 SELECT set_config('request.jwt.claim.sub', gen_random_uuid()::text, true);
