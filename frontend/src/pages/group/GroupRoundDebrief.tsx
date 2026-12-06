@@ -36,25 +36,7 @@ export function GroupRoundDebrief({ session }: { session: GroupSession }) {
           ? 'No votes were cast.'
           : `Percentages are based on ${answered} ${answered === 1 ? 'vote' : 'votes'} cast.`}
       </p>
-      {facts.length > 0 ? (
-        facts.map((fact) => (
-          <div key={fact.role}>
-            <h3>
-              {fact.role === 'cac'
-                ? 'CAC perspective'
-                : fact.copyKind === 'context'
-                  ? 'Local context'
-                  : 'Community fact'}
-            </h3>
-            <p>{fact.text}</p>
-            {fact.sourceUrl.startsWith('https://') && (
-              <a href={fact.sourceUrl} target="_blank" rel="noreferrer">
-                View source
-              </a>
-            )}
-          </div>
-        ))
-      ) : (
+      {facts.length === 0 && (
         <div>
           <h3>Discuss this decision</h3>
           <p>{prompts[kind]}</p>

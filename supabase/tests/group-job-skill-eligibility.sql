@@ -65,8 +65,8 @@ declare
   s jsonb;
 begin
   s := public.get_group_session_state(sid);
-  assert s->'jobs' @> jsonb_build_array(jsonb_build_object('jobId', open_job));
-  assert not (s->'jobs' @> jsonb_build_array(jsonb_build_object('jobId', restricted_job)));
+  assert s->'jobs' @> jsonb_build_array(jsonb_build_object('jobId', open_job, 'eligible', true));
+  assert s->'jobs' @> jsonb_build_array(jsonb_build_object('jobId', restricted_job, 'eligible', false, 'voteCount', null));
   assert public.submit_group_job_vote(sid, restricted_job)->>'error' = 'That job is not available.';
   assert public.submit_group_job_vote(sid, open_job)->>'selectedJobId' = open_job::text;
 end
@@ -87,8 +87,8 @@ declare
   s jsonb;
 begin
   s := public.get_group_session_state(sid);
-  assert s->'jobs' @> jsonb_build_array(jsonb_build_object('jobId', restricted_job));
-  assert not (s->'jobs' @> jsonb_build_array(jsonb_build_object('jobId', open_job)));
+  assert s->'jobs' @> jsonb_build_array(jsonb_build_object('jobId', restricted_job, 'eligible', true));
+  assert s->'jobs' @> jsonb_build_array(jsonb_build_object('jobId', open_job, 'eligible', false));
   assert s->>'voteCount' = '0', 'Old ineligible votes must not count';
   assert public.submit_group_job_vote(sid, open_job)->>'error' = 'That job is not available.';
   assert public.submit_group_job_vote(sid, restricted_job)->>'selectedJobId' = restricted_job::text;

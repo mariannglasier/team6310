@@ -20,11 +20,13 @@ it('animates a confirmed payday, exposes the exact committed balance, then dismi
       balance={usdCents(60000)}
       income={usdCents(40000)}
       incomeKey="run:10"
+      missedDays={2}
     />,
   )
   act(() => vi.advanceTimersByTime(100))
   expect(screen.getByLabelText('Current balance $600.00')).toBeInTheDocument()
   expect(screen.getByRole('status')).toHaveTextContent('+$400.00 received')
+  expect(screen.getByText('-2 days')).toBeVisible()
   expect(screen.queryByText('$600.00', { exact: true })).toBeNull()
   act(() => vi.advanceTimersByTime(950))
   expect(screen.getByText('$600.00', { exact: true })).toBeInTheDocument()
@@ -49,9 +51,11 @@ it('respects reduced motion while retaining the received-income announcement', (
       balance={usdCents(60000)}
       income={usdCents(40000)}
       incomeKey="run:10"
+      missedDays={0}
     />,
   )
   act(() => vi.advanceTimersByTime(20))
   expect(screen.getByText('$600.00', { exact: true })).toBeInTheDocument()
   expect(screen.getByRole('status')).toHaveTextContent('+$400.00 received')
+  expect(screen.queryByText('-0 days')).not.toBeInTheDocument()
 })

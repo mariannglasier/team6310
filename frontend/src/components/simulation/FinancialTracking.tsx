@@ -54,6 +54,78 @@ function ExpenseList({
   )
 }
 
+export function FinanceTimeline({
+  displayDay,
+  firstPayday,
+}: {
+  displayDay: number | null
+  firstPayday?: number
+}) {
+  return (
+    <ol className="finance-timeline" aria-label="30-day month progress">
+      {Array.from({ length: 30 }, (_, index) => index + 1).map((day) => {
+        const payday =
+          firstPayday !== undefined &&
+          day > (displayDay ?? 0) &&
+          day >= firstPayday &&
+          (day - firstPayday) % 7 === 0
+        return (
+          <li
+            key={day}
+            aria-current={displayDay === day ? 'step' : undefined}
+            className={
+              displayDay !== null && day < displayDay
+                ? 'finance-earlier'
+                : undefined
+            }
+          >
+            <span className={payday ? 'finance-payday-circle' : undefined}>
+              {payday ? (
+                <i
+                  className="finance-payday"
+                  role="img"
+                  aria-label={`Payday on Day ${day}`}
+                >
+                  $
+                </i>
+              ) : (
+                day
+              )}
+            </span>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+export function FinanceTotals({
+  starting,
+  income,
+  charged,
+}: {
+  starting: UsdCents | null
+  income: UsdCents | null
+  charged: UsdCents | null
+}) {
+  return (
+    <dl className="finance-totals">
+      <div>
+        <dt>Starting balance</dt>
+        <dd>{starting === null ? 'Unavailable' : formatUsd(starting)}</dd>
+      </div>
+      <div>
+        <dt>Total income received</dt>
+        <dd>{income === null ? 'Unavailable' : formatUsd(income)}</dd>
+      </div>
+      <div>
+        <dt>Total expenses charged</dt>
+        <dd>{charged === null ? 'Unavailable' : formatUsd(charged)}</dd>
+      </div>
+    </dl>
+  )
+}
+
 // Pure presentation: retains confirmed run values alongside any explicit local overlay.
 export function FinancialTracking({
   run,
@@ -117,7 +189,9 @@ export function FinancialTracking({
     committed && income !== null && charged !== null
       ? usdCents(committed.balance - income + charged)
       : null
-  const lastPay = history?.findLast((entry) => entry.change > 0)
+  const lastPay = history?.findLast(
+    (entry) => entry.text === 'Weekly pay received',
+  )
   const employed =
     committed?.hiredDay !== null && committed?.hiredDay !== undefined
   const job = employed
@@ -149,40 +223,12 @@ export function FinancialTracking({
           </h1>
         </div>
       </div>
-      <ol className="finance-timeline" aria-label="30-day month progress">
-        {Array.from({ length: 30 }, (_, index) => index + 1).map((day) => {
-          const payday =
-            committed?.hiredDay != null &&
-            day > (displayDay ?? 0) &&
-            day > committed.hiredDay &&
-            (day - committed.hiredDay) % 7 === 0
-          return (
-            <li
-              key={day}
-              aria-current={displayDay === day ? 'step' : undefined}
-              className={
-                displayDay !== null && day < displayDay
-                  ? 'finance-earlier'
-                  : undefined
-              }
-            >
-              <span className={payday ? 'finance-payday-circle' : undefined}>
-                {payday ? (
-                  <i
-                    className="finance-payday"
-                    role="img"
-                    aria-label={`Payday on Day ${day}`}
-                  >
-                    $
-                  </i>
-                ) : (
-                  day
-                )}
-              </span>
-            </li>
-          )
-        })}
-      </ol>
+      <FinanceTimeline
+        displayDay={displayDay}
+        firstPayday={
+          committed?.hiredDay == null ? undefined : committed.hiredDay + 7
+        }
+      />
       <div className="finance-layout">
         <div className="finance-left">
           <aside className="finance-sidebar" aria-label="Household and balance">
@@ -238,8 +284,23 @@ export function FinancialTracking({
                     ? `${run.id}:${lastPay.day}`
                     : undefined
                 }
-                income={committed?.weeklyIncome ?? usdCents(0)}
+                income={lastPay?.change ?? usdCents(0)}
+                missedDays={lastPay?.missedDays}
               />
+              {bills?.run?.status === 'active' &&
+                bills.run.cacAssistanceBalance != null && (
+                  <div className="finance-assistance">
+                    <span className="finance-label">
+                      CAC financial assistance
+                    </span>
+                    <BalanceDisplay
+                      balance={bills.run.cacAssistanceBalance}
+                      label="CAC financial assistance"
+                      income={usdCents(0)}
+                      animateDecrease
+                    />
+                  </div>
+                )}
               {preview && (
                 <p className="finance-confirmed">
                   Server-confirmed balance:{' '}
@@ -250,24 +311,11 @@ export function FinancialTracking({
                   local only.
                 </p>
               )}
-              <dl className="finance-totals">
-                <div>
-                  <dt>Starting balance</dt>
-                  <dd>
-                    {starting === null ? 'Unavailable' : formatUsd(starting)}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Total income received</dt>
-                  <dd>{income === null ? 'Unavailable' : formatUsd(income)}</dd>
-                </div>
-                <div>
-                  <dt>Total expenses charged</dt>
-                  <dd>
-                    {charged === null ? 'Unavailable' : formatUsd(charged)}
-                  </dd>
-                </div>
-              </dl>
+              <FinanceTotals
+                starting={starting}
+                income={income}
+                charged={charged}
+              />
             </section>
           </aside>
           {layoutAction && (

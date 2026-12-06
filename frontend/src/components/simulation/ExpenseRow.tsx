@@ -2,30 +2,30 @@ import type { ReactNode } from 'react'
 import { formatUsd } from '../../lib/money'
 import type { UsdCents } from '../../types/domain'
 
-// Shared Coming Up presentation, including its existing calendar graphic.
+// Shared sidebar presentation for upcoming and overdue bills.
 export function ExpenseRow({
   name,
   dueLabel,
   amount,
   detail,
   actions,
-  iconActions,
   variant,
 }: {
   name: string
-  dueLabel: string
+  dueLabel?: string
   amount: UsdCents | null
   detail?: ReactNode
   actions?: ReactNode
-  iconActions?: ReactNode
-  variant?: 'due' | 'overdue'
+  variant?: 'overdue'
 }) {
   return (
     <li
       className={`finance-expense-row${variant ? ` finance-expense--${variant}` : ''}`}
     >
-      <span className="finance-expense-leading">
-        {variant !== 'overdue' && (
+      {actions ? (
+        <div className="finance-expense-leading bill-actions">{actions}</div>
+      ) : (
+        <span className="finance-expense-leading">
           <span className="finance-bill-icon">
             <svg
               viewBox="0 0 24 24"
@@ -38,18 +38,16 @@ export function ExpenseRow({
               <path d="M8 3v4m8-4v4M4 10h16m-12 4h3m2 0h3" />
             </svg>
           </span>
-        )}
-        {iconActions}
-      </span>
+        </span>
+      )}
       <div className="finance-expense-details">
-        {variant !== 'overdue' && <small>{dueLabel}</small>}
+        {dueLabel && <small>{dueLabel}</small>}
         <strong>{name}</strong>
         {detail}
       </div>
       <span className="finance-expense-amount">
         {amount === null ? 'Amount unavailable' : formatUsd(amount)}
       </span>
-      {actions && <div className="bill-actions">{actions}</div>}
     </li>
   )
 }

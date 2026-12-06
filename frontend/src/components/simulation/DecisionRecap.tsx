@@ -5,12 +5,18 @@ import { useEffect, useRef } from 'react'
 
 export function DecisionRecap({
   title,
+  headingId,
+  focusReceipt = true,
+  group = false,
   description,
   day,
   receipt,
   outcome,
 }: {
   title: string
+  headingId?: string
+  focusReceipt?: boolean
+  group?: boolean
   description?: string
   day: number
   receipt?: {
@@ -18,6 +24,8 @@ export function DecisionRecap({
     change: UsdCents
     balanceAfter?: UsdCents
     outstanding?: UsdCents
+    cacAssistanceUsed?: UsdCents
+    unaffordable?: boolean
   }
   outcome?: string | null
 }) {
@@ -25,23 +33,27 @@ export function DecisionRecap({
   const heading = useRef<HTMLHeadingElement>(null)
   const saved = Boolean(receipt)
   useEffect(() => {
-    if (saved) heading.current?.focus({ preventScroll: true })
-  }, [saved])
-  const label =
-    amount < 0
-      ? 'Charged to your balance'
+    if (saved && focusReceipt) heading.current?.focus({ preventScroll: true })
+  }, [saved, focusReceipt])
+  const balanceLabel = group ? 'the shared balance' : 'your balance'
+  const label = receipt?.unaffordable
+    ? 'No charge was applied'
+    : amount < 0
+      ? `Charged to ${balanceLabel}`
       : amount > 0
-        ? 'Added to your balance'
-        : 'No change to your balance'
+        ? `Added to ${balanceLabel}`
+        : `No change to ${balanceLabel}`
   return (
     <div
       className={`decision-summary${receipt ? ' decision-summary--saved' : ''}`}
     >
       <div className="decision-summary__story">
         {receipt && (
-          <p className="decision-summary__eyebrow">Your decision · Day {day}</p>
+          <p className="decision-summary__eyebrow">
+            {group ? 'Group decision' : 'Your decision'} · Day {day}
+          </p>
         )}
-        <h2 ref={heading} tabIndex={saved ? -1 : undefined}>
+        <h2 id={headingId} ref={heading} tabIndex={saved ? -1 : undefined}>
           {title}
         </h2>
         {description && <p>{description}</p>}
@@ -86,6 +98,12 @@ export function DecisionRecap({
                 {formatUsd(amount)}
               </dd>
             </div>
+            {receipt.cacAssistanceUsed !== undefined && (
+              <div>
+                <dt>CAC ASSISTANCE USED</dt>
+                <dd>{formatUsd(receipt.cacAssistanceUsed)}</dd>
+              </div>
+            )}
             {receipt.outstanding !== undefined && (
               <div>
                 <dt>STILL OWED</dt>

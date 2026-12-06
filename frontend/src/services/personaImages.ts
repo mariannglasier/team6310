@@ -32,3 +32,18 @@ export async function personaImageUrl(path: string) {
   if (error) throw error
   return data.signedUrl
 }
+
+export async function loadPersonaAppearance(
+  personaId: string,
+  versionId: string,
+) {
+  const client = await getSupabaseClient()
+  const { data, error } = await client
+    .from('personas')
+    .select('image_path,tone')
+    .eq('persona_id', personaId)
+    .eq('version_id', versionId)
+    .maybeSingle()
+  if (error) throw error
+  return data
+}
