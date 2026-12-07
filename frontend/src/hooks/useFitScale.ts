@@ -17,9 +17,6 @@ const px = (value: string) => Number.parseFloat(value) || 0
 // Returns [callback ref for the block, style to put on it].
 export function useFitScale<T extends HTMLElement = HTMLElement>(
   min = MIN_FIT_SCALE,
-  // Change this when content height shifts without a viewport resize (for
-  // example switching Explore Data topics) so the scale can grow again.
-  resetToken?: unknown,
 ) {
   const [element, setElement] = useState<T | null>(null)
   const [scale, setScale] = useState(1)
@@ -77,7 +74,6 @@ export function useFitScale<T extends HTMLElement = HTMLElement>(
       setScale(1)
       fit()
     }
-    setScale(1)
     window.addEventListener('resize', resized)
     const observer = new ResizeObserver(fit)
     observer.observe(element)
@@ -88,7 +84,7 @@ export function useFitScale<T extends HTMLElement = HTMLElement>(
       observer.disconnect()
       cancelAnimationFrame(frame.current)
     }
-  }, [element, min, resetToken])
+  }, [element, min])
 
   const style: CSSProperties = scale < 1 ? { zoom: scale } : {}
   return [attach, style] as const
