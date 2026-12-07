@@ -2,7 +2,7 @@
 > when present. Advanced scenario filters combine persona, category, schedule type,
 > and scheduled day with scenario search. Leave the day field blank for any day.
 > Published fields stay read-only while field help and calculation inspection
-> remain available. A linked choice opens its first popup in the current edition.
+> remain available. Choices and scheduled persona expenses link to their popups in the current edition. Multiple links show a count and open a list of description previews.
 
 > **CMS field information policy — November 18:** Field/control explanations belong in the shared expandable information icon, beside their labels. CMS required fields use red asterisks with a conditional legend below save status; native required rules stay unchanged. Warnings, errors and confirmations remain visible. See [the CMS editor information policy](../docs/cms-editor-information-policy.md).
 

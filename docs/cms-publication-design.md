@@ -160,7 +160,7 @@ as actual rows/IDs; the UI resolves names and conceptual locations instead.
 | `PUB-MANDATORY-UNPROVEN` | blocker → blocker | Reviewed individual/safety function definition drift remains a maintenance blocker. Group functions are excluded; optional route/tax/variety proof is not required. |
 | `PUB-SUPPORTED-MODE-FAILURE` | blocker → not emitted | Retired gate. All group startup, clothing, eligibility, upfront, income and bill mismatches are documented separately. D001 fact repetition is also not a gate. |
 | `SCN-DORMANT-INCOMPLETE` | warning → warning | Disabled ordinary content lacks text/choices/copy; preserved as an optional authoring warning. |
-| `SCN-UNEXPECTED-EXCLUSION` | warning → warning | General/unassigned, metadata-missing or otherwise excluded scenario: scheduling/applicability review, not a completeness gate. |
+| `SCN-UNEXPECTED-EXCLUSION` | warning → warning | Review scheduling and availability rules for an excluded scenario. General scenarios are eligible for every persona. |
 | `SCN-SCHEDULE-ALTERNATIVES` | warning → warning | Multiple library scenarios compete for a day; allowed but not guaranteed to appear. |
 | `SCN-CONDITIONAL-DAY` | warning → warning | Day 2/3 employment exclusions or out-of-calendar schedule: review optional scheduling. |
 | `SCN-DORMANCY-UNCERTAIN` | warning → warning | Reserved diagnostic; no new completeness gate is inferred from uncertainty. |

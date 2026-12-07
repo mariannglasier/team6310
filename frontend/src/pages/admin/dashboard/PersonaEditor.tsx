@@ -77,6 +77,7 @@ export function PersonaEditor({
   onDirtyChange,
   onEdit,
   onSaved,
+  onOpenPopup,
   numerical,
 }: {
   numerical?: NumericalControls
@@ -86,6 +87,7 @@ export function PersonaEditor({
   perform: (action: () => Promise<void>) => Promise<void>
   onDirtyChange: (dirty: boolean) => void
   onEdit: () => void
+  onOpenPopup?: (id: string) => void
   onSaved: (content: CmsContent, message?: string) => Promise<void>
 }) {
   const readOnly = content.edition?.status === 'published'
@@ -710,6 +712,8 @@ export function PersonaEditor({
                             },
                           }
                         }
+                        popupEvents={content.popup_events}
+                        onOpenPopup={onOpenPopup}
                         expenses={draft.expenses}
                         linked={linked}
                         onChange={(expenses) =>
@@ -789,7 +793,7 @@ export function PersonaEditor({
       <Dialog
         open={removingExpense !== null}
         title="Remove expense?"
-        description={`Remove “${removingExpense?.name || 'New expense'}” from this persona? The removal takes effect only when you save changes. Bill recap content will not be removed.`}
+        description={`Remove “${removingExpense?.name || 'New expense'}” from this persona? The expense and any linked popups are removed when you save changes.`}
         onDismiss={() => setRemovingExpense(null)}
         dismissLabel="Cancel"
       >

@@ -390,7 +390,8 @@ async function rpc<T>(
 
     if (
       (name === 'cms_delete_draft' || name === 'cms_delete_scenario') &&
-      error.message?.includes('external dependencies')
+      (error.code === '23503' ||
+        error.message?.includes('external dependencies'))
     )
       throw new Error(
         'This content is referenced by other records and cannot be deleted. Nothing was removed.',
@@ -430,8 +431,14 @@ async function rpc<T>(
       throw new Error(
         'This draft changed. Reload the draft before saving again. Your edits are still here.',
       )
-    if (name === 'cms_delete_persona' && error.code === 'P0001')
-      throw new Error(`Persona could not be deleted: ${error.message}`)
+    if (name === 'cms_delete_persona') {
+      if (error.code === 'P0001')
+        throw new Error(`Persona could not be deleted: ${error.message}`)
+      if (error.code === '23503')
+        throw new Error(
+          'Other records still reference this persona or its expenses. Nothing was removed.',
+        )
+    }
     if (name === 'cms_save_persona_bundle') {
       if (error.code === '42501')
         throw new Error(
@@ -467,9 +474,35 @@ async function rpc<T>(
         )
       if (error.code === 'P0001') throw new Error(error.message)
     }
-    throw new Error(
-      'The draft operation could not be completed. Check your staff access and try again.',
-    )
+    if (error.code === '42501')
+      throw new Error(
+        'Active staff access is required. Sign in again and retry.',
+      )
+    if (name === 'cms_save_scenario_content') {
+      if (
+        error.code === '22023' &&
+        error.message === 'Pause automatic updates before editing this amount'
+      )
+        throw new Error('Pause automatic updates before editing this amount.')
+      if (error.code === '23503')
+        throw new Error(
+          'A scenario, choice, or related record still references content changed by this save. No changes were saved.',
+        )
+      if (
+        error.code === 'P0001' &&
+        [
+          'Invalid schedule',
+          'Invalid choices',
+          'Invalid choice ownership',
+          'Complete choice text and response required',
+          'Invalid choice money',
+          'Destination must belong to draft',
+          'Invalid scenario fact content',
+        ].includes(error.message)
+      )
+        throw new Error(`${error.message}. No changes were saved.`)
+    }
+    throw new Error('The draft operation could not be completed. Try again.')
   }
   return data as T
 }

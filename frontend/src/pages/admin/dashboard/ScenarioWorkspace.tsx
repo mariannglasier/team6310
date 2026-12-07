@@ -165,6 +165,15 @@ export function ScenarioWorkspace({
     if (dirty) setLeave(() => action)
     else action()
   }
+  function openPopup(id: string) {
+    navigate(() => {
+      setPopupFocus(id)
+      setSection('popups')
+      setEditing(false)
+      setSelected(null)
+      setPersonaDirty(false)
+    })
+  }
   async function perform(action: () => Promise<void>) {
     if (busy) return
     setBusy(true)
@@ -753,6 +762,7 @@ export function ScenarioWorkspace({
                 navigate={navigate}
                 perform={perform}
                 onDirtyChange={setPersonaDirty}
+                onOpenPopup={openPopup}
                 onEdit={() => {
                   setError('')
                   setNotice('')
@@ -1079,7 +1089,7 @@ export function ScenarioWorkspace({
                               })
                             }
                           >
-                            <option value="">General / unassigned</option>
+                            <option value="">General (all personas)</option>
                             {content.personas.map((p) => (
                               <option key={p.persona_id} value={p.persona_id}>
                                 {p.name}
@@ -1129,14 +1139,7 @@ export function ScenarioWorkspace({
                             onChange={(choices) =>
                               setInput({ ...input, choices })
                             }
-                            onOpenPopup={(id) =>
-                              navigate(() => {
-                                setPopupFocus(id)
-                                setSection('popups')
-                                setEditing(false)
-                                setSelected(null)
-                              })
-                            }
+                            onOpenPopup={openPopup}
                           />
                         </fieldset>
                       </FieldInspection>

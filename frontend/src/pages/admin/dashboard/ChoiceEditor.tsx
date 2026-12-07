@@ -1,3 +1,4 @@
+import { PopupLinks } from './PopupLinks'
 import { useContext } from 'react'
 import { FieldInspection } from '../../../components/ui/fieldInspection'
 import { FieldInfo as Info } from '../../../components/ui/FieldInfo'
@@ -39,15 +40,9 @@ export function ChoiceEditor({
     <section className="cms-choice-section">
       <h3>Choices</h3>
       {choices.map((c, i) => {
-        const popup = c.choice_id
-          ? popupEvents.find((event) => event.cause_choice_id === c.choice_id)
-          : undefined
-        const delay =
-          popup &&
-          `${popup.delay_in_days} ${popup.delay_in_days === 1 ? 'day' : 'days'}`
-        const popupHint = popup?.visible
-          ? `Popup appears after ${delay}`
-          : `Hidden popup triggers after ${delay}`
+        const popups = c.choice_id
+          ? popupEvents.filter((event) => event.cause_choice_id === c.choice_id)
+          : []
         return (
           <article
             className="admin-card cms-choice"
@@ -165,33 +160,15 @@ export function ChoiceEditor({
                 </div>
               </div>
             </details>
-            {popup && onOpenPopup ? (
-              <button
-                type="button"
-                className="cms-choice-popup"
-                title={popupHint}
-                aria-label={`${popupHint}. Open popup event`}
-                onClick={() => onOpenPopup(popup.popup_event_id)}
-              >
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 24 24"
-                  width="20"
-                  height="20"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinejoin="round"
-                >
-                  <path d="M5.5 4h13A2.5 2.5 0 0 1 21 6.5v8a2.5 2.5 0 0 1-2.5 2.5H12l-5 4v-4H5.5A2.5 2.5 0 0 1 3 14.5v-8A2.5 2.5 0 0 1 5.5 4Z" />
-                </svg>
-              </button>
-            ) : !popup && !readOnly ? (
-              <DeleteControl
-                label={`Remove choice ${i + 1}`}
-                onClick={() => onChange(choices.filter((_, n) => n !== i))}
-              />
-            ) : null}
+            <div className="cms-choice-controls">
+              <PopupLinks events={popups} onOpen={onOpenPopup} />
+              {!readOnly && (
+                <DeleteControl
+                  label={`Remove choice ${i + 1}`}
+                  onClick={() => onChange(choices.filter((_, n) => n !== i))}
+                />
+              )}
+            </div>
           </article>
         )
       })}

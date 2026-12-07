@@ -1,7 +1,8 @@
 import { FieldInfo } from '../../../components/ui/FieldInfo'
 import { DeleteControl } from '../../../components/ui/DeleteControl'
 import { TextField, SelectField } from '../../../components/ui/FormFields'
-import type { CmsExpenseInput } from '../../../services/cms'
+import { PopupLinks } from './PopupLinks'
+import type { CmsExpenseInput, CmsPopupEvent } from '../../../services/cms'
 
 import {
   NumericalAmountField,
@@ -16,7 +17,11 @@ export function PersonaExpenseCards({
   onRemove,
   linked,
   numerical,
+  popupEvents = [],
+  onOpenPopup,
 }: {
+  popupEvents?: CmsPopupEvent[]
+  onOpenPopup?: (id: string) => void
   numerical?: NumericalControls
   expenses: CmsExpenseInput[]
   onChange: (expenses: CmsExpenseInput[]) => void
@@ -193,6 +198,14 @@ export function PersonaExpenseCards({
                 )}
               </div>
             </details>
+            {expense.expense_id && (
+              <PopupLinks
+                events={popupEvents.filter(
+                  (event) => event.cause_bill_expense_id === expense.expense_id,
+                )}
+                onOpen={onOpenPopup}
+              />
+            )}
           </article>
         )
       })}

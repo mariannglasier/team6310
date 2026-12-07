@@ -803,7 +803,7 @@ button.admin-stat:hover {
 }
 .cms-choice {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 30px;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
   gap: 0.5rem;
   padding: 0.5rem;
@@ -1493,10 +1493,9 @@ button.admin-stat:hover {
   cursor: pointer;
 }
 
-.cms-choice:has(.cms-choice-popup) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
+.cms-choice-controls {
+  display: flex;
+  align-items: center;
   gap: 0.5rem;
 }
 
@@ -1689,4 +1688,51 @@ button.admin-stat:hover {
 .cms-remap-picker:hover .cms-remap-preview,
 .cms-remap-square:focus-within .cms-remap-preview {
   display: block;
+}
+
+.cms-popup-links {
+  position: relative;
+}
+
+.cms-popup-options {
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  min-width: max-content;
+  padding: 0.25rem;
+  border: 1px solid var(--divider);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 4px 16px #0003;
+}
+
+.cms-popup-options button {
+  display: block;
+  width: 100%;
+  padding: 0.4rem 0.65rem;
+  border: 0;
+  border-radius: 4px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cms-popup-options button:hover,
+.cms-popup-options button:focus-visible {
+  background: var(--accent-surface);
+}
+
+.cms-expense:has(.cms-choice-popup) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.5rem;
+  padding-right: 2.75rem;
+}
+
+.cms-expense .cms-popup-links > summary {
+  padding: 0;
 }

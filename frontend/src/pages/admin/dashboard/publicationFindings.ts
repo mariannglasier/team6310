@@ -73,7 +73,7 @@ const copy: Record<string, [string, string]> = {
   ],
   'SCN-UNEXPECTED-EXCLUSION': [
     'Scenario is not selected by individual gameplay',
-    'Check persona applicability, scheduling and availability if you intend this scenario to appear. General scenarios are not automatically selected by the current individual selector.',
+    'Check persona applicability, scheduling and availability if you intend this scenario to appear. General scenarios are eligible for every persona.',
   ],
   'SCN-SCHEDULE-ALTERNATIVES': [
     'Scenarios compete for this day',

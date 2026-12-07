@@ -318,7 +318,7 @@ test('advanced filters combine category and day without duplicating the schedule
   expect(screen.getByRole('button', { name: /^Rent/ })).toBeVisible()
 })
 
-test('published choices allow help, calculation inspection and opening the first linked popup', async () => {
+test('published choices allow help, calculation inspection and selecting a linked popup', async () => {
   const first = {
     popup_event_id: 'popup-1',
     cause_choice_id: 'choice',
@@ -356,7 +356,7 @@ test('published choices allow help, calculation inspection and opening the first
       {
         ...first,
         popup_event_id: 'popup-2',
-        description: 'Second event',
+        description: 'Second event with a longer description',
         delay_in_days: 3,
       },
     ],
@@ -371,10 +371,13 @@ test('published choices allow help, calculation inspection and opening the first
     screen.getByRole('button', { name: /^Balance change connection/ }),
   ).toBeEnabled()
   expect(screen.getByLabelText(/^Choice 1 text/)).toBeDisabled()
+  await user.click(screen.getByLabelText('2 connected popups'))
   await user.click(
-    screen.getByRole('button', { name: /^Popup appears after 2 days/ }),
+    screen.getByRole('button', { name: 'Second event with a...' }),
   )
-  expect(screen.getByLabelText(/^Description/)).toHaveValue('First event')
+  expect(screen.getByLabelText(/^Description/)).toHaveValue(
+    'Second event with a longer description',
+  )
   await user.click(screen.getByRole('button', { name: 'About Cause choice' }))
   expect(
     screen.getByRole('note', { name: 'About Cause choice' }),
