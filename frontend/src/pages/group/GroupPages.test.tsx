@@ -7,7 +7,12 @@ import { GroupUpcomingExpenses } from './GroupBills'
 import { GroupRoundDebrief } from './GroupRoundDebrief'
 import { groupSessionService } from '../../services/groupSessionService'
 import type { GroupSession } from '../../services/groupSessionService'
+import { loadResultHistory } from '../../services/resultComparisons'
+import { SignedInParticipantError } from '../../services/participantSession'
 import { loadScenarioFacts } from '../../services/scenarioFacts'
+vi.mock('../../services/resultComparisons', () => ({
+  loadResultHistory: vi.fn(),
+}))
 vi.mock('../../services/scenarioFacts', () => ({ loadScenarioFacts: vi.fn() }))
 vi.mock('../../services/groupSessionService', () => ({
   groupSessionService: {
@@ -74,6 +79,10 @@ beforeEach(() => {
   sessionStorage.removeItem('cac.group.participant-session')
   vi.resetAllMocks()
   vi.mocked(loadScenarioFacts).mockResolvedValue([])
+  vi.mocked(loadResultHistory).mockResolvedValue({
+    averageBalance: null,
+    comparisons: [],
+  })
   vi.mocked(groupSessionService.review).mockResolvedValue([])
   vi.mocked(groupSessionService.restore).mockResolvedValue(null)
 })
@@ -329,7 +338,7 @@ test('group members can see unavailable jobs but can only vote for eligible jobs
     name: 'Choose Office assistant',
   })
   expect(locked).toBeDisabled()
-  expect(locked).toHaveClass('is-locked')
+  expect(locked).toHaveTextContent('Qualifications not met')
   expect(locked).toHaveTextContent('Computer skills required')
   await user.click(locked)
   expect(groupSessionService.voteJob).not.toHaveBeenCalled()
@@ -544,14 +553,28 @@ test('the facilitator can confirm a winning bill vote and see the resulting bala
     roundState: 'results',
     isBillDay: true,
     billVoteRound: 3,
-    activeBill: { ...dueBill, payVotes: 1, ignoreVotes: 0, voteCount: 1 },
+    activeBill: {
+      ...dueBill,
+      description: 'Your monthly rent is due.',
+      payVotes: 1,
+      ignoreVotes: 0,
+      voteCount: 1,
+    },
   }
   vi.mocked(groupSessionService.restore).mockResolvedValue(billSession)
   vi.mocked(groupSessionService.controlBill).mockResolvedValue({
     ...billSession,
     activeBill: null,
     sharedBalance: 300,
-    resolvedBills: [{ billId: 'rent', name: 'Rent', paid: true, total: 500 }],
+    resolvedBills: [
+      {
+        billId: 'rent',
+        name: 'Rent',
+        paid: true,
+        total: 500,
+        balanceAfter: 300,
+      },
+    ],
   })
   render(
     <MemoryRouter>
@@ -559,6 +582,7 @@ test('the facilitator can confirm a winning bill vote and see the resulting bala
     </MemoryRouter>,
   )
   expect(await screen.findByText('1 vote (100%)')).toBeVisible()
+  expect(screen.getByText('Your monthly rent is due.')).toBeVisible()
   await user.click(
     screen.getByRole('button', { name: 'Confirm bill decision' }),
   )
@@ -572,7 +596,9 @@ test('the facilitator can confirm a winning bill vote and see the resulting bala
   expect(
     screen.getByRole('complementary', { name: 'Decision receipt' }),
   ).toHaveTextContent('$500.00')
-  expect(screen.getByText('$300.00')).toBeVisible()
+  expect(
+    screen.getByRole('complementary', { name: 'Decision receipt' }),
+  ).toHaveTextContent('BALANCE AFTER$300.00')
   expect(
     screen.getByRole('button', { name: 'Continue to Day 8' }),
   ).toBeVisible()
@@ -654,6 +680,20 @@ test('leaving the lobby closes the session before returning home', async () => {
   expect(groupSessionService.control).toHaveBeenCalledExactlyOnceWith(
     session.sessionId,
     'close',
+  )
+})
+
+test('tells an admin to log out before hosting a group', async () => {
+  vi.mocked(groupSessionService.restore).mockRejectedValue(
+    new SignedInParticipantError(),
+  )
+  render(
+    <MemoryRouter initialEntries={['/group/host?new=1']}>
+      <HostPage />
+    </MemoryRouter>,
+  )
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Log out to host a group session.',
   )
 })
 
@@ -776,12 +816,28 @@ test('failed replay preserves the ending and permits retry', async () => {
   ).toBeEnabled()
 })
 
-test('participant reviews saved tallies and their own vote, then joins again', async () => {
+test('participant reviews their vote, unpaid bills and historical comparisons, then joins again', async () => {
+  vi.mocked(loadResultHistory).mockResolvedValue({
+    averageBalance: 252.5,
+    comparisons: [
+      {
+        category: 'Food',
+        question: 'How will you shop?',
+        answer: 'Buy groceries',
+        responses: 10,
+        options: [
+          { id: 'a', label: 'Buy groceries', percent: 80 },
+          { id: 'b', label: 'Wait', percent: 20 },
+        ],
+      },
+    ],
+  })
   const user = userEvent.setup()
   vi.mocked(groupSessionService.join).mockResolvedValue({
     ...endedSession,
     isHost: false,
     participantId: 'member',
+    unpaidBillTotal: 25,
   })
   vi.mocked(groupSessionService.review).mockResolvedValue([
     {
@@ -812,6 +868,14 @@ test('participant reviews saved tallies and their own vote, then joins again', a
   expect(screen.getByText('Cost $42.50')).toBeVisible()
   expect(screen.getByText('1 vote (33.3%)')).toBeVisible()
   expect(screen.getByText(/Your vote/)).toBeVisible()
+  expect(
+    screen.getByText(/may have consequences beyond this month/),
+  ).toBeVisible()
+  expect(await screen.findByText(/252\.50/)).toBeVisible()
+  expect(
+    screen.getByRole('list', { name: 'Response percentages' }),
+  ).toHaveTextContent('80%')
+  expect(loadResultHistory).toHaveBeenCalledWith(session.sessionId, true)
   expect(
     screen.queryByRole('button', { name: 'Replay with CAC assistance' }),
   ).toBeNull()
@@ -906,10 +970,10 @@ test('join errors permit retry and success waits for the database', async () => 
     screen.getByRole('heading', { name: 'Play with a group!' }),
   ).toBeInTheDocument()
   expect(
-    screen.getByRole('heading', {
+    screen.queryByRole('heading', {
       name: /Different choices.*Room to reflect/,
     }),
-  ).toBeInTheDocument()
+  ).not.toBeInTheDocument()
   await user.type(
     screen.getByLabelText(/Session code/),
     session.joinCode.toLowerCase(),
@@ -936,6 +1000,7 @@ test.each(['host', 'participant'] as const)(
       cacSupportEnabled: true,
       roundState: 'results',
       currentDay: 4,
+      participantCount: 2,
       voteCount: 2,
       question: {
         scenarioId: 'scenario',
@@ -965,6 +1030,10 @@ test.each(['host', 'participant'] as const)(
       await user.click(screen.getByRole('button', { name: /Join session/ }))
     }
     const fact = await screen.findByText('610 students')
+    expect(screen.getAllByText('Everyone has voted').length).toBeGreaterThan(0)
+    expect(
+      screen.getByRole('button', { name: /Pack lunch/ }).style.backgroundImage,
+    ).toContain('100%')
     const discussion = screen.queryByRole('region', {
       name: 'Round results and discussion',
     })

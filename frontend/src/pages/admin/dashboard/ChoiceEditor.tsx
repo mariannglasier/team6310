@@ -149,7 +149,7 @@ export function ChoiceEditor({
           </details>
           {c.choice_id &&
           popupEvents.some((event) => event.cause_choice_id === c.choice_id) ? (
-            <p>
+            <p className="cms-choice-popup-reference">
               Used by{' '}
               {popupEvents
                 .filter((event) => event.cause_choice_id === c.choice_id)

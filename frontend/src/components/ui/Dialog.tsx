@@ -12,6 +12,7 @@ interface DialogProps {
   headerAside?: ReactNode
   className?: string
   focusTitle?: boolean
+  hideDismissButton?: boolean
   dismissLabel?: string
   dismissDisabled?: boolean
 }
@@ -26,6 +27,7 @@ export function Dialog({
   headerAside,
   className,
   focusTitle = false,
+  hideDismissButton = false,
   dismissLabel = 'Close',
   dismissDisabled = false,
 }: DialogProps) {
@@ -73,9 +75,9 @@ export function Dialog({
         {headerAside}
       </div>
       {content}
-      {(onDismiss || children) && (
+      {((onDismiss && !hideDismissButton) || children) && (
         <div className="ui-dialog__actions">
-          {onDismiss && (
+          {onDismiss && !hideDismissButton && (
             <Button
               ref={dismissRef}
               variant="secondary"

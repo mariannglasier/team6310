@@ -311,6 +311,7 @@ export function BillSimulation({
                 reason="You ended the walkthrough."
                 balance={saved.bills.run.currentBalance!}
                 runId={saved.bills.run.id}
+                unpaidBills={saved.bills.outstandingTotal}
                 onReplay={(support) => void replayBeforeEmployment(support)}
               />
             </fieldset>

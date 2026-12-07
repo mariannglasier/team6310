@@ -7,19 +7,22 @@ import { paths } from '../../app/paths'
 import { formatUsd } from '../../lib/money'
 import {
   loadResultComparisons,
+  loadResultHistory,
   type ResultComparison,
 } from '../../services/resultComparisons'
-import type { UsdCents } from '../../types/domain'
+import { usdCents, type UsdCents } from '../../types/domain'
 import './simulationResult.css'
 
 export function SimulationResult({
   reason,
   balance,
+  unpaidBills,
   runId,
   onReplay,
 }: {
   reason: string | null
   balance: UsdCents
+  unpaidBills?: UsdCents
   runId?: string
   onReplay: (support: boolean) => void
 }) {
@@ -30,10 +33,9 @@ export function SimulationResult({
         description={
           <p>
             The Community Assistance Center helps neighbors facing financial
-            hardship with essentials such as food and housing. Try a new run
-            with CAC assistance to see how options like job preparation and
-            interview clothing can change the choices available to your
-            household.
+            hardship with essentials to help them have the funds to meet their
+            needs and remain housed. Try a new run with CAC assistance to see
+            how new options can change the choices available to your household.
           </p>
         }
       >
@@ -49,9 +51,17 @@ export function SimulationResult({
       </SimulationResultHelp>
 
       <section className="simulation-result__outcome" aria-label="Your outcome">
-        <p>
-          Ending balance <strong>{formatUsd(balance)}</strong>
-        </p>
+        <EndingFinances
+          balance={formatUsd(balance)}
+          unpaidBills={
+            unpaidBills === undefined
+              ? undefined
+              : {
+                  amount: formatUsd(unpaidBills),
+                  hasBalanceDue: unpaidBills > 0,
+                }
+          }
+        />
         <Button variant="secondary" onClick={() => onReplay(false)}>
           Replay from household selection
         </Button>
@@ -60,11 +70,39 @@ export function SimulationResult({
         </p>
       </section>
 
-      {runId && <ResultComparisons key={runId} runId={runId} />}
+      {runId && <ResultComparisons key={runId} sessionId={runId} />}
       <ExternalButtonLink href={paths.data} variant="secondary">
         Explore data visualizations
       </ExternalButtonLink>
     </div>
+  )
+}
+
+export function EndingFinances({
+  balance,
+  unpaidBills,
+}: {
+  balance: string
+  unpaidBills?: { amount: string; hasBalanceDue: boolean }
+}) {
+  return (
+    <dl className="simulation-result__finances" aria-label="Ending finances">
+      <div>
+        <dt>Ending balance</dt>
+        <dd className="simulation-result__amount">{balance}</dd>
+      </div>
+      {unpaidBills !== undefined && (
+        <div>
+          <dt>Unpaid obligations</dt>
+          <dd className="simulation-result__amount">{unpaidBills.amount}</dd>
+          <dd className="simulation-result__finance-note">
+            {unpaidBills.hasBalanceDue
+              ? 'Includes late fees. These bills remain unpaid and may have consequences beyond this month.'
+              : 'No unpaid bills or fees.'}
+          </dd>
+        </div>
+      )}
+    </dl>
   )
 }
 
@@ -87,14 +125,35 @@ export function SimulationResultHelp({
   )
 }
 
-function ResultComparisons({ runId }: { runId: string }) {
+export function ResultComparisons({
+  sessionId,
+  group = false,
+}: {
+  sessionId: string
+  group?: boolean
+}) {
+  const [average, setAverage] = useState<number | null>()
   const [rows, setRows] = useState<ResultComparison[] | null>(null)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let current = true
-    void loadResultComparisons(runId).then(
+    const history = Promise.resolve().then(() =>
+      loadResultHistory(sessionId, group),
+    )
+    void history.then(
+      (result) => {
+        if (current) setAverage(result.averageBalance)
+      },
+      () => {
+        if (current) setAverage(undefined)
+      },
+    )
+    const comparisons = group
+      ? history.then((result) => result.comparisons)
+      : loadResultComparisons(sessionId)
+    void comparisons.then(
       (result) => {
         if (current) setRows(result)
       },
@@ -105,7 +164,7 @@ function ResultComparisons({ runId }: { runId: string }) {
     return () => {
       current = false
     }
-  }, [runId, attempt])
+  }, [sessionId, group, attempt])
 
   return (
     <section
@@ -114,8 +173,17 @@ function ResultComparisons({ runId }: { runId: string }) {
     >
       <h3 id="result-comparison">How players answered</h3>
       <p>
-        Decisions you answered, with comparisons to other players using the same
-        household and assistance setting.
+        {group
+          ? 'Group decisions compared with votes from past groups using the same household and assistance setting.'
+          : 'Decisions you answered, with comparisons to other players using the same household and assistance setting.'}
+      </p>
+      <p>
+        Average ending balance for this household and assistance setting:{' '}
+        {average === undefined
+          ? 'Unavailable'
+          : average === null
+            ? 'Insufficient completed runs'
+            : formatUsd(usdCents(Math.round(average * 100)))}
       </p>
       {failed ? (
         <div>
@@ -141,16 +209,26 @@ function ResultComparisons({ runId }: { runId: string }) {
               <p className="simulation-result__category">{row.category}</p>
               <h4>{row.question}</h4>
               <p>
-                <strong>Your answer</strong> <span>{row.answer}</span>
+                <strong>
+                  {group ? 'Top vote in your group' : 'Your answer'}
+                </strong>{' '}
+                <span>{row.answer}</span>
               </p>
-              <p>
-                {row.responses ?? 1}{' '}
-                {(row.responses ?? 1) === 1 ? 'response' : 'responses'}
-              </p>
+              {(!group || row.responses !== null) && (
+                <p>
+                  {row.responses ?? 1}{' '}
+                  {(row.responses ?? 1) === 1 ? 'response' : 'responses'}
+                </p>
+              )}
+              {group && row.responses === null && (
+                <p>Insufficient historical responses</p>
+              )}
               <ComparisonPie
                 options={
                   row.responses === null
-                    ? [{ id: 'own', label: row.answer, percent: 100 }]
+                    ? group
+                      ? []
+                      : [{ id: 'own', label: row.answer, percent: 100 }]
                     : row.options
                 }
               />

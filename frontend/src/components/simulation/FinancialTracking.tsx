@@ -243,11 +243,7 @@ export function FinancialTracking({
                         run.persona.tone ?? avatarTone(run.persona.name),
                     }}
                   >
-                    <PersonaAvatar
-                      name={run.persona.name}
-                      imagePath={run.persona.imagePath}
-                      variant="profile"
-                    />
+                    <PersonaAvatar imagePath={run.persona.imagePath} />
                   </div>
                 )}
                 <h2>{run.persona?.name ?? 'Household unavailable'}</h2>

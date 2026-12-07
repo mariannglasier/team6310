@@ -235,3 +235,35 @@ main {
     border-radius: 0.75rem;
   }
 }
+
+.site-menu-toggle {
+  display: none;
+}
+
+@media (max-width: 36rem) {
+  .site-menu-toggle {
+    display: inline-grid;
+    place-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    font-size: 1.4rem;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+  }
+
+  .site-menu {
+    display: none;
+    flex-basis: 100%;
+  }
+
+  .site-menu.is-open {
+    display: block;
+  }
+
+  .app-shell .site-header .site-menu nav {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

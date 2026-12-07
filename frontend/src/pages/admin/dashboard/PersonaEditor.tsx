@@ -78,8 +78,10 @@ export function PersonaEditor({
   onSaved,
   numerical,
   focusExpense,
+  onEditBillRecap,
 }: {
   numerical?: NumericalControls
+  onEditBillRecap?: (expenseId: string) => void
   focusExpense?: CmsExpenseInput
   content: CmsContent
   busy: boolean
@@ -458,10 +460,8 @@ export function PersonaEditor({
                       }}
                     >
                       <PersonaAvatar
-                        name={draft.input.name}
                         imagePath={draft.persona?.image_path}
                         previewUrl={image?.url}
-                        variant="profile"
                       />
                       <span
                         className="cms-persona-upload-overlay"
@@ -683,6 +683,7 @@ export function PersonaEditor({
                     </p>
                   ) : (
                     <PersonaExpenseCards
+                      onEditBillRecap={onEditBillRecap}
                       billDays={content.bill_days}
                       focusExpense={
                         draft.persona?.persona_id === focusExpense?.persona_id

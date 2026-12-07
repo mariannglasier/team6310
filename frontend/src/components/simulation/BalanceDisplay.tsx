@@ -47,7 +47,8 @@ export function BalanceDisplay({
     const animate = (time: number) => {
       const firstFrame = start === undefined
       start ??= time
-      const progress = Math.min((time - start) / 900, 1)
+      const duration = payday ? 2250 : 900
+      const progress = Math.min((time - start) / duration, 1)
       setShown(
         balance !== null && from !== null && animateChange && !reduced
           ? usdCents(Math.round(from + (balance - from) * progress))
@@ -71,7 +72,7 @@ export function BalanceDisplay({
   }, [balance, incomeKey, income, incomeDetail, animateDecrease])
   useEffect(() => {
     if (!notification) return
-    const timer = window.setTimeout(() => setNotification(null), 2400)
+    const timer = window.setTimeout(() => setNotification(null), 6000)
     return () => window.clearTimeout(timer)
   }, [notification])
   const visible = incomeKey || animateDecrease ? shown : balance

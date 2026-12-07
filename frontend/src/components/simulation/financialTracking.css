@@ -523,7 +523,7 @@
 .finance-income-toast {
   color: #307044;
   font-weight: 700;
-  animation: income-fade 2.4s ease both;
+  animation: income-fade 6s ease both;
 }
 .finance-income-detail {
   display: block;

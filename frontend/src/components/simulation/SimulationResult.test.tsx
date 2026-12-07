@@ -2,12 +2,19 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, it, vi } from 'vitest'
 import { usdCents } from '../../types/domain'
-import { loadResultComparisons } from '../../services/resultComparisons'
+import {
+  loadResultComparisons,
+  loadResultHistory,
+} from '../../services/resultComparisons'
 import { SimulationResult } from './SimulationResult'
 
 vi.mock('../../services/resultComparisons')
 
 it('offers both replay paths and shows percentages only where available', async () => {
+  vi.mocked(loadResultHistory).mockResolvedValueOnce({
+    averageBalance: 125.5,
+    comparisons: [],
+  })
   vi.mocked(loadResultComparisons).mockResolvedValueOnce([
     {
       category: 'Food',
@@ -40,6 +47,7 @@ it('offers both replay paths and shows percentages only where available', async 
   const help = screen.getByRole('region', {
     name: 'When money is tight, CAC can help.',
   })
+  expect(await screen.findByText(/125\.50/)).toBeVisible()
   expect(reason.nextElementSibling).toBe(help)
   expect(help.querySelector('img')).toHaveAttribute(
     'src',

@@ -1,4 +1,9 @@
-import { cacBillDescription, cacBillLabel } from '../../lib/gameplayText'
+import {
+  cacBillDescription,
+  cacBillLabel,
+  scenarioDescription,
+  scenarioProse,
+} from '../../lib/gameplayText'
 import { Button } from '../../components/ui/Button'
 import { RadioGroup } from '../../components/ui/RadioGroup'
 import { ExpenseRow } from '../../components/simulation/ExpenseRow'
@@ -13,7 +18,7 @@ import type {
   GroupSession,
   GroupUpcomingBill,
 } from '../../services/groupSessionService'
-import { formatVoteTally } from './voteTally'
+import { formatVoteTally, voteFill } from './voteTally'
 
 const dollars = new Intl.NumberFormat('en-US', {
   style: 'currency',
@@ -93,6 +98,13 @@ export function GroupBillBallot({
   return (
     <>
       <h1 id="page-heading">{bill.name}</h1>
+      {bill.description && (
+        <p>
+          {scenarioProse(
+            scenarioDescription(bill.description, assistance != null),
+          )}
+        </p>
+      )}
       <p>
         Due Day {bill.dueDay} · {money(bill.total)} to pay in full
       </p>
@@ -127,23 +139,32 @@ export function GroupBillBallot({
             return {
               value: choice,
               label,
+              className: votes != null ? 'group-vote-fill' : undefined,
+              style:
+                votes != null ? voteFill(votes, bill.voteCount) : undefined,
               disabled: choice === 'cac' && exhausted,
               ariaLabel:
                 onVote && bill.selectedChoice === choice
                   ? `${label}, Selected`
                   : label,
-              description:
-                votes != null
-                  ? formatVoteTally(votes, bill.voteCount)
-                  : choice === 'pay'
-                    ? money(bill.total)
+              description: (
+                <>
+                  {choice === 'pay'
+                    ? `Pay ${money(bill.total)} now.`
                     : choice === 'cac'
                       ? exhausted
                         ? 'No CAC financial assistance remaining.'
                         : cacBillDescription
                       : overdue
                         ? 'Leave unpaid'
-                        : `${money(bill.lateFee)} late fee`,
+                        : `${money(bill.lateFee)} late fee`}
+                  {votes != null && (
+                    <span className="group-choice-tally">
+                      {formatVoteTally(votes, bill.voteCount)}
+                    </span>
+                  )}
+                </>
+              ),
             }
           })}
         />
@@ -186,7 +207,7 @@ export function GroupBillReceipts({
           <DecisionRecap
             key={bill.billId}
             title={bill.name}
-            day={day}
+            day={bill.dueDay ?? day}
             focusReceipt={false}
             group
             outcome={bill.paid ? 'Bill paid in full.' : 'Bill remains unpaid.'}
@@ -198,6 +219,10 @@ export function GroupBillReceipts({
                 : 'Leave unpaid',
               change: usdCents(bill.paid ? (assistance ?? 0) - total : 0),
               cacAssistanceUsed: assistance,
+              balanceAfter:
+                bill.balanceAfter == null
+                  ? undefined
+                  : parseUsdCents(bill.balanceAfter, 'Balance after payment'),
               outstanding: bill.paid ? undefined : total,
             }}
           />
@@ -234,6 +259,18 @@ export function GroupOverdueBills({
             >
               Open vote
             </Button>
+            <span className="group-overdue-icon" aria-hidden="true">
+              <svg
+                viewBox="0 0 24 24"
+                width="20"
+                height="20"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+              >
+                <path d="M5 3h14v18l-3-2-4 2-4-2-3 2Z M12 6v12m3-9h-4a1.5 1.5 0 0 0 0 3h2a1.5 1.5 0 0 1 0 3H9" />
+              </svg>
+            </span>
           </li>
         ))}
       </ul>

@@ -122,11 +122,14 @@ it('commits choices on activation, reapplies the same day and reaches Day 30', a
   ).toBeNull()
   await user.click(screen.getByRole('button', { name: 'Choose First job' }))
   expect(screen.getAllByRole('heading')[0]).toHaveTextContent(
-    'Your application is in.',
+    'You got an interview!',
   )
   expect(
     screen.getByText(/Employment context from the saved edition/),
   ).toBeInTheDocument()
+  expect(
+    screen.getByRole('complementary', { name: 'Interview invitation' }),
+  ).toHaveTextContent('jobs@firstjob.com')
   await user.click(screen.getByRole('button', { name: 'Start Day 1' }))
   await user.click(screen.getByRole('button', { name: 'Next' }))
   await user.click(
@@ -143,7 +146,7 @@ it('commits choices on activation, reapplies the same day and reaches Day 30', a
   await user.click(
     screen.getByRole('button', { name: /Make my current clothes work/ }),
   )
-  expect(screen.getByText('Weekly pay: $40.00.')).toBeInTheDocument()
+  expect(screen.getByText(/at \$40.00 per week/)).toBeInTheDocument()
   expect(screen.queryByText(/First payday:/)).toBeNull()
   await user.click(screen.getByRole('button', { name: 'Continue to Day 4' }))
   for (let day = 3; day <= 30; day++) {

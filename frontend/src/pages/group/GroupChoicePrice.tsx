@@ -19,15 +19,8 @@ export function GroupChoicePrice({
     )
   if (balanceChange == null || balanceChange === '') return null
   const amount = Number(balanceChange)
-  if (!Number.isFinite(amount)) return null
-  const price = currency.format(Math.abs(amount))
+  if (!Number.isFinite(amount) || amount >= 0) return null
   return (
-    <span className="group-choice-price">
-      {amount < 0
-        ? `Cost ${price}`
-        : amount > 0
-          ? `Receive ${price}`
-          : 'No cost'}
-    </span>
+    <span className="group-choice-price">Cost {currency.format(-amount)}</span>
   )
 }

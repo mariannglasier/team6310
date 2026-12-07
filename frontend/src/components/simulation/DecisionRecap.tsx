@@ -1,3 +1,4 @@
+import { scenarioProse } from '../../lib/gameplayText'
 import { formatUsd } from '../../lib/money'
 import { usdCents, type UsdCents } from '../../types/domain'
 import './decisionRecap.css'
@@ -56,10 +57,14 @@ export function DecisionRecap({
         <h2 id={headingId} ref={heading} tabIndex={saved ? -1 : undefined}>
           {title}
         </h2>
-        {description && <p>{description}</p>}
+        {!receipt && description && <p>{scenarioProse(description)}</p>}
         {receipt && (
           <>
-            {outcome && <p className="decision-summary__outcome">{outcome}</p>}
+            {outcome && (
+              <p className="decision-summary__outcome">
+                {scenarioProse(outcome)}
+              </p>
+            )}
             <div className="decision-summary__change">
               <strong>
                 {amount > 0 ? '+' : ''}

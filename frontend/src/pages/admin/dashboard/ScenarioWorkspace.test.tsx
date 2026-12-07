@@ -116,11 +116,15 @@ test('linked recaps display the expense schedule and open the corresponding expe
     screen.getByRole('button', { name: /^Rent.*Scheduled for Day 12/ }),
   )
   expect(screen.queryByLabelText(/^Schedule type/)).toBeNull()
-  await user.click(screen.getByRole('button', { name: 'Edit bill schedule' }))
+  expect(screen.getByLabelText(/^Scenario description/)).toBeDisabled()
+  await user.click(
+    screen.getByRole('button', { name: 'Edit bill in persona expenses' }),
+  )
   expect(screen.getByRole('combobox', { name: 'Bill schedule' })).toHaveValue(
     '12',
   )
   expect(screen.queryByLabelText(/^First due day/)).toBeNull()
+  expect(screen.getByLabelText(/^Scenario description/)).toBeEnabled()
 })
 test('reopens without creating, filters personas, and preserves unsaved edits on cancelled navigation', async () => {
   const user = await open()

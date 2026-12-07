@@ -26,7 +26,6 @@ import {
   DueBillsPanel,
   type BillAction,
 } from '../../components/simulation/BillControls'
-import { formatUsd } from '../../lib/money'
 import { useSimulationMutation } from '../../state/simulationMutation'
 
 export function EmploymentPanel({
@@ -265,6 +264,7 @@ export function EmploymentPanel({
         ) : snapshot?.state ? (
           <EmploymentGame
             runId={snapshot.run.id}
+            unpaidBills={bills?.outstandingTotal}
             loading={pending || automatic}
             recapFacts={
               snapshot.run.versionId ? (
@@ -305,18 +305,6 @@ export function EmploymentPanel({
               }}
             />
           )
-        )}
-        {state?.stage === 'complete' && bills && (
-          <section aria-label="Unpaid obligations at completion">
-            <h2>Unpaid obligations</h2>
-            <p>{formatUsd(bills.outstandingTotal)}, including late fees.</p>
-            {bills.outstandingTotal > 0 && (
-              <p>
-                These bills remain unpaid. Further consequences could occur
-                beyond this month.
-              </p>
-            )}
-          </section>
         )}
       </fieldset>
       {popup && (

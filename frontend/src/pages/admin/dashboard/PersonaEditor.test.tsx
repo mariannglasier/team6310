@@ -9,7 +9,6 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { ScenarioWorkspace } from './ScenarioWorkspace'
 import * as cms from '../../../services/cms'
-import { personaIllustrations } from '../../../components/simulation/avatars'
 vi.mock('../../../services/cms')
 const edition = {
   versionId: 'source',
@@ -321,18 +320,14 @@ test('unchanged legacy blank description and invalid legacy amount are omitted r
   expect(screen.getByLabelText(/^Starting balance/)).toHaveValue('-2.005')
 })
 
-test('existing persona avatar mapping replaces the monogram without presentation configuration', async () => {
+test('leaves persona artwork blank when there is no uploaded image', async () => {
   vi.mocked(cms.readCmsDraft).mockResolvedValue({
     ...content,
     personas: [{ ...legacy, name: 'Alex' }],
   })
   const user = await open()
   await user.click(screen.getByRole('button', { name: /^Alex Starting/ }))
-  const icon = document.querySelector('.cms-persona-avatar img')
-  expect(icon).toHaveClass('persona-avatar--alex')
-  expect(icon?.getAttribute('src')).toBe(
-    `${personaIllustrations.alex.src}#profile`,
-  )
+  expect(document.querySelector('.cms-persona-avatar img')).toBeNull()
   expect(
     screen.queryByRole('button', { name: 'Back to persona library' }),
   ).toBeNull()

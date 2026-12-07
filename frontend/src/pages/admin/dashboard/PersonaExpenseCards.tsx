@@ -1,3 +1,4 @@
+import { Button } from '../../../components/ui/Button'
 import { FieldInfo } from '../../../components/ui/FieldInfo'
 import { DeleteControl } from '../../../components/ui/DeleteControl'
 import { TextField, SelectField } from '../../../components/ui/FormFields'
@@ -18,6 +19,7 @@ export function PersonaExpenseCards({
   expenses,
   billDays = [],
   focusExpense,
+  onEditBillRecap,
   onChange,
   onRemove,
   linked,
@@ -26,6 +28,7 @@ export function PersonaExpenseCards({
   numerical?: NumericalControls
   expenses: CmsExpenseInput[]
   billDays?: number[]
+  onEditBillRecap?: (expenseId: string) => void
   focusExpense?: string
   onChange: (expenses: CmsExpenseInput[]) => void
   onRemove: (expense: CmsExpenseInput) => void
@@ -234,10 +237,20 @@ export function PersonaExpenseCards({
                   </p>
                 )}
                 {expense.expense_id && linked.has(expense.expense_id) && (
-                  <p className="admin-muted">
-                    Linked to a bill recap. The reference is preserved; this
-                    expense cannot be removed while linked.
-                  </p>
+                  <>
+                    {onEditBillRecap && (
+                      <Button
+                        variant="secondary"
+                        onClick={() => onEditBillRecap(key)}
+                      >
+                        Edit linked bill recap
+                      </Button>
+                    )}
+                    <p className="admin-muted">
+                      Linked to a bill recap. The reference is preserved; this
+                      expense cannot be removed while linked.
+                    </p>
+                  </>
                 )}
               </div>
             </details>

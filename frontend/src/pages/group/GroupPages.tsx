@@ -1,3 +1,5 @@
+import { SignedInParticipantError } from '../../services/participantSession'
+import { EmploymentLetter } from '../../components/simulation/EmploymentLetter'
 import { ConsequenceDialog } from '../../components/simulation/ConsequenceDialog'
 import {
   useCallback,
@@ -60,7 +62,7 @@ import {
   GroupOverdueBills,
   GroupUpcomingExpenses,
 } from './GroupBills'
-import { countVotes, formatVoteTally } from './voteTally'
+import { countVotes, formatVoteTally, voteFill } from './voteTally'
 
 const weeklyPay = (value: number | string) =>
   new Intl.NumberFormat('en-US', {
@@ -150,6 +152,17 @@ function GroupScenarioFacts({ session }: { session: GroupSession }) {
   )
 }
 
+function VoteProgress({ session }: { session: GroupSession }) {
+  const votes = session.activeBill?.voteCount ?? session.voteCount
+  return session.participantCount > 0 && votes >= session.participantCount ? (
+    <strong className="group-everyone-voted">Everyone has voted</strong>
+  ) : (
+    <span>
+      {votes}/{session.participantCount} voted
+    </span>
+  )
+}
+
 function VotingCountdown({ session }: { session: GroupSession }) {
   const deadline = session.roundDeadline
   if (session.roundState !== 'voting' || !deadline) return null
@@ -221,6 +234,11 @@ function GroupJobBoard({
             <JobPosting
               key={job.jobId}
               title={job.title}
+              resultStyle={
+                session.roundState === 'results'
+                  ? voteFill(job.voteCount ?? 0, session.voteCount)
+                  : undefined
+              }
               description={job.description}
               hoursPerWeek={job.hoursPerWeek}
               weeklyPay={weeklyPay(job.weeklyGrossIncome)}
@@ -270,7 +288,16 @@ function GroupEmploymentOptions({
       {session.employmentOptions?.map((option) => (
         <button
           type="button"
-          className="employment-choice"
+          className={
+            session.roundState === 'results'
+              ? 'employment-choice group-vote-fill'
+              : 'employment-choice'
+          }
+          style={
+            session.roundState === 'results'
+              ? voteFill(option.voteCount ?? 0, session.voteCount)
+              : undefined
+          }
           key={option.optionId}
           aria-pressed={session.selectedEmploymentOption === option.optionId}
           disabled={!onVote || !session.acceptingVotes || busy}
@@ -315,19 +342,25 @@ function GroupEmploymentRound({
   onJobVote?: (jobId: string) => void
   onEmploymentVote?: (optionId: string) => void
 }) {
+  const winningJob = session.jobs?.find(
+    (job) => job.jobId === session.winningJobId,
+  )
   if (session.employmentStage === 'interview-result') {
     return (
-      <div className="employment-result" role="status">
-        <h1 id="page-heading">
-          {session.interviewHired
-            ? 'The group got the job.'
-            : 'The interview did not lead to an offer.'}
-        </h1>
-        <p>
-          {session.interviewHired
-            ? 'The household is ready to begin earning the selected job’s weekly pay.'
-            : 'The group will vote on a different opportunity for the follow-up interview.'}
-        </p>
+      <div className="decision-summary decision-summary--saved employment-outcome">
+        <div className="decision-summary__story">
+          <h1 id="page-heading">
+            {session.interviewHired
+              ? 'The group got the job.'
+              : 'The interview did not lead to an offer.'}
+          </h1>
+        </div>
+        <EmploymentLetter
+          kind={session.interviewHired ? 'offer' : 'rejection'}
+          job={winningJob?.title ?? session.employmentJobTitle ?? undefined}
+          persona={session.sharedHouseholdName}
+          weeklyPay={weeklyPay(session.weeklyIncome)}
+        />
       </div>
     )
   }
@@ -344,18 +377,65 @@ function GroupEmploymentRound({
       </>
     )
   }
+
   if (session.roundType === 'clothing') {
+    const job = winningJob?.title ?? session.employmentJobTitle
     return (
       <>
-        <h1 id="page-heading">What will the household wear?</h1>
-        <p className="group-lead">
-          Vote on the shared clothing decision before the interview.
-        </p>
-        <GroupEmploymentOptions
-          session={session}
-          busy={busy}
-          onVote={onEmploymentVote}
+        <DecisionRecap
+          headingId="page-heading"
+          title="What will the household wear?"
+          description={
+            job
+              ? `Your household has an interview for the ${job} job today. Vote for an outfit.`
+              : 'Your household has an interview today. Vote for an outfit.'
+          }
+          day={session.currentDay}
         />
+        <div className="scenario-choice-controls">
+          <RadioGroup
+            label={onEmploymentVote ? 'Your vote' : 'Group decision'}
+            name="group-interview-clothing"
+            value={session.selectedEmploymentOption}
+            disabled={!onEmploymentVote || !session.acceptingVotes || busy}
+            onChange={(value) => onEmploymentVote?.(value)}
+            options={(session.employmentOptions ?? []).map((option) => {
+              const revealed = session.roundState === 'results'
+              const details =
+                option.optionId === 'cac'
+                  ? 'Get professional clothing through CAC at no cost.'
+                  : option.optionId === 'owned'
+                    ? 'Wear the professional clothes the household already has.'
+                    : Number(option.cost ?? 0) > 0
+                      ? `Pay ${weeklyPay(option.cost ?? 0)} for an interview outfit.`
+                      : 'Wear clothes the household already owns at no cost.'
+              return {
+                value: option.optionId,
+                label:
+                  option.optionId === 'cac'
+                    ? cacInterviewClothingLabel
+                    : option.text,
+                description: (
+                  <>
+                    {details}
+                    {revealed && (
+                      <span className="group-choice-tally">
+                        {formatVoteTally(
+                          option.voteCount ?? 0,
+                          session.voteCount,
+                        )}
+                      </span>
+                    )}
+                  </>
+                ),
+                className: revealed ? 'group-vote-fill' : undefined,
+                style: revealed
+                  ? voteFill(option.voteCount ?? 0, session.voteCount)
+                  : undefined,
+              }
+            })}
+          />
+        </div>
       </>
     )
   }
@@ -366,9 +446,26 @@ function GroupEmploymentRound({
           ? 'Find your next opportunity.'
           : 'Apply for a different opportunity.'}
       </h1>
-      <p className="group-lead">
-        Participants vote on which job the household should apply for.
-      </p>
+      {session.roundState !== 'results' && (
+        <p className="group-lead">
+          Your household is looking for work. Review the hours, pay, and
+          requirements, then vote for a job to apply for.
+        </p>
+      )}
+
+      {session.roundState === 'results' && winningJob && (
+        <div className="decision-summary decision-summary--saved employment-outcome">
+          <div className="decision-summary__story">
+            <h2>The group chose {winningJob.title}.</h2>
+          </div>
+          <EmploymentLetter
+            kind="invitation"
+            job={winningJob.title}
+            persona={session.sharedHouseholdName}
+            day={session.employmentAttempt === 1 ? 2 : 3}
+          />
+        </div>
+      )}
       <GroupJobBoard session={session} busy={busy} onVote={onJobVote} />
     </>
   )
@@ -420,6 +517,12 @@ function GroupScenarioRound({
           options={question.choices.map((choice) => ({
             value: choice.choiceId,
             label: choice.text,
+            className:
+              choice.voteCount !== null ? 'group-vote-fill' : undefined,
+            style:
+              choice.voteCount !== null
+                ? voteFill(choice.voteCount, session.voteCount)
+                : undefined,
             description: (
               <>
                 <GroupChoicePrice
@@ -503,11 +606,7 @@ function GroupScenarioShell({
                       avatarTone(session.sharedHouseholdName),
                   }}
                 >
-                  <PersonaAvatar
-                    name={session.sharedHouseholdName}
-                    imagePath={appearance?.imagePath}
-                    variant="profile"
-                  />
+                  <PersonaAvatar imagePath={appearance?.imagePath} />
                 </div>
               )}
               <h2>{session.sharedHouseholdName ?? 'Group session'}</h2>
@@ -557,7 +656,9 @@ function GroupScenarioShell({
                 />
               </div>
             )}
-            <span>Weekly pay: {weeklyPay(session.weeklyIncome)}</span>
+            <span className="group-weekly-pay">
+              Weekly pay: {weeklyPay(session.weeklyIncome)}
+            </span>
             {session.cacSupportEnabled && <span>Playing with CAC support</span>}
             <FinanceTotals
               starting={groupMoney(session.startingBalance)}
@@ -594,8 +695,7 @@ function GroupScenarioShell({
               <div>
                 <dt>Votes received</dt>
                 <dd>
-                  {session.activeBill?.voteCount ?? session.voteCount}/
-                  {session.participantCount}
+                  <VoteProgress session={session} />
                 </dd>
               </div>
             </dl>
@@ -618,6 +718,9 @@ async function closeHostedSession(sessionId: string) {
     throw new Error('Unable to end the session. Please retry.')
   return closed
 }
+
+const hostSignOutMessage =
+  'You are signed in with an admin account. Log out to host a group session.'
 
 export function HostPage() {
   const navigate = useNavigate()
@@ -683,8 +786,13 @@ export function HostPage() {
           setSession(value)
         }
       })
-      .catch(() => {
-        if (active) setError('Unable to restore your session. Please retry.')
+      .catch((cause) => {
+        if (active)
+          setError(
+            cause instanceof SignedInParticipantError
+              ? hostSignOutMessage
+              : 'Unable to restore your session. Please retry.',
+          )
       })
       .finally(() => {
         if (active) setBusy(false)
@@ -711,9 +819,11 @@ export function HostPage() {
         setSession(await groupSessionService.create(duration, cacSupport))
     } catch (cause) {
       setError(
-        cause instanceof Error
-          ? cause.message
-          : 'Unable to load session. Please retry.',
+        cause instanceof SignedInParticipantError
+          ? hostSignOutMessage
+          : cause instanceof Error
+            ? cause.message
+            : 'Unable to load session. Please retry.',
       )
     } finally {
       setBusy(false)
@@ -944,9 +1054,7 @@ export function HostPage() {
           aria-labelledby="page-heading"
         >
           <span className="group-badge">
-            Host · {session.joinCode} ·{' '}
-            {session.activeBill?.voteCount ?? session.voteCount}/
-            {session.participantCount} voted
+            Host · {session.joinCode} · <VoteProgress session={session} />
           </span>
           {stale && <GroupConnectionNotice />}
           {
@@ -1202,7 +1310,11 @@ export function HostPage() {
             >
               <h2>Household vote</h2>
               {session.householdVotes.map((household) => (
-                <p key={household.householdId}>
+                <p
+                  key={household.householdId}
+                  className="group-vote-fill"
+                  style={voteFill(household.voteCount, householdVoteTotal)}
+                >
                   <span>{household.householdName}</span>
                   <strong>
                     {formatVoteTally(household.voteCount, householdVoteTotal)}
@@ -1677,15 +1789,6 @@ export function JoinPage() {
   return (
     <section className="group-page" aria-labelledby="page-heading">
       <div className="group-entry-grid">
-        <aside className="group-entry-side" aria-labelledby="shared-heading">
-          <p className="group-kicker">A shared experience</p>
-          <h2 id="shared-heading">
-            Different choices.
-            <br />
-            Room to reflect.
-          </h2>
-          <p>Explore a month of decisions together.</p>
-        </aside>
         <div className="group-card group-card--join">
           <span className="group-emblem" aria-hidden="true">
             ✦
@@ -1753,16 +1856,15 @@ export function JoinPage() {
           <h2 id="join-before-heading">Before you begin</h2>
           <ol className="group-steps">
             <li>
-              <strong>Bring people together</strong>
-              <p>Use the code shared by your facilitator.</p>
+              <strong>Use the code shared by your facilitator.</strong>
             </li>
             <li>
-              <strong>Choose a perspective</strong>
-              <p>Vote for the household the group will play.</p>
+              <strong>Vote for the household the group will play.</strong>
             </li>
             <li>
-              <strong>Make space to reflect</strong>
-              <p>Your facilitator guides the group after each outcome.</p>
+              <strong>
+                Your facilitator guides the group after each outcome.
+              </strong>
             </li>
           </ol>
         </aside>

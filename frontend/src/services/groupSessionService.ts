@@ -37,6 +37,7 @@ export interface GroupSession {
   totalDayCount: 30
   selectedJobId: string | null
   winningJobId: string | null
+  employmentJobTitle?: string | null
   jobs: GroupJob[] | null
   cacSupportEnabled: boolean
   sharedHouseholdId: string | null
@@ -92,6 +93,7 @@ export interface GroupScenarioReceipt {
   outcome: string | null
 }
 export interface GroupBill {
+  description?: string | null
   billId: string
   name: string
   dueDay: number
@@ -101,6 +103,7 @@ export interface GroupBill {
 }
 export type BillChoice = 'pay' | 'ignore' | 'cac'
 export interface GroupBillReceipt {
+  balanceAfter?: number | string | null
   billId: string
   name: string
   paid: boolean
@@ -285,6 +288,7 @@ async function request(
     currentDay: data.currentDay ?? data.currentQuestionNumber ?? 0,
     totalDayCount: 30,
     selectedJobId: data.selectedJobId ?? null,
+    employmentJobTitle: data.employmentJobTitle ?? null,
     winningJobId: data.winningJobId ?? null,
     jobs: data.jobs ?? null,
     cacSupportEnabled: data.cacSupportEnabled ?? false,

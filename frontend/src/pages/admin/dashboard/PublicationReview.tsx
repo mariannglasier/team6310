@@ -48,7 +48,6 @@ export function PublicationReview({
   const [name, setName] = useState('')
   const [recoverPending, setRecoverPending] = useState(false)
   const [recoverRequest, setRecoverRequest] = useState<string | null>(null)
-  const billDays = content.bill_days ?? []
   async function review() {
     setError('')
     const loaded = await preflightCmsPublication(content.workspace.version_id)
@@ -92,45 +91,6 @@ export function PublicationReview({
               <p>
                 Edition {report.version_number} · Revision {report.revision}
               </p>
-              {billDays.length > 0 &&
-                report.revision === content.workspace.revision && (
-                  <section aria-label="Edition bill schedule">
-                    <h4>Bill days</h4>
-                    <p>{billDays.map((day) => 'Day ' + day).join(', ')}</p>
-                    <ul>
-                      {content.personas.map((persona) => {
-                        const expenses =
-                          content.expenses?.filter(
-                            (expense) =>
-                              expense.persona_id === persona.persona_id,
-                          ) ?? []
-                        const scheduled = expenses.filter(
-                          (expense) => expense.scheduled_bill_day != null,
-                        )
-                        return (
-                          <li key={persona.persona_id}>
-                            <strong>{persona.name}</strong>
-                            <div>
-                              {billDays.length - scheduled.length} open slots,{' '}
-                              {expenses.length - scheduled.length} eligible for
-                              random draw
-                            </div>
-                            {scheduled.length > 0 && (
-                              <ul>
-                                {scheduled.map((expense) => (
-                                  <li key={expense.expense_id}>
-                                    Day {expense.scheduled_bill_day}{' '}
-                                    {expense.name}
-                                  </li>
-                                ))}
-                              </ul>
-                            )}
-                          </li>
-                        )
-                      })}
-                    </ul>
-                  </section>
-                )}
               {error && <p role="alert">{error}</p>}
               {report.revision !== content.workspace.revision && (
                 <p role="alert">

@@ -63,7 +63,7 @@
   margin: 0 0 18px;
 }
 .decision-summary__outcome {
-  font-weight: 500;
+  font-weight: normal;
 }
 .decision-summary__change {
   display: flex;

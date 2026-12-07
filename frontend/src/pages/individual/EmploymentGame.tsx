@@ -1,4 +1,6 @@
+import { EmploymentLetter } from '../../components/simulation/EmploymentLetter'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { RadioGroup } from '../../components/ui/RadioGroup'
 import { Button } from '../../components/ui/Button'
 import { JobBoard } from '../../components/simulation/JobBoard'
 import { formatUsd } from '../../lib/money'
@@ -15,13 +17,13 @@ import { SimulationResult } from '../../components/simulation/SimulationResult'
 
 const headings = {
   board: 'Find your next opportunity.',
-  'preparation-result': 'Your preparation is complete.',
-  'application-result': 'Your application is in.',
+  'preparation-result': 'CAC preparation completed.',
+  'application-result': 'You got an interview!',
   day: 'Your household decisions.',
   interview: 'Your interview is today! What will you wear?',
   'interview-result': 'Your interview result.',
   reapply: 'A different opportunity.',
-  'reapply-result': 'Your application is in.',
+  'reapply-result': 'You got an interview!',
   income: 'Your weekly pay has arrived.',
   popup: 'Consequence',
   complete: 'You reached Day 30.',
@@ -35,6 +37,7 @@ export function EmploymentGame({
   recapFacts,
   allowPlaceholder = false,
   runId,
+  unpaidBills,
   loading = false,
 }: {
   state: Walkthrough
@@ -43,6 +46,7 @@ export function EmploymentGame({
   recapFacts?: ReactNode
   // The caller must resolve bills and real scenarios before allowing fallback.
   allowPlaceholder?: boolean
+  unpaidBills?: Walkthrough['balance']
   runId?: string
   loading?: boolean
 }) {
@@ -59,6 +63,8 @@ export function EmploymentGame({
   }, [state.stage, state.day, state.popup?.id])
   const advance = () => dispatch({ type: 'continue' })
   const target = state.jobs.find((item) => item.job.id === state.targetId)?.job
+  const invited =
+    state.stage === 'application-result' || state.stage === 'reapply-result'
   const finished = state.stage === 'complete' || state.stage === 'ended'
   const labels: Record<Clothing, string> = {
     purchase: 'Buy professional clothes',
@@ -81,17 +87,20 @@ export function EmploymentGame({
               {state.stage === 'reapply' && ' · Reapply'}
             </p>
           )}
-          <h2
-            className={
-              state.stage === 'day' || state.stage === 'income'
-                ? 'sr-only'
-                : undefined
-            }
-            ref={heading}
-            tabIndex={-1}
-          >
-            {headings[state.stage]}
-          </h2>
+          {!invited && state.stage !== 'interview' && (
+            <h2
+              id="page-heading"
+              className={
+                state.stage === 'day' || state.stage === 'income'
+                  ? 'sr-only'
+                  : undefined
+              }
+              ref={heading}
+              tabIndex={-1}
+            >
+              {headings[state.stage]}
+            </h2>
+          )}
           {(state.stage === 'board' || state.stage === 'reapply') && (
             <JobBoard
               key={state.stage}
@@ -107,8 +116,7 @@ export function EmploymentGame({
             />
           )}
           {state.stage === 'preparation-result' && (
-            <div className="employment-result">
-              <h2>CAC preparation completed</h2>
+            <div>
               <p>
                 You used resources at the CAC Empowerment Center. Return to the
                 job board to explore more opportunities.
@@ -117,28 +125,43 @@ export function EmploymentGame({
             </div>
           )}
           {state.stage === 'application-result' && (
-            <div className="employment-result">
-              <h2>You got an interview!</h2>
-              <p>
-                You received an email asking to come in-person for your
-                interview on Day 2.
-              </p>
+            <div>
+              <div className="decision-summary decision-summary--saved employment-outcome">
+                <div className="decision-summary__story">
+                  <h2 id="page-heading" tabIndex={-1} ref={heading}>
+                    {headings[state.stage]}
+                  </h2>
+                </div>
+                <EmploymentLetter
+                  kind="invitation"
+                  job={target?.title}
+                  persona={state.persona.name}
+                  day={2}
+                />
+              </div>
               {recapFacts}
               <Button className="scenario-continue" onClick={advance}>
                 Start Day 1
               </Button>
             </div>
           )}
+
           {state.stage === 'interview' && (
             <>
-              <p>
-                {state.day === 3
-                  ? 'Day 3 · Follow-up interview'
-                  : 'Day 2 · First interview'}{' '}
-                for {target?.title}. Choose an outfit to continue.
-              </p>
+              <div className="decision-summary">
+                <div className="decision-summary__story">
+                  <h2 id="page-heading" ref={heading} tabIndex={-1}>
+                    {headings.interview}
+                  </h2>
+                  <p>
+                    {target
+                      ? `You have ${state.day === 3 ? 'a follow-up' : 'an'} interview for the ${target.title} job today. Choose what to wear.`
+                      : 'Your interview is today. Choose what to wear.'}
+                  </p>
+                </div>
+              </div>
               <div
-                className="employment-choices"
+                className="scenario-choice-controls"
                 role="group"
                 aria-label="Interview clothing"
               >
@@ -152,15 +175,22 @@ export function EmploymentGame({
             </>
           )}
           {state.stage === 'interview-result' && (
-            <div className="employment-result" role="status">
-              <h2>
-                {state.hiredDay !== null
-                  ? `You got the ${target?.title} job.`
-                  : 'The interview did not lead to an offer'}
-              </h2>
-              {state.hiredDay !== null && (
-                <p>Weekly pay: {formatUsd(state.weeklyIncome)}.</p>
-              )}
+            <div role="status">
+              <div className="decision-summary decision-summary--saved employment-outcome">
+                <div className="decision-summary__story">
+                  <h2>
+                    {state.hiredDay !== null
+                      ? `You got the ${target?.title} job.`
+                      : 'The interview did not lead to an offer.'}
+                  </h2>
+                </div>
+                <EmploymentLetter
+                  kind={state.hiredDay === null ? 'rejection' : 'offer'}
+                  job={target?.title}
+                  persona={state.persona.name}
+                  weeklyPay={formatUsd(state.weeklyIncome)}
+                />
+              </div>
               {recapFacts}
               <Button className="scenario-continue" onClick={advance}>
                 {state.hiredDay === null
@@ -170,12 +200,20 @@ export function EmploymentGame({
             </div>
           )}
           {state.stage === 'reapply-result' && (
-            <div className="employment-result">
-              <h2>You got an interview!</h2>
-              <p>
-                You received an email asking you to come in-person for your
-                interview on Day 3.
-              </p>
+            <div>
+              <div className="decision-summary decision-summary--saved employment-outcome">
+                <div className="decision-summary__story">
+                  <h2 id="page-heading" tabIndex={-1} ref={heading}>
+                    {headings[state.stage]}
+                  </h2>
+                </div>
+                <EmploymentLetter
+                  kind="invitation"
+                  job={target?.title}
+                  persona={state.persona.name}
+                  day={3}
+                />
+              </div>
               {recapFacts}
               <Button className="scenario-continue" onClick={advance}>
                 Continue to Day 3
@@ -200,6 +238,7 @@ export function EmploymentGame({
               reason={state.reason}
               balance={state.balance}
               runId={runId}
+              unpaidBills={unpaidBills}
               onReplay={onReplay}
             />
           )}
@@ -219,34 +258,30 @@ function ClothingDecision({
   onSubmit: (choice: Clothing) => void
 }) {
   const [selected, select] = useState<Clothing | null>(null)
+  const options = clothingOptions(state)
   return (
-    <>
-      {clothingOptions(state).map((choice) => (
-        <button
-          type="button"
-          key={choice}
-          className="employment-choice"
-          aria-pressed={selected === choice}
-          onClick={() => {
-            select(choice)
-            onSubmit(choice)
-          }}
-        >
-          <strong>
-            {labels[choice]}
-            {selected === choice && (
-              <span className="employment-selected"> · Selected</span>
-            )}
-          </strong>
-          <span>
-            {choice === 'purchase'
-              ? formatUsd(state.clothingCost)
-              : choice === 'owned'
-                ? 'Reuse your outfit. No additional charge.'
-                : 'No cost'}
-          </span>
-        </button>
-      ))}
-    </>
+    <RadioGroup
+      label="Your decision"
+      name="interview-clothing"
+      value={selected}
+      options={options.map((choice) => ({
+        value: choice,
+        label: labels[choice],
+        description:
+          choice === 'purchase'
+            ? `Pay ${formatUsd(state.clothingCost)} for an interview outfit.`
+            : choice === 'owned'
+              ? 'Wear the professional clothes you already have.'
+              : choice === 'cac'
+                ? 'Get professional clothing through CAC at no cost.'
+                : 'Wear clothes you already own at no cost.',
+      }))}
+      onChange={(value) => {
+        const choice = options.find((option) => option === value)
+        if (!choice) return
+        select(choice)
+        onSubmit(choice)
+      }}
+    />
   )
 }

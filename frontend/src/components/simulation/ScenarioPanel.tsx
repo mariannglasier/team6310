@@ -6,7 +6,7 @@ import {
   type ScenarioRunSnapshot,
 } from '../../services/scenarioGameplay'
 import type { LoadedPlaythrough } from '../../types/playthrough'
-import { usdCents, type Scenario } from '../../types/domain'
+import type { Scenario } from '../../types/domain'
 import { RadioGroup } from '../ui/RadioGroup'
 import { Button } from '../ui/Button'
 import { formatUsd } from '../../lib/money'
@@ -179,10 +179,11 @@ export function ScenarioPanel({
                     value: choice.id,
                     label: choice.text,
                     description:
-                      choice.upfrontCost ||
-                      (choice.requiresCac && choice.balanceChange > 0)
-                        ? `Initial expense: ${formatUsd(choice.upfrontCost ?? usdCents(0))}`
-                        : `${choice.balanceChange > 0 ? '+' : ''}${formatUsd(choice.balanceChange)}`,
+                      choice.upfrontCost && choice.upfrontCost > 0
+                        ? `Initial expense: ${formatUsd(choice.upfrontCost)}`
+                        : choice.balanceChange < 0
+                          ? formatUsd(choice.balanceChange)
+                          : undefined,
                   }))}
               />
             </fieldset>

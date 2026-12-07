@@ -1,6 +1,7 @@
 import { getSupabaseClient } from './supabase'
 
 const bucket = 'persona-images'
+export const personaImageUrlTtlSeconds = 3600
 const extensions = new Map([
   ['image/png', 'png'],
   ['image/jpeg', 'jpg'],
@@ -28,7 +29,7 @@ export async function personaImageUrl(path: string) {
   const client = await getSupabaseClient()
   const { data, error } = await client.storage
     .from(bucket)
-    .createSignedUrl(path, 3600)
+    .createSignedUrl(path, personaImageUrlTtlSeconds)
   if (error) throw error
   return data.signedUrl
 }

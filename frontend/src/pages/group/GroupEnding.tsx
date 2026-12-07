@@ -11,10 +11,19 @@ import {
   type GroupDecisionReview,
   type GroupSession,
 } from '../../services/groupSessionService'
-import { countVotes, formatVoteTally } from './voteTally'
+import { countVotes, formatVoteTally, voteFill } from './voteTally'
 import { GroupChoicePrice } from './GroupChoicePrice'
-import { SimulationResultHelp } from '../../components/simulation/SimulationResult'
+import {
+  EndingFinances,
+  ResultComparisons,
+  SimulationResultHelp,
+} from '../../components/simulation/SimulationResult'
 import { AssistedReplayButton } from '../../components/simulation/AssistedReplayButton'
+
+const groupCurrency = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+})
 
 export function GroupEnding({
   session,
@@ -63,40 +72,37 @@ export function GroupEnding({
           Take a moment to look back at the choices your group made and the
           perspectives you shared.
         </p>
-        <dl className="group-ending-totals simulation-result__outcome">
-          <div>
-            <dt>Household balance</dt>
-            <dd>
-              {session.sharedBalance === null
+        <section className="group-ending-summary" aria-label="Group outcome">
+          <EndingFinances
+            balance={
+              session.sharedBalance === null
                 ? 'Unavailable'
-                : new Intl.NumberFormat('en-US', {
-                    style: 'currency',
-                    currency: 'USD',
-                  }).format(Number(session.sharedBalance))}
-            </dd>
-          </div>
-          <div>
-            <dt>Day reached</dt>
-            <dd>{session.currentDay} of 30</dd>
-          </div>
-          {session.unpaidBillTotal !== undefined && (
+                : groupCurrency.format(Number(session.sharedBalance))
+            }
+            unpaidBills={
+              session.unpaidBillTotal === undefined
+                ? undefined
+                : {
+                    amount: groupCurrency.format(
+                      Number(session.unpaidBillTotal),
+                    ),
+                    hasBalanceDue: Number(session.unpaidBillTotal) > 0,
+                  }
+            }
+          />
+          <dl className="group-ending-totals">
             <div>
-              <dt>Unpaid bills and fees</dt>
+              <dt>Day reached</dt>
+              <dd>{session.currentDay} of 30</dd>
+            </div>
+            <div>
+              <dt>CAC assistance</dt>
               <dd>
-                {new Intl.NumberFormat('en-US', {
-                  style: 'currency',
-                  currency: 'USD',
-                }).format(Number(session.unpaidBillTotal))}
+                {session.cacSupportEnabled ? 'Available' : 'Without assistance'}
               </dd>
             </div>
-          )}
-          <div>
-            <dt>CAC assistance</dt>
-            <dd>
-              {session.cacSupportEnabled ? 'Available' : 'Without assistance'}
-            </dd>
-          </div>
-        </dl>
+          </dl>
+        </section>
         <h2>Review the group’s choices</h2>
         {error ? (
           <div>
@@ -122,7 +128,11 @@ export function GroupEnding({
                 </summary>
                 <ul>
                   {decision.choices.map((choice) => (
-                    <li key={choice.choiceId}>
+                    <li
+                      key={choice.choiceId}
+                      className="group-vote-fill"
+                      style={voteFill(choice.voteCount, totalVotes)}
+                    >
                       <span>
                         {choice.text}
                         {decision.selectedChoiceId === choice.choiceId && (
@@ -208,6 +218,7 @@ export function GroupEnding({
             </>
           )}
         </div>
+        <ResultComparisons group sessionId={session.sessionId} />
         <ButtonLink to={paths.home} variant="text">
           Return home
         </ButtonLink>

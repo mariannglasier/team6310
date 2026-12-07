@@ -1,5 +1,9 @@
 import { expect, it } from 'vitest'
-import { gameplayText, scenarioDescription } from './gameplayText'
+import {
+  gameplayText,
+  scenarioDescription,
+  scenarioProse,
+} from './gameplayText'
 
 it('clarifies the lunch decision in previously published editions', () => {
   expect(
@@ -58,4 +62,11 @@ it('keeps support-only service descriptions out of regular-mode old editions', (
   ).toBe(
     'You can buy the gift you planned, choose a smaller gift, or give your time.',
   )
+})
+
+it('adds terminal punctuation to scenario prose and preserves questions and quotes', () => {
+  expect(scenarioProse('You saved some money  ')).toBe('You saved some money.')
+  expect(scenarioProse('Can you afford it?')).toBe('Can you afford it?')
+  expect(scenarioProse('They said "Thank you!"')).toBe('They said "Thank you!"')
+  expect(scenarioProse('')).toBe('')
 })

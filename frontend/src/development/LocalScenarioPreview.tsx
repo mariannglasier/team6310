@@ -106,7 +106,10 @@ export default function LocalScenarioPreview({
                       options={scenario.choices.map((item) => ({
                         value: item.id,
                         label: item.text,
-                        description: `${item.balanceChange > 0 ? '+' : ''}${formatUsd(item.balanceChange)}`,
+                        description:
+                          item.balanceChange < 0
+                            ? formatUsd(item.balanceChange)
+                            : undefined,
                       }))}
                     />
                     <Button
