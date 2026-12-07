@@ -955,6 +955,7 @@ export function ScenarioWorkspace({
                   <PopupEventEditor
                     key={`${content.workspace.version_id}:${personaSession}`}
                     content={content}
+                    numerical={numerical}
                     busy={busy || publicationPending}
                     navigate={navigate}
                     perform={perform}

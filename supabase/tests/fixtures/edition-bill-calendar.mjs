@@ -50,6 +50,8 @@ export async function exerciseBillCalendar(db, read) {
     "20261204040200",
     "20261204040300",
     "20261204040400",
+    "20261204040500",
+    "20261204040600",
     "20261205000000",
     "20261206000000",
     "20261206050000",
@@ -101,6 +103,7 @@ export async function exerciseBillCalendar(db, read) {
   );
   await db.exec(migration("20261207100000"));
   await db.exec(migration("20261207110000"));
+  await db.exec(migration("20261207200420"));
   await db.exec(migration("20261027064542"));
   await db.exec(fn("20261108020000", "public.pay_bill"));
   await db.exec(fn("20261108020000", "public.ignore_bill"));
@@ -117,4 +120,9 @@ export async function exerciseBillCalendar(db, read) {
     read("edition-bill-calendar.sql").replace(/^\\set[^\n]*\n/m, ""),
   );
   console.log("Edition bill calendar tests passed");
+  await db.exec(read("popup-cpi-publication.sql"));
+  console.log("Popup CPI publication tests passed");
+  await db.exec(migration("20261207204204"));
+  await db.exec(read("choice-cpi-backfill.sql"));
+  console.log("Scenario choice CPI backfill tests passed");
 }

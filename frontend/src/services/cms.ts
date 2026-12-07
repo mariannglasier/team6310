@@ -758,6 +758,7 @@ export const recoverCmsDraft = (
 
 export type NumericalDestination =
   | { table: 'choices'; column: 'balance_change' | 'upfront_cost' }
+  | { table: 'popup_events'; column: 'balance_change' }
   | { table: 'jobs'; column: 'median_hourly_wage' }
   | { table: 'persona_expenses'; column: 'amount' | 'late_fee_amount' }
   | { table: 'scenario_edition_prices'; column: 'clothing_cost' }
