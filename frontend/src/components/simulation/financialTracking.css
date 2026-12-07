@@ -177,6 +177,19 @@
   object-fit: contain;
   object-position: center bottom;
 }
+/* Uploaded scene photos are 16:9; keep the full frame so side figures stay visible. */
+.finance-avatar:has(.persona-avatar--custom) {
+  border-radius: 0.65rem;
+  aspect-ratio: 16 / 9;
+  max-width: min(100%, 11rem);
+}
+.finance-avatar .persona-avatar--custom {
+  object-fit: cover;
+  object-position: center center;
+}
+.finance-avatar .persona-avatar--pending {
+  background: transparent;
+}
 .finance-household h2 {
   font-size: 24px;
   font-weight: 700;
@@ -346,6 +359,11 @@
     max-width: 88px;
     aspect-ratio: 1;
   }
+  .finance-avatar:has(.persona-avatar--custom) {
+    width: 9.75rem;
+    max-width: 9.75rem;
+    aspect-ratio: 16 / 9;
+  }
   .finance-household h2 {
     font-size: 28px;
   }
@@ -425,6 +443,12 @@
     height: 48px;
     flex-shrink: 0;
     aspect-ratio: 1;
+  }
+  .finance-avatar:has(.persona-avatar--custom) {
+    width: 5.35rem;
+    height: auto;
+    max-width: none;
+    aspect-ratio: 16 / 9;
   }
   .finance-household h2 {
     font-size: var(--finance-large);

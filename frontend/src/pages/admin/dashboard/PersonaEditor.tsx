@@ -460,8 +460,10 @@ export function PersonaEditor({
                       }}
                     >
                       <PersonaAvatar
+                        name={draft.input.name}
                         imagePath={draft.persona?.image_path}
                         previewUrl={image?.url}
+                        variant="profile"
                       />
                       <span
                         className="cms-persona-upload-overlay"

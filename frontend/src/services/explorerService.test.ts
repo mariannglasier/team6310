@@ -3,6 +3,8 @@ import {
   ExplorerUnavailableError,
   loadExplorerCategories,
   loadExplorerStatistics,
+  loadPublishedCacFacts,
+  parseCacFact,
   parseCategory,
   parseStatistic,
   resetExplorerCache,
@@ -185,13 +187,67 @@ describe('loading', () => {
     )
   })
 
-  it('never sends credentials or writes: only the two read RPCs exist', async () => {
+  it('never sends credentials or writes: only the three read RPCs exist', async () => {
     const rpc = clientReturning([])
     await loadExplorerCategories()
     await loadExplorerStatistics('food')
+    await loadPublishedCacFacts()
     expect(rpc.mock.calls.map((call) => call[0]).sort()).toEqual([
       'get_explorer_categories',
       'get_explorer_category_statistics',
+      'get_published_cac_facts',
     ])
+  })
+})
+
+const cacRow = {
+  service_key: 'mini_market',
+  fact_key: 'households_served_by_the_cac_mini_market',
+  fact_title: 'households served by the CAC Mini-Market',
+  reporting_year: 2025,
+  value: '2995',
+  unit: 'Number',
+}
+
+describe('published CAC facts', () => {
+  it('maps a row, accepting numeric text', () => {
+    expect(parseCacFact(cacRow)).toEqual({
+      serviceKey: 'mini_market',
+      factKey: 'households_served_by_the_cac_mini_market',
+      title: 'households served by the CAC Mini-Market',
+      year: 2025,
+      value: 2995,
+      unit: 'Number',
+    })
+  })
+
+  it.each([
+    ['an unknown unit', { unit: 'Gallons' }],
+    ['a negative value', { value: -1 }],
+    ['a non-numeric value', { value: 'lots' }],
+    ['a fractional year', { reporting_year: 2025.5 }],
+    ['a missing title', { fact_title: '' }],
+    ['an invalid key', { service_key: 'Mini Market' }],
+  ])('rejects %s', (_name, overrides) => {
+    expect(() => parseCacFact({ ...cacRow, ...overrides })).toThrow()
+  })
+
+  it('loads through the public RPC and caches the result', async () => {
+    const rpc = clientReturning([cacRow])
+    expect(await loadPublishedCacFacts()).toHaveLength(1)
+    await loadPublishedCacFacts()
+    expect(rpc).toHaveBeenCalledTimes(1)
+    expect(rpc).toHaveBeenCalledWith('get_published_cac_facts', undefined)
+  })
+
+  it('reports an unavailable error for a failure or a malformed row', async () => {
+    clientReturning(null, { message: 'permission denied' })
+    await expect(loadPublishedCacFacts()).rejects.toBeInstanceOf(
+      ExplorerUnavailableError,
+    )
+    clientReturning([{ ...cacRow, unit: 'Gallons' }])
+    await expect(loadPublishedCacFacts()).rejects.toBeInstanceOf(
+      ExplorerUnavailableError,
+    )
   })
 })

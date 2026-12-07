@@ -622,7 +622,11 @@ function GroupScenarioShell({
                       avatarTone(session.sharedHouseholdName),
                   }}
                 >
-                  <PersonaAvatar imagePath={appearance?.imagePath} />
+                  <PersonaAvatar
+                    name={session.sharedHouseholdName}
+                    imagePath={appearance?.imagePath}
+                    variant="profile"
+                  />
                 </div>
               )}
               <h2>{session.sharedHouseholdName ?? 'Group session'}</h2>

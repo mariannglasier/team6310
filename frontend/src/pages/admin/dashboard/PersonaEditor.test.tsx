@@ -9,6 +9,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { ScenarioWorkspace } from './ScenarioWorkspace'
 import * as cms from '../../../services/cms'
+import { personaIllustrations } from '../../../components/simulation/avatars'
 vi.mock('../../../services/cms')
 const edition = {
   versionId: 'source',
@@ -320,14 +321,18 @@ test('unchanged legacy blank description and invalid legacy amount are omitted r
   expect(screen.getByLabelText(/^Starting balance/)).toHaveValue('-2.005')
 })
 
-test('leaves persona artwork blank when there is no uploaded image', async () => {
+test('existing persona avatar mapping replaces the monogram without presentation configuration', async () => {
   vi.mocked(cms.readCmsDraft).mockResolvedValue({
     ...content,
     personas: [{ ...legacy, name: 'Alex' }],
   })
   const user = await open()
   await user.click(screen.getByRole('button', { name: /^Alex Starting/ }))
-  expect(document.querySelector('.cms-persona-avatar img')).toBeNull()
+  const icon = document.querySelector('.cms-persona-avatar img')
+  expect(icon).toHaveClass('persona-avatar--alex')
+  expect(icon?.getAttribute('src')).toBe(
+    `${personaIllustrations.alex.src}#profile`,
+  )
   expect(
     screen.queryByRole('button', { name: 'Back to persona library' }),
   ).toBeNull()
@@ -589,10 +594,9 @@ test('stages the image and tone and saves them together with the persona draft',
     const color = screen.getByLabelText('Background color')
     fireEvent.input(color, { target: { value: '#224466' } })
     expect(color).toHaveValue('#224466')
-    expect(document.querySelector('.cms-persona-avatar img')).toHaveAttribute(
-      'src',
-      'blob:preview',
-    )
+    const preview = document.querySelector('.cms-persona-avatar img')
+    expect(preview).toHaveAttribute('src', 'blob:preview')
+    expect(preview).toHaveClass('persona-avatar--custom')
     expect(upload).not.toHaveBeenCalled()
     expect(cms.saveCmsPersona).not.toHaveBeenCalled()
 

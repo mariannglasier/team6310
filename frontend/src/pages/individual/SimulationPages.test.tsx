@@ -100,10 +100,16 @@ it('shows approved households with no default selection and no jobs, without sta
   expect(screen.queryByRole('radio')).toBeNull()
 })
 
-it('leaves the household artwork blank without a Supabase image', async () => {
+it('renders an illustrated avatar for each household', async () => {
   const { container } = renderPage()
   await screen.findByRole('button', { name: 'Choose Alex' })
-  expect(container.querySelector('.persona-avatar')).toBeNull()
+  for (const key of ['alex', 'jordan', 'patricia', 'sofia'])
+    expect(container.querySelector(`.persona-avatar--${key}`)).not.toBeNull()
+  expect(container.querySelector('.persona-avatar--generic')).toBeNull()
+  // Decorative artwork is hidden from assistive technology.
+  expect(
+    container.querySelector('.persona-avatar')?.getAttribute('aria-hidden'),
+  ).toBe('true')
 })
 
 it('keeps Continue disabled until a household is chosen, then opens Review without a support step', async () => {

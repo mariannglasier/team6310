@@ -6,10 +6,11 @@ import {
 import { categories, type CategoryContent } from './dataExplorerContent'
 
 /**
- * Category names and descriptions come from the database when it is
- * reachable, so staff-approved wording wins. Each scene stays tied to its
- * topic, and the static copy is the fallback, so the page never blocks on the
- * database. Unknown or unpublished database categories are ignored.
+ * Category descriptions come from the database when it is reachable, so
+ * staff-approved wording wins. Long category titles are kept on the model but
+ * are not shown above the scene. Each scene stays tied to its topic, and the
+ * static copy is the fallback, so the page never blocks on the database.
+ * Unknown or unpublished database categories are ignored.
  */
 export function mergeCategories(
   published: readonly ExplorerCategorySummary[],

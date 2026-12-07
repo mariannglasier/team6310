@@ -959,6 +959,10 @@ button.admin-stat:hover {
   overflow: hidden;
   border-radius: 0.5rem;
 }
+.cms-persona-avatar:has(.persona-avatar--custom) {
+  width: 10.5rem;
+  height: 6rem;
+}
 
 .cms-persona-avatar input {
   position: absolute;
@@ -1008,6 +1012,13 @@ button.admin-stat:hover {
   height: 100%;
   object-fit: contain;
   object-position: center bottom;
+}
+.cms-persona-avatar .persona-avatar--custom {
+  object-fit: cover;
+  object-position: center center;
+}
+.cms-persona-avatar .persona-avatar--pending {
+  background: transparent;
 }
 .cms-expenses {
   display: grid;
