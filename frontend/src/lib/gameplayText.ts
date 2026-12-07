@@ -36,6 +36,13 @@ export function gameplayText(value: string): string {
     )
 }
 
+export function scenarioProse(value: string): string {
+  const text = value.trim()
+  return !text || /[.!?\u2026]["'\u2019\u201d)\]]*$/.test(text)
+    ? text
+    : text + '.'
+}
+
 export function scenarioDescription(
   value: string,
   supportEnabled: boolean,

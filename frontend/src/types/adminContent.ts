@@ -39,6 +39,7 @@ export interface AdminPersonaExpense {
   readonly amount: UsdCents | null
   readonly firstDueDay: number | null
   readonly repeatIntervalDays: number | null
+  readonly scheduledBillDay?: number | null
   readonly lateFee: UsdCents | null
 }
 
@@ -137,6 +138,12 @@ export interface AdminContent {
   readonly categories: readonly AdminCategory[]
   readonly personas: readonly AdminPersona[]
   readonly personaExpenses: readonly AdminPersonaExpense[]
+  readonly editionBillDays?: readonly { versionId: string; day: number }[]
+  readonly scenarioBillLinks?: readonly {
+    versionId: string
+    scenarioId: string
+    expenseId: string
+  }[]
   readonly scenarios: readonly AdminScenario[]
   readonly choices: readonly AdminChoice[]
   readonly supportEffects: readonly AdminSupportEffect[]

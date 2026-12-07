@@ -306,7 +306,7 @@ it('shows a real scenario instead of the fallback once an empty bill schedule is
   expect(screen.queryByRole('button', { name: 'Next' })).toBeNull()
 })
 
-it('keeps the scenario description mounted while committed finances and secondary facts load independently', async () => {
+it('replaces the description with the result while committed finances and facts load independently', async () => {
   const payment = deferred<ScenarioRunSnapshot>()
   const financial = deferred<BillSnapshot>()
   const facts = deferred<ScenarioFact[]>()
@@ -315,6 +315,8 @@ it('keeps the scenario description mounted while committed finances and secondar
   show()
   const description = await screen.findByText(localScenario.description)
   const panel = screen.getByRole('region', { name: 'Ordinary scenario' })
+  const choices = description.closest('.scenario-enter')
+  expect(choices).not.toBeNull()
   expect(loadScenarioFacts).not.toHaveBeenCalled()
   await userEvent.click(
     screen.getByRole('button', { name: /Receive assistance/ }),
@@ -336,7 +338,10 @@ it('keeps the scenario description mounted while committed finances and secondar
     }),
   )
   await waitFor(() => expect(loadScenarioFacts).toHaveBeenCalledOnce())
-  expect(screen.getByText(localScenario.description)).toBe(description)
+  expect(description).not.toBeInTheDocument()
+  const result = screen.getByText('Committed result.')
+  expect(result).toBeVisible()
+  expect(result.closest('.scenario-enter')).not.toBe(choices)
   expect(screen.getByRole('region', { name: 'Ordinary scenario' })).toBe(panel)
   expect(screen.queryByText('Loading…')).toBeNull()
   expect(
@@ -353,7 +358,8 @@ it('keeps the scenario description mounted while committed finances and secondar
       screen.getByRole('button', { name: 'Continue to next day' }),
     ).toBeEnabled(),
   )
-  expect(screen.getByText(localScenario.description)).toBe(description)
+  expect(description).not.toBeInTheDocument()
+  expect(screen.getByText('Committed result.')).toBeVisible()
   expect(screen.queryByText('About this decision')).toBeNull()
   await act(async () =>
     facts.resolve([
@@ -367,7 +373,8 @@ it('keeps the scenario description mounted while committed finances and secondar
     ]),
   )
   expect(await screen.findByText('Additional decision context')).toBeVisible()
-  expect(screen.getByText(localScenario.description)).toBe(description)
+  expect(description).not.toBeInTheDocument()
+  expect(screen.getByText('Committed result.')).toBeVisible()
   expect(loadScenario).toHaveBeenCalledOnce()
   expect(restoreScenario).toHaveBeenCalledOnce()
   expect(submitScenario).toHaveBeenCalledOnce()

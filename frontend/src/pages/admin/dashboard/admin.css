@@ -1448,3 +1448,25 @@ button.admin-stat:hover {
   padding-left: 1.25rem;
   overflow-y: auto;
 }
+
+.cms-choice-popup-reference {
+  grid-column: 1 / -1;
+  margin-block: 0.5rem 0;
+}
+.cms-create-draft .ui-dialog__actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.cms-scenario-image {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+}
+.cms-scenario-image__preview {
+  width: min(100%, 14rem);
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  object-position: center;
+  border-radius: 0.875rem;
+}

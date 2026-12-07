@@ -46,20 +46,7 @@ export function LandingPage() {
       <div className="landing-hero">
         <div className="landing-hero__copy">
           <PageSection title={copy.headline} eyebrow={copy.eyebrow}>
-            <p className="landing-introduction">{copy.introduction}</p>
             <p className="landing-context">{copy.context}</p>
-            <div
-              className="landing-actions"
-              aria-label="Explore the simulation and CAC"
-            >
-              <ButtonLink to={paths.individual} variant="primary">
-                Start simulation <span aria-hidden="true">→</span>
-              </ButtonLink>
-              <ButtonLink to={paths.join}>Join a group</ButtonLink>
-            </div>
-            <Link className="landing-host-link" to={`${paths.host}?new=1`}>
-              Host a group
-            </Link>
           </PageSection>
         </div>
         <div className="landing-photo">
@@ -98,6 +85,20 @@ export function LandingPage() {
           ))}
         </div>
       </section>
+      <div
+        className="landing-actions"
+        aria-label="Explore the simulation and CAC"
+      >
+        <ButtonLink to={paths.individual} variant="primary">
+          Start simulation <span aria-hidden="true">→</span>
+        </ButtonLink>
+        <ButtonLink to={paths.join}>Join a group</ButtonLink>
+      </div>
+      <div className="landing-host-action">
+        <Link className="landing-host-link" to={`${paths.host}?new=1`}>
+          Host a group
+        </Link>
+      </div>
     </div>
   )
 }

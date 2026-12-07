@@ -1,3 +1,4 @@
+import { ScenarioLoading } from './ScenarioLoading'
 import { useEffect, useRef, useState } from 'react'
 import { loadScenario } from '../../services/scenarioContent'
 import {
@@ -6,7 +7,7 @@ import {
   type ScenarioRunSnapshot,
 } from '../../services/scenarioGameplay'
 import type { LoadedPlaythrough } from '../../types/playthrough'
-import { usdCents, type Scenario } from '../../types/domain'
+import type { Scenario } from '../../types/domain'
 import { RadioGroup } from '../ui/RadioGroup'
 import { Button } from '../ui/Button'
 import { formatUsd } from '../../lib/money'
@@ -111,22 +112,25 @@ export function ScenarioPanel({
     }
   }
   return (
-    <section className="employment-game" aria-label="Ordinary scenario">
+    <section className="scenario-panel" aria-label="Ordinary scenario">
       {error && <p role="alert">{error}</p>}
       {uncertain && (
         <Button disabled={pending} onClick={() => void reconcile()}>
           Reload saved decision
         </Button>
       )}
-      {!scenario && !error && (
-        <p className="scenario-loading" role="status">
-          Loading…
-        </p>
-      )}
+      {!scenario && !error && <ScenarioLoading />}
       {scenario && (
-        <>
+        <div
+          className="scenario-enter"
+          key={saved?.decision ? 'recap' : 'choice'}
+        >
           <DecisionRecap
             title={scenario.title}
+            imageSource={{
+              scenarioId: scenario.id,
+              versionId: scenario.versionId,
+            }}
             description={scenarioDescription(
               scenario.description,
               run.supportEnabled === true,
@@ -179,10 +183,11 @@ export function ScenarioPanel({
                     value: choice.id,
                     label: choice.text,
                     description:
-                      choice.upfrontCost ||
-                      (choice.requiresCac && choice.balanceChange > 0)
-                        ? `Initial expense: ${formatUsd(choice.upfrontCost ?? usdCents(0))}`
-                        : `${choice.balanceChange > 0 ? '+' : ''}${formatUsd(choice.balanceChange)}`,
+                      choice.upfrontCost && choice.upfrontCost > 0
+                        ? `Initial expense: ${formatUsd(choice.upfrontCost)}`
+                        : choice.balanceChange < 0
+                          ? formatUsd(choice.balanceChange)
+                          : undefined,
                   }))}
               />
             </fieldset>
@@ -203,7 +208,7 @@ export function ScenarioPanel({
               </div>
             </>
           )}
-        </>
+        </div>
       )}
     </section>
   )

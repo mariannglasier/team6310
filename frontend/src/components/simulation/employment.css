@@ -2,6 +2,7 @@
   width: 100%;
   min-width: 0;
 }
+.scenario-enter,
 .employment-game,
 .employment-intro {
   animation: scenario-enter 260ms ease-out both;
@@ -17,6 +18,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .scenario-enter,
   .employment-game,
   .employment-intro {
     animation: none;
@@ -200,6 +202,11 @@
   font-weight: 400;
   color: var(--text-muted);
 }
+.scenario-loading--pending {
+  margin: 0;
+  padding: 2rem 1rem;
+  text-align: center;
+}
 .bill-decision + .bill-decision {
   margin-top: 2rem;
   padding-top: 1.5rem;
@@ -376,5 +383,84 @@
   .employment-posting__status {
     font-size: 10px;
     letter-spacing: 0.04em;
+  }
+}
+
+.employment-letter {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #c7d1df;
+  border-radius: 0.65rem;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(37 60 92 / 12%);
+  overflow-wrap: anywhere;
+}
+
+.employment-letter__toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.65rem 0.9rem;
+  border-bottom: 1px solid #c7d1df;
+  background: #e6edf7;
+  color: #2e445e;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.employment-letter__window-controls {
+  display: flex;
+  gap: 0.35rem;
+  margin-left: auto;
+}
+
+.employment-letter__window-controls i {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: #879bb3;
+}
+
+.employment-letter__header,
+.employment-letter__body {
+  padding: 0.9rem clamp(0.9rem, 2.5vw, 1.5rem);
+}
+
+.employment-letter__header {
+  border-bottom: 1px solid #d9e0eb;
+  background: #f7faff;
+}
+
+.employment-letter__header h3 {
+  margin: 0 0 0.5rem;
+}
+
+.employment-letter__header dl,
+.employment-letter__header dd {
+  margin: 0;
+}
+
+.employment-letter__header dl > div {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr);
+  gap: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.employment-letter__header dt {
+  color: var(--text-muted);
+}
+
+.employment-letter__body p:first-child {
+  margin-top: 0;
+}
+
+.employment-letter__body p:last-child {
+  margin-bottom: 0;
+}
+
+@media (min-width: 701px) {
+  .employment-outcome.decision-summary--saved {
+    grid-template-columns: minmax(0, 1fr) minmax(230px, 1.4fr);
   }
 }

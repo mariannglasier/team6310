@@ -1,3 +1,4 @@
+import { loadInterviewDescription } from '../../services/scenarioContent'
 import { useReducer } from 'react'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -13,6 +14,17 @@ import { usdCents, type Persona } from '../../types/domain'
 import { employmentSnapshot } from '../../services/employmentGameplay'
 import { contentService } from '../../services/contentService'
 import hostedDocument from '../../services/fixtures/hostedEmploymentDocument.json'
+
+vi.mock('../../services/scenarioContent', () => ({
+  loadInterviewDescription: vi.fn(
+    async (_version, _persona, followUp: boolean) => ({
+      scenarioId: followUp ? 'follow-up' : 'first',
+      description: followUp
+        ? 'Published follow-up interview description.'
+        : 'Published first interview description.',
+    }),
+  ),
+}))
 
 const persona: Persona = {
   id: 'p1',
@@ -122,13 +134,20 @@ it('commits choices on activation, reapplies the same day and reaches Day 30', a
   ).toBeNull()
   await user.click(screen.getByRole('button', { name: 'Choose First job' }))
   expect(screen.getAllByRole('heading')[0]).toHaveTextContent(
-    'Your application is in.',
+    'You got an interview!',
   )
   expect(
     screen.getByText(/Employment context from the saved edition/),
   ).toBeInTheDocument()
+  expect(
+    screen.getByRole('complementary', { name: 'Interview invitation' }),
+  ).toHaveTextContent('jobs@firstjob.com')
   await user.click(screen.getByRole('button', { name: 'Start Day 1' }))
   await user.click(screen.getByRole('button', { name: 'Next' }))
+  expect(
+    await screen.findByText('Published first interview description.'),
+  ).toBeVisible()
+  expect(loadInterviewDescription).toHaveBeenCalledWith('v1', 'p1', false)
   await user.click(
     screen.getByRole('button', { name: /Make my current clothes work/ }),
   )
@@ -140,10 +159,14 @@ it('commits choices on activation, reapplies the same day and reaches Day 30', a
   await user.click(screen.getByRole('button', { name: 'Choose Fallback job' }))
   await user.click(screen.getByRole('button', { name: 'Continue to Day 3' }))
   await user.click(screen.getByRole('button', { name: 'Next' }))
+  expect(
+    await screen.findByText('Published follow-up interview description.'),
+  ).toBeVisible()
+  expect(loadInterviewDescription).toHaveBeenCalledWith('v1', 'p1', true)
   await user.click(
     screen.getByRole('button', { name: /Make my current clothes work/ }),
   )
-  expect(screen.getByText('Weekly pay: $40.00.')).toBeInTheDocument()
+  expect(screen.getByText(/at \$40.00 per week/)).toBeInTheDocument()
   expect(screen.queryByText(/First payday:/)).toBeNull()
   await user.click(screen.getByRole('button', { name: 'Continue to Day 4' }))
   for (let day = 3; day <= 30; day++) {

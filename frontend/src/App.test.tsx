@@ -151,6 +151,11 @@ test('keyboard navigation reaches the skip link and page navigation', async () =
     screen.getByRole('link', { name: 'CAC Poverty Simulation' }),
   ).toHaveFocus()
   await user.tab()
+  // jsdom does not apply the viewport rule that hides this control on desktop.
+  if (
+    document.activeElement === screen.getByRole('button', { name: 'Open menu' })
+  )
+    await user.tab()
   expect(
     within(screen.getByRole('navigation')).getByRole('link', {
       name: 'Learn About CAC',

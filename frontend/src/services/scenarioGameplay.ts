@@ -40,6 +40,11 @@ export async function restoreScenario(
     (persona.description !== null && typeof persona.description !== 'string')
   )
     throw new Error('Unexpected persona')
+  const appearance =
+    expected.persona?.id === persona.persona_id &&
+    expected.persona?.versionId === persona.version_id
+      ? expected.persona
+      : null
   const run: LoadedPlaythrough = {
     id,
     personaId: r.persona_id,
@@ -59,6 +64,8 @@ export async function restoreScenario(
       versionId: persona.version_id,
       name: persona.name,
       description: persona.description,
+      imagePath: appearance?.imagePath,
+      tone: appearance?.tone,
     },
   }
   if (

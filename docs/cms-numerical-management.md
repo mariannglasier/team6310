@@ -159,6 +159,26 @@ The connection editor offers 16 predefined, unadjusted U.S. city average CPI ser
 
 Existing fixed-baseline CPI connections retain their definitions and can still pause, resume, or be removed. A field that has never used one of these calculations, or has replaced or removed it in the current draft, cannot select it as a new connection. Keep the legacy worker catalog entries for refresh compatibility. Release `20261204040600_general_cpi_series.sql` with the updated worker so newly selected series are requested and validated against their own readings.
 
+### Choice backfill and popup balance changes
+
+The Popup Events editor uses the balance-change wrench on saved events. It offers the same reusable CPI series as scenario choices. Save the amount before connecting it. The number stays in place on connection. The anchor records the signed amount and the latest cached index for the selected series. If the cache has no reading, the first compatible reading establishes the index and keeps the amount unchanged. Later refreshes calculate **anchor amount × latest index ÷ anchor index**, rounded to cents. A move from 100 to 105 changes −$32.00 to −$33.60. Each calculation starts from the fixed anchor. The published edition supplies the amount used when a popup fires, and existing runs continue to use their pinned edition. To change an active amount, pause the connection, save the amount, then resume to establish a new baseline.
+
+Individual and group popups display the exact CMS description, including any amounts written in it. A separate sentence shows the saved signed balance change from the run's edition when that amount is nonzero.
+
+Run `tools/connect-popup-event-cpi.sql` with the same draft, revision, and staff arguments below to preview the original CMS text, proposed price-free text, rendered popups, and CPI selection for every event. Apply mode saves the text and CPI connections in one transaction. It keeps valid existing selections, then uses a matched category or defaults to All Items CPI (SA0). An optional `-v selections='{"POPUP_UUID":"general-cpi-SAM"}'` overrides the selection. If the preview flags a price that could not be removed safely, provide the exact edited description using `-v descriptions='{"POPUP_UUID":"Your revised description."}'`. Apply mode requires all flagged prices to be resolved before saving.
+
+On Windows, `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\save-hosted-popup-cpi-draft.ps1` runs the hosted CMS workflow from the repository root. It reads the frontend's public configuration, prompts for CAC staff credentials, and creates a draft from the latest published edition. Review proposed text at the prompts and type `SAVE` to write the changes. Use `-DraftId` with the printed UUID to resume a draft after interruption. The script uses revision-checked CMS calls and verifies the saved draft. Publication remains a CMS action.
+
+The operator script `tools/connect-scenario-choice-cpi.sql` previews saved scenario choice amounts in a specific draft. Its mapping uses library keys and, for mixed purchases, explicit choice text. It keeps existing reusable CPI selections and defaults unmatched prices to All Items CPI (SA0). The preview flags hard-coded amounts in choice or response copy. Those words stay as authored as numeric values move. Text-only prices with a zero saved amount start from zero.
+
+Run with a database operator connection and the UUID of an active staff user. The draft revision comes from the CMS draft workspace. The default invocation rolls back after reporting the plan.
+
+```sh
+psql -X -v draft_id="DRAFT_UUID" -v revision="DRAFT_REVISION" -v staff_id="STAFF_UUID" -f tools/connect-scenario-choice-cpi.sql
+```
+
+Add `-v apply=true` to connect all eligible fields in that draft. Both scripts check the revision, use the same confirmation RPC as the wrench, activate paused CPI connections, replace older calculation types with a reusable CPI selection, and roll back if a save fails or a stored amount changes. Publish the draft through the CMS to put the connections into use for new runs.
+
 ### Scenario fact text connections
 
 Use the wrench in a scenario fact to select CAC, CPI, ACS, or EIA and write a template using that source's listed keywords. The Semantic key is visible and read-only. **Preview resolved text** uses the latest available result for the selected configuration and requests provider data on a cache miss. CAC previews read the selected registry entry. For CPI, use a complete U.S. city average unadjusted series ID. The CPI percentage is the absolute change and the direction shows whether the rounded result is higher, lower, or unchanged.

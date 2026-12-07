@@ -1,3 +1,4 @@
+import { ScenarioLoading } from '../../components/simulation/ScenarioLoading'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { Button, ButtonLink } from '../../components/ui/Button'
@@ -40,7 +41,7 @@ function RecordedPlaythrough({ id }: { id: string }) {
     }
   }, [id])
   if (state.status === 'loading')
-    return <p role="status">Loading your playthrough…</p>
+    return <ScenarioLoading message="Loading your playthrough…" />
   if (state.status === 'error')
     return <p role="alert">{new PlaythroughLoadError().message}</p>
   if (state.status === 'unavailable')

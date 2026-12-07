@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { Button } from '../ui/Button'
 import { formatUsd } from '../../lib/money'
 import { cacPreparationLabel } from '../../lib/gameplayText'
@@ -22,7 +22,11 @@ export function JobBoard({
   const [selected, select] = useState<string | null>(null)
   return (
     <>
-      {reapplying && <p>Choose another job you qualify for.</p>}
+      <p>
+        {reapplying
+          ? 'Choose another job you qualify for.'
+          : 'Your household is looking for work. Review the hours, pay, and requirements, then choose a job to apply for.'}
+      </p>
       {onPrepare && (
         <section
           className="employment-preparation"
@@ -92,6 +96,7 @@ export function JobPosting({
   selected,
   status,
   onChoose,
+  resultStyle,
 }: {
   title: string
   description?: string | null
@@ -102,6 +107,7 @@ export function JobPosting({
   eligible: boolean
   selected: boolean
   status: string
+  resultStyle?: CSSProperties
   onChoose?: () => void
 }) {
   return (
@@ -113,7 +119,8 @@ export function JobPosting({
       aria-pressed={selected}
       disabled={!eligible || !onChoose}
       onClick={onChoose}
-      className={`employment-posting${eligible ? '' : ' is-locked'}`}
+      style={resultStyle}
+      className={`employment-posting${resultStyle ? ' group-vote-fill' : ''}${eligible ? '' : ' is-locked'}`}
     >
       <span className="employment-posting__pin" aria-hidden="true" />
       <span className="employment-posting__status">{status}</span>

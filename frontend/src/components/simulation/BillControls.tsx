@@ -58,83 +58,86 @@ function BillDecision({
   const resolved = Boolean(bill.paidAt || bill.ignoredAt)
   return (
     <article className="bill-decision" aria-label={bill.name}>
-      <DecisionRecap
-        title={bill.name}
-        description={
-          bill.description
-            ? scenarioDescription(
-                bill.description,
-                snapshot.run.supportEnabled === true,
-              )
-            : undefined
-        }
-        day={bill.dueDay}
-        receipt={resolved ? paymentReceipt(bill) : undefined}
-      />
-      {!resolved ? (
-        <fieldset
-          className="employment-controls scenario-choice-controls"
-          disabled={busy}
-          aria-busy={busy}
-        >
-          <RadioGroup
-            label="Your decision"
-            name={`bill-${bill.id}`}
-            value={selected}
-            onChange={(value) => {
-              if (!busy && !sending.current) {
-                sending.current = true
-                select(value as BillDecisionAction)
-                onAction(bill.id, value as BillDecisionAction)
-              }
-            }}
-            options={[
-              {
-                value: 'pay',
-                label: 'Pay the bill',
-                description: `Pay ${formatUsd(settlement(bill))} now.`,
-                ariaLabel: `Pay ${bill.name}`,
-              },
-              ...(snapshot.run.supportEnabled === true
-                ? [
-                    {
-                      value: 'cac',
-                      label: cacBillLabel,
-                      disabled: assistance === 0,
-                      description:
-                        assistance === 0
-                          ? 'No CAC financial assistance remaining.'
-                          : assistance == null
-                            ? 'CAC pays this bill.'
-                            : cacBillDescription,
-                      ariaLabel: `${cacBillLabel} to pay ${bill.name}`,
-                    },
-                  ]
-                : []),
-              {
-                value: 'ignore',
-                label: 'Ignore the bill for now',
-                description:
-                  bill.fee > 0
-                    ? `A late fee of ${formatUsd(bill.fee)} will be added to what you owe.`
-                    : 'The bill will remain unpaid.',
-                ariaLabel: `Ignore ${bill.name}`,
-              },
-            ]}
-          />
-        </fieldset>
-      ) : (
-        <>
-          {snapshot.run.versionId && (
-            <ScenarioFacts
-              runId={snapshot.run.id}
-              scenarioId={`bill:${bill.id}`}
-              versionId={snapshot.run.versionId}
-              supportEnabled={snapshot.run.supportEnabled === true}
+      <div className="scenario-enter" key={resolved ? 'receipt' : 'choice'}>
+        <DecisionRecap
+          title={bill.name}
+          imagePath={bill.imagePath}
+          description={
+            bill.description
+              ? scenarioDescription(
+                  bill.description,
+                  snapshot.run.supportEnabled === true,
+                )
+              : undefined
+          }
+          day={bill.dueDay}
+          receipt={resolved ? paymentReceipt(bill) : undefined}
+        />
+        {!resolved ? (
+          <fieldset
+            className="employment-controls scenario-choice-controls"
+            disabled={busy}
+            aria-busy={busy}
+          >
+            <RadioGroup
+              label="Your decision"
+              name={`bill-${bill.id}`}
+              value={selected}
+              onChange={(value) => {
+                if (!busy && !sending.current) {
+                  sending.current = true
+                  select(value as BillDecisionAction)
+                  onAction(bill.id, value as BillDecisionAction)
+                }
+              }}
+              options={[
+                {
+                  value: 'pay',
+                  label: 'Pay the bill',
+                  description: `Pay ${formatUsd(settlement(bill))} now.`,
+                  ariaLabel: `Pay ${bill.name}`,
+                },
+                ...(snapshot.run.supportEnabled === true
+                  ? [
+                      {
+                        value: 'cac',
+                        label: cacBillLabel,
+                        disabled: assistance === 0,
+                        description:
+                          assistance === 0
+                            ? 'No CAC financial assistance remaining.'
+                            : assistance == null
+                              ? 'CAC pays this bill.'
+                              : cacBillDescription,
+                        ariaLabel: `${cacBillLabel} to pay ${bill.name}`,
+                      },
+                    ]
+                  : []),
+                {
+                  value: 'ignore',
+                  label: 'Ignore the bill for now',
+                  description:
+                    bill.fee > 0
+                      ? `A late fee of ${formatUsd(bill.fee)} will be added to what you owe.`
+                      : 'The bill will remain unpaid.',
+                  ariaLabel: `Ignore ${bill.name}`,
+                },
+              ]}
             />
-          )}
-        </>
-      )}
+          </fieldset>
+        ) : (
+          <>
+            {snapshot.run.versionId && (
+              <ScenarioFacts
+                runId={snapshot.run.id}
+                scenarioId={`bill:${bill.id}`}
+                versionId={snapshot.run.versionId}
+                supportEnabled={snapshot.run.supportEnabled === true}
+              />
+            )}
+          </>
+        )}
+      </div>
     </article>
   )
 }

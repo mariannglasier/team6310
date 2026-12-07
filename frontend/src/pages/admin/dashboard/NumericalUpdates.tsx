@@ -37,6 +37,7 @@ const fields = {
 }
 const categories = {
   choices: 'Choices',
+  popup_events: 'Popup Events',
   persona_expenses: 'Scheduled expenses',
   jobs: 'Jobs',
   scenario_edition_prices: 'Edition prices',

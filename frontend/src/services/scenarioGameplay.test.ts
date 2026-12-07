@@ -13,6 +13,14 @@ const expected = {
   id: 'run',
   versionId: 'edition',
   currentScenarioId: 'scenario',
+  persona: {
+    id: 'persona',
+    versionId: 'edition',
+    name: 'Alex',
+    description: null,
+    imagePath: 'uploaded/alex.webp',
+    tone: '#eeeeee',
+  },
 } as LoadedPlaythrough
 const scenario: Scenario = {
   id: 'scenario',
@@ -84,9 +92,12 @@ it.each([true, false])(
       choiceId: 'choice',
       balanceAfter: 5000,
     })
-    expect(
-      (await submitScenario(expected, scenario, 'choice')).run.ownerUserId,
-    ).toBe('owner')
+    const snapshot = await submitScenario(expected, scenario, 'choice')
+    expect(snapshot.run.ownerUserId).toBe('owner')
+    expect(snapshot.run.persona).toMatchObject({
+      imagePath: 'uploaded/alex.webp',
+      tone: '#eeeeee',
+    })
     expect(rpc).toHaveBeenCalledWith('submit_scenario_decision', {
       p_run_id: 'run',
       p_scenario_id: 'scenario',

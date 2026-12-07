@@ -48,6 +48,7 @@ export interface CmsChoice {
   next_scenario_id: string | null
 }
 export interface CmsScenario {
+  image_path?: string | null
   default_day?: number | null
   scenario_id: string
   title: string
@@ -90,6 +91,7 @@ export interface CmsPersonaExpense {
   name: string
   amount: string | number
   first_due_day: number
+  scheduled_bill_day?: number | null
   repeat_interval_days: number | null
   late_fee_amount: string | number
 }
@@ -238,6 +240,7 @@ export interface CmsContent {
   choices?: CmsChoice[]
   scenarios: CmsScenario[]
   personas: CmsPersona[]
+  bill_days?: number[]
   expenses?: CmsPersonaExpense[]
   popup_events?: CmsPopupEvent[]
   cac_facts?: CmsCacFact[]
@@ -250,6 +253,7 @@ export type ScenarioInput = Pick<
   CmsScenario,
   'title' | 'description' | 'category_id' | 'persona_intent'
 > & {
+  image_path?: string | null
   schedule_type?: string
   default_day?: number | null
   facts?: CmsFact[]
@@ -421,7 +425,19 @@ async function rpc<T>(
       )
     if (name === 'cms_delete_persona' && error.code === 'P0001')
       throw new Error(`Persona could not be deleted: ${error.message}`)
+    if (name === 'cms_set_bill_calendar' && error.code === 'P0001')
+      throw new Error(error.message)
     if (name === 'cms_save_persona_bundle') {
+      if (
+        error.code === '23505' &&
+        error.message?.includes('expense_household_reserved_day')
+      )
+        throw new Error('Schedule only one bill per day for this household.')
+      if (
+        error.code === '23503' &&
+        error.message?.includes('expense_reserved_day')
+      )
+        throw new Error('Choose a reserved bill day from this edition.')
       if (error.code === '42501')
         throw new Error(
           'Your staff access could not be confirmed. Sign in again before saving. Your edits are still here.',
@@ -535,8 +551,13 @@ export const saveCmsScenario = (
       'Scenario facts are missing. Reload the draft before saving; no changes were sent.',
     )
   return rpc<{ scenario_id: string; revision: number }>(
-    'cms_save_scenario_content',
+    input.image_path === undefined
+      ? 'cms_save_scenario_content'
+      : 'cms_save_scenario_with_image',
     {
+      ...(input.image_path === undefined
+        ? {}
+        : { p_image_path: input.image_path }),
       p_schedule: input.schedule_type ?? 'non_scheduled',
       p_day: input.default_day ?? null,
       p_choices: input.choices ?? [],
@@ -632,6 +653,9 @@ export function saveCmsPersona(
       ...(e.expense_id === null ? { client_key: e.client_key } : {}),
       name: e.name,
       amount: money(e.amount, `${e.name} amount`),
+      ...(e.scheduled_bill_day !== undefined && {
+        scheduled_bill_day: e.scheduled_bill_day,
+      }),
       first_due_day: day(e.first_due_day, `${e.name} first due day`),
       repeat_interval_days:
         e.repeat_interval_days === null
@@ -693,6 +717,17 @@ export const deleteCmsJob = (
     p_job: job,
   })
 
+export const setCmsBillCalendar = (
+  version: string,
+  revision: number,
+  days: number[],
+) =>
+  rpc<number>('cms_set_bill_calendar', {
+    p_version: version,
+    p_revision: revision,
+    p_days: days,
+  })
+
 export const preflightCmsPublication = (version: string) =>
   rpc<CmsPublicationReport>('cms_publication_preflight', { p_version: version })
 export const publishCmsDraft = (
@@ -723,6 +758,7 @@ export const recoverCmsDraft = (
 
 export type NumericalDestination =
   | { table: 'choices'; column: 'balance_change' | 'upfront_cost' }
+  | { table: 'popup_events'; column: 'balance_change' }
   | { table: 'jobs'; column: 'median_hourly_wage' }
   | { table: 'persona_expenses'; column: 'amount' | 'late_fee_amount' }
   | { table: 'scenario_edition_prices'; column: 'clothing_cost' }

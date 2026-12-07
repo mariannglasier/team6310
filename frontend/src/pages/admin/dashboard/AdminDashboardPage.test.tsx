@@ -301,6 +301,33 @@ test('switching edition rescopes every tab to that edition', async () => {
   ).not.toBeInTheDocument()
 })
 
+test('stored scenario recaps and persona expenses show the same bill assignment', async () => {
+  const user = userEvent.setup()
+  service.loadAdminContent.mockResolvedValue({
+    ...content,
+    editionBillDays: [1, 3, 8, 12, 22, 30].map((day) => ({
+      versionId: 'v2',
+      day,
+    })),
+    scenarioBillLinks: [
+      { versionId: 'v2', scenarioId: 's-rent', expenseId: 'e1' },
+    ],
+    personaExpenses: [{ ...content.personaExpenses[0], scheduledBillDay: 12 }],
+  })
+  await ready()
+  const recap = within(
+    await screen.findByRole('article', { name: 'Scenario Rent is due' }),
+  )
+  expect(recap.getByText('Bill recap')).toBeInTheDocument()
+  expect(recap.getByText(/Rent.*Scheduled for Day 12/)).toBeInTheDocument()
+  await user.click(screen.getByRole('tab', { name: /Personas/ }))
+  expect(
+    within(screen.getByRole('article', { name: 'Persona Alex' })).getByText(
+      'Scheduled for Day 12',
+    ),
+  ).toBeInTheDocument()
+})
+
 test('scenario detail shows choices with signed amounts, CAC support, and next scenario', async () => {
   const user = userEvent.setup()
   await ready()

@@ -102,7 +102,7 @@ it('commits on choice activation and opens a receipt and facts before Continue',
     await screen.findByRole('button', { name: 'Continue to next day' }),
   ).toBeVisible()
   expect(screen.queryByText('Decision recorded')).toBeNull()
-  expect(screen.getByText('Saved result')).toBeVisible()
+  expect(screen.getByText('Saved result.')).toBeVisible()
   expect(screen.getByLabelText('Decision receipt')).toBeVisible()
   expect(screen.getByLabelText('Scenario facts')).toBeVisible()
   expect(
@@ -205,6 +205,11 @@ it('does not reveal the VITA refund before submitting', async () => {
       onContinue={vi.fn()}
     />,
   )
-  expect(await screen.findByText('Initial expense: $0.00')).toBeVisible()
+  expect(
+    await screen.findByRole('button', {
+      name: 'Get free tax preparation through VITA',
+    }),
+  ).toBeVisible()
+  expect(screen.queryByText('Initial expense: $0.00')).toBeNull()
   expect(screen.queryByText(/1,000/)).toBeNull()
 })

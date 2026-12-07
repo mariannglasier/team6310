@@ -1,3 +1,4 @@
+import { ScenarioLoading } from '../../components/simulation/ScenarioLoading'
 import { ConsequenceDialog } from '../../components/simulation/ConsequenceDialog'
 import { ConsequenceScenario } from '../../components/simulation/ConsequenceScenario'
 import { JobSearchIntro } from '../../components/simulation/JobSearchIntro'
@@ -26,7 +27,6 @@ import {
   DueBillsPanel,
   type BillAction,
 } from '../../components/simulation/BillControls'
-import { formatUsd } from '../../lib/money'
 import { useSimulationMutation } from '../../state/simulationMutation'
 
 export function EmploymentPanel({
@@ -222,19 +222,10 @@ export function EmploymentPanel({
       >
         {popup && snapshot ? (
           <ConsequenceScenario run={snapshot.run} popupId={popup.id} />
-        ) : state?.stage === 'income' ? (
-          <p className="scenario-loading" role="status">
-            Loading…
-          </p>
-        ) : state?.stage === 'day' &&
-          (!dayContentReady || (dueToday && !onBillAction)) ? (
-          <p className="scenario-loading" role="status">
-            Loading…
-          </p>
-        ) : skipInterviewDay ? (
-          <p className="sr-only" role="status">
-            Opening Day {state.day + 1}…
-          </p>
+        ) : automatic ||
+          (state?.stage === 'day' &&
+            (!dayContentReady || (dueToday && !onBillAction))) ? (
+          <ScenarioLoading />
         ) : state?.stage === 'day' && bills && dueToday && onBillAction ? (
           <DueBillsPanel
             snapshot={bills}
@@ -265,6 +256,7 @@ export function EmploymentPanel({
         ) : snapshot?.state ? (
           <EmploymentGame
             runId={snapshot.run.id}
+            unpaidBills={bills?.outstandingTotal}
             loading={pending || automatic}
             recapFacts={
               snapshot.run.versionId ? (
@@ -305,18 +297,6 @@ export function EmploymentPanel({
               }}
             />
           )
-        )}
-        {state?.stage === 'complete' && bills && (
-          <section aria-label="Unpaid obligations at completion">
-            <h2>Unpaid obligations</h2>
-            <p>{formatUsd(bills.outstandingTotal)}, including late fees.</p>
-            {bills.outstandingTotal > 0 && (
-              <p>
-                These bills remain unpaid. Further consequences could occur
-                beyond this month.
-              </p>
-            )}
-          </section>
         )}
       </fieldset>
       {popup && (

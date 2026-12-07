@@ -10,3 +10,7 @@
 .consequence-dialog h2 {
   margin-top: 0;
 }
+
+.consequence-dialog .ui-dialog__header p {
+  white-space: break-spaces;
+}
