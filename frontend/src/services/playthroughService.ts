@@ -5,6 +5,10 @@ import {
 } from './individualSession'
 import { getSupabaseClient } from './supabase'
 
+class HouseholdEditionChanged extends Error {
+  override name = 'HouseholdEditionChanged'
+}
+
 // The RPC derives ownership, edition, and balance; only the persona ID is sent.
 export async function createIndividualPlaythrough(
   personaId: string,
@@ -16,6 +20,10 @@ export async function createIndividualPlaythrough(
     const { data, error } = await client.rpc('start_individual_playthrough', {
       p_persona_id: personaId,
     })
+    if (error?.message === 'Persona is not available')
+      throw new HouseholdEditionChanged(
+        'The available households changed. Choose a household again.',
+      )
     if (error || typeof data !== 'string' || !data.trim())
       throw new Error('Creation failed', { cause: error })
     try {
@@ -25,7 +33,11 @@ export async function createIndividualPlaythrough(
     }
     return data
   } catch (error) {
-    if (error instanceof IndividualSessionError) throw error
+    if (
+      error instanceof IndividualSessionError ||
+      error instanceof HouseholdEditionChanged
+    )
+      throw error
     throw new Error(
       'Unable to confirm playthrough creation. Please contact the facilitator before retrying; a record may already have been created.',
       { cause: error },

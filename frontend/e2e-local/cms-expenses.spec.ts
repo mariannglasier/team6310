@@ -62,9 +62,6 @@ test('integrated expenses sort, edit, save/reopen, protect links, and delete unr
     await page.getByLabel(/^Password/).fill(fixture.password)
     await page.getByRole('button', { name: 'Sign In', exact: true }).click()
     await page
-      .getByRole('button', { name: 'Switch to Editor', exact: true })
-      .click()
-    await page
       .getByRole('button', { name: 'Create new draft', exact: true })
       .click()
     await page
@@ -211,9 +208,6 @@ test('integrated expenses sort, edit, save/reopen, protect links, and delete unr
     ).toEqual(oldLink)
     expect(after.bill_links).toEqual(initial.bill_links)
     await page.reload()
-    await page
-      .getByRole('button', { name: 'Switch to Editor', exact: true })
-      .click()
     await page.getByRole('button', { name, exact: true }).click()
     await page.getByRole('tab', { name: /^Personas/ }).click()
     await library.getByRole('button', { name: /^Alex CMS Starting/ }).click()

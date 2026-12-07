@@ -1,5 +1,57 @@
 # CMS publication — minimum viable content contract and implementation
 
+## Live edition workflow
+
+The December 7 update supersedes the publication ordering and Viewer workflow
+described in the earlier implementation records below. The CMS opens one
+workspace. Drafts are editable and published editions open in the same
+workspace for inspection.
+
+Staff publication freezes an edition. Live changes when staff select Set Live.
+Publishing a lower-numbered draft shows a warning and preserves the shared CAC
+baseline. A staff publication with the highest published edition number can
+mirror its CAC values. **Set published version** selects any published edition
+for new individual runs and group sessions. Existing runs keep their pinned
+edition, and activation leaves the CAC baseline unchanged.
+
+The migration initializes the shared Live selection from the highest-numbered
+published edition, matching the previous individual selector. New drafts
+default to Live and can copy any published edition. The automatic numerical
+worker refreshes a copy of Live and activates the successfully published copy
+in the same transaction. It skips the CAC mirror. A concurrent Live switch
+invalidates a refresh plan and the worker retries once with a fresh plan.
+
+Publication review has one **Publish** action. Selecting **Set Live on Publish** applies
+activation in the publication transaction. Leave it off to retain the current
+Live edition. A draft may start without a source edition. Such a draft starts
+with a snapshot of the shared CAC facts and empty gameplay content.
+The draft revision tracks saved workspace changes. Publication also advances
+that revision.
+
+Publication review validates the draft, its relationships, and the current
+publication state. Function definition fingerprints remain migration
+compatibility records. A hash mismatch alone no longer blocks publication.
+
+### Delete a published edition
+
+The deletion review groups historical records by source persona, choice, and
+bill in one remapping table. Select a newer published edition and use
+**Migrate** to preview successors. Resolve personas before choices and bills.
+Bills are restricted to the mapped persona. **Delete unmigrated history?**
+appears only when deletion would discard history. Live editions and editions
+with open group games are protected. Active standalone playthroughs are
+discarded when staff delete their edition. The scheduled retention policy
+is independent of edition deletion.
+
+Existing content rows start with unique matching IDs. Future edition copies
+preserve their IDs for matching while retaining a separate row ID per edition.
+The temporary copy map still remaps edition-scoped relationships. Historical
+records that move use destination content for descriptions and retain their
+recorded outcomes. A run keeps its original edition ID for the inherited
+count. Group scenario, bill, job and employment vote summaries retain counts
+and denominators after the raw sessions and votes are removed. Drafts copied
+from a deleted edition keep their content and release the source reference.
+
 Updated November 18, 2026 after manual review. This policy supersedes the earlier
 strict completeness, mandatory tax/fact-variety and group-readiness publication
 contract. Historical migrations and publication audits remain unchanged.
@@ -108,7 +160,7 @@ as actual rows/IDs; the UI resolves names and conceptual locations instead.
 | `PUB-MANDATORY-UNPROVEN` | blocker → blocker | Reviewed individual/safety function definition drift remains a maintenance blocker. Group functions are excluded; optional route/tax/variety proof is not required. |
 | `PUB-SUPPORTED-MODE-FAILURE` | blocker → not emitted | Retired gate. All group startup, clothing, eligibility, upfront, income and bill mismatches are documented separately. D001 fact repetition is also not a gate. |
 | `SCN-DORMANT-INCOMPLETE` | warning → warning | Disabled ordinary content lacks text/choices/copy; preserved as an optional authoring warning. |
-| `SCN-UNEXPECTED-EXCLUSION` | warning → warning | General/unassigned, metadata-missing or otherwise excluded scenario: scheduling/applicability review, not a completeness gate. |
+| `SCN-UNEXPECTED-EXCLUSION` | warning → warning | Review scheduling and availability rules for an excluded scenario. General scenarios are eligible for every persona. |
 | `SCN-SCHEDULE-ALTERNATIVES` | warning → warning | Multiple library scenarios compete for a day; allowed but not guaranteed to appear. |
 | `SCN-CONDITIONAL-DAY` | warning → warning | Day 2/3 employment exclusions or out-of-calendar schedule: review optional scheduling. |
 | `SCN-DORMANCY-UNCERTAIN` | warning → warning | Reserved diagnostic; no new completeness gate is inferred from uncertainty. |

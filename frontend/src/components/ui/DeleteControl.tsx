@@ -1,4 +1,5 @@
-import type { ComponentProps } from 'react'
+import { FieldInspection } from './fieldInspection'
+import { useContext, type ComponentProps } from 'react'
 import './ui.css'
 
 // A destructive action icon; callers own confirmation and deletion semantics.
@@ -9,9 +10,11 @@ export function DeleteControl({
 }: Omit<ComponentProps<'button'>, 'children' | 'type' | 'aria-label'> & {
   label: string
 }) {
+  const readOnly = useContext(FieldInspection)
   return (
     <button
       {...props}
+      disabled={readOnly || props.disabled}
       type="button"
       aria-label={label}
       title={label}

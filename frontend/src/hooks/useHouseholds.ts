@@ -14,12 +14,15 @@ export type HouseholdsState =
 
 // Loads approved households on mount. It creates no run and changes no financial
 // state; retry is an explicit user action.
-export function useHouseholds(service: ContentService = contentService) {
+export function useHouseholds(
+  service: ContentService = contentService,
+  versionId?: string,
+) {
   const [state, setState] = useState<HouseholdsState>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let current = true
-    service.loadHouseholds().then(
+    service.loadHouseholds(versionId).then(
       (households) => {
         if (current)
           setState(
@@ -40,10 +43,18 @@ export function useHouseholds(service: ContentService = contentService) {
     return () => {
       current = false
     }
-  }, [service, attempt])
+  }, [service, attempt, versionId])
   const retry = useCallback(() => {
     setState({ status: 'loading' })
     setAttempt((value) => value + 1)
   }, [])
-  return { state, retry }
+  return {
+    state:
+      versionId &&
+      state.status === 'ready' &&
+      state.households.versionId !== versionId
+        ? { status: 'loading' as const }
+        : state,
+    retry,
+  }
 }

@@ -1,3 +1,4 @@
+import { FieldInspection } from './fieldInspection'
 import {
   createContext,
   useContext,
@@ -77,6 +78,7 @@ export function TextField({
   'aria-describedby': describedBy,
   ...props
 }: ComponentProps<'input'> & FieldDetails) {
+  const readOnly = useContext(FieldInspection)
   const generatedId = useId()
   const fieldId = id ?? generatedId
   return (
@@ -90,6 +92,7 @@ export function TextField({
     >
       <input
         {...props}
+        disabled={props.disabled || readOnly}
         id={fieldId}
         required={required}
         aria-invalid={error ? true : props['aria-invalid']}
@@ -108,6 +111,7 @@ export function TextAreaField({
   'aria-describedby': describedBy,
   ...props
 }: ComponentProps<'textarea'> & FieldDetails) {
+  const readOnly = useContext(FieldInspection)
   const generatedId = useId()
   const fieldId = id ?? generatedId
   return (
@@ -122,6 +126,7 @@ export function TextAreaField({
       <textarea
         rows={4}
         {...props}
+        disabled={props.disabled || readOnly}
         id={fieldId}
         required={required}
         aria-invalid={error ? true : props['aria-invalid']}
@@ -141,6 +146,7 @@ export function SelectField({
   children,
   ...props
 }: ComponentProps<'select'> & FieldDetails) {
+  const readOnly = useContext(FieldInspection)
   const generatedId = useId()
   const fieldId = id ?? generatedId
   return (
@@ -154,6 +160,7 @@ export function SelectField({
     >
       <select
         {...props}
+        disabled={props.disabled || readOnly}
         id={fieldId}
         required={required}
         aria-invalid={error ? true : props['aria-invalid']}

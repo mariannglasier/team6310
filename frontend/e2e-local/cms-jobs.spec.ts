@@ -54,9 +54,6 @@ test('jobs create, edit, reopen, preserve generated wages and block referenced d
     await page.getByLabel(/^Password/).fill(fixture.password)
     await page.getByRole('button', { name: 'Sign In', exact: true }).click()
     await page
-      .getByRole('button', { name: 'Switch to Editor', exact: true })
-      .click()
-    await page
       .getByRole('button', { name: 'Create new draft', exact: true })
       .click()
     await page.getByLabel(/^Published source edition/).selectOption(source)
@@ -152,9 +149,6 @@ test('jobs create, edit, reopen, preserve generated wages and block referenced d
       library.getByRole('button', { name: /^Created browser job SOC/ }),
     ).toHaveCount(1)
     await page.reload()
-    await page
-      .getByRole('button', { name: 'Switch to Editor', exact: true })
-      .click()
     await page.getByRole('button', { name, exact: true }).click()
     await page.getByRole('tab', { name: /^Jobs/ }).click()
     await library

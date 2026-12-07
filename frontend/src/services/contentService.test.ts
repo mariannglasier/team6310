@@ -91,6 +91,7 @@ it('rejects jobs without a wage or year', () => {
 function fakeClient(tables: Record<string, { data: unknown; error: unknown }>) {
   const calls: Record<string, unknown[]> = {}
   const client = {
+    rpc: vi.fn().mockResolvedValue({ data: 'v1', error: null }),
     from(table: string) {
       const builder: Record<string, unknown> = {}
       const chain =
@@ -111,7 +112,7 @@ function fakeClient(tables: Record<string, { data: unknown; error: unknown }>) {
 
 beforeEach(() => vi.resetAllMocks())
 
-it('loads households pinned to the newest published version', async () => {
+it('loads households from the live edition', async () => {
   const { client, calls } = fakeClient({
     content_versions: {
       data: [{ version_id: 'v1', version_number: 1 }],
@@ -128,6 +129,8 @@ it('loads households pinned to the newest published version', async () => {
   expect(households).toMatchObject({ versionId: 'v1', versionNumber: 1 })
   expect(households?.personas).toHaveLength(1)
   expect(households?.personas[0].monthlyRent).toBe(93796)
+  expect(client.rpc).toHaveBeenCalledWith('get_live_content_version')
+  expect(calls.content_versions).toContainEqual(['eq', 'version_id', 'v1'])
   expect(calls.personas).toContainEqual(['eq', 'version_id', 'v1'])
   expect(calls.persona_expenses).toContainEqual(['eq', 'version_id', 'v1'])
   // The household step never reads jobs, and never selects every column.

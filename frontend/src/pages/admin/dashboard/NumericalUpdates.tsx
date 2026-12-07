@@ -60,8 +60,9 @@ function connectionState(
 ) {
   if (overridden || status === 'paused')
     return { label: 'Paused', color: 'yellow' }
-  if (status === 'missing' || status === 'ambiguous' || needsReview)
-    return { label: 'Unconnected', color: 'red' }
+  if (status === 'missing') return { label: 'Unconnected', color: 'red' }
+  if (status === 'ambiguous' || needsReview)
+    return { label: 'Needs review', color: 'red' }
   if (status === 'confirmed') return { label: 'Connected', color: 'green' }
   if (!available) return { label: 'Unconnected', color: 'red' }
   return { label: 'Staff managed', color: 'neutral' }
@@ -148,6 +149,18 @@ export function NumericalAmountField({
   const active =
     field?.status === 'confirmed' && !field.overridden && !field.needs_review
   const paused = field?.status === 'paused' || field?.overridden
+  const inspectState = !row
+    ? 'unsaved'
+    : !controls?.summary
+      ? 'status unavailable'
+      : active
+        ? 'connected'
+        : paused
+          ? 'paused'
+          : field?.status === 'ambiguous' ||
+              (field?.status === 'confirmed' && field.needs_review)
+            ? 'needs review'
+            : 'unconnected'
   const label = fields[destination.column]
   return (
     <div data-numerical-field>
@@ -164,9 +177,15 @@ export function NumericalAmountField({
                 type="button"
                 className="cms-connection-wrench"
                 data-state={
-                  active ? 'active' : paused ? 'paused' : 'unconnected'
+                  active
+                    ? 'active'
+                    : paused
+                      ? 'paused'
+                      : controls.summary
+                        ? 'unconnected'
+                        : undefined
                 }
-                aria-label={`${label} connection, ${active ? 'connected' : paused ? 'paused' : 'unconnected'}`}
+                aria-label={`${label} connection, ${inspectState}`}
                 popoverTarget={panelId}
                 ref={triggerRef}
                 aria-expanded={visible}
@@ -354,6 +373,7 @@ function NumericalFieldDetails({
         Automatic update information is unavailable.{' '}
         <Button
           variant="text"
+          inspection
           onClick={() => {
             setError(false)
             setAttempt(attempt + 1)

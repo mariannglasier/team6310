@@ -754,7 +754,7 @@ button.admin-stat:hover {
   padding: 0;
   display: grid;
   gap: 0.75rem;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 240px));
 }
 .cms-draft-list li {
   display: grid;
@@ -803,7 +803,7 @@ button.admin-stat:hover {
 }
 .cms-choice {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 30px;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
   gap: 0.5rem;
   padding: 0.5rem;
@@ -1449,10 +1449,6 @@ button.admin-stat:hover {
   overflow-y: auto;
 }
 
-.cms-choice-popup-reference {
-  grid-column: 1 / -1;
-  margin-block: 0.5rem 0;
-}
 .cms-create-draft .ui-dialog__actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1469,4 +1465,303 @@ button.admin-stat:hover {
   object-fit: cover;
   object-position: center;
   border-radius: 0.875rem;
+}
+
+.cms-draft-list .cms-edition-live {
+  background: var(--accent-surface);
+}
+
+.cms-live-toggle {
+  position: absolute;
+  top: 0;
+  left: 0.4rem;
+  display: inline-grid;
+  place-items: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  border: 0;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: #666;
+  cursor: pointer;
+}
+
+.cms-live-toggle:hover,
+.cms-live-toggle:focus-visible,
+.cms-live-toggle[aria-pressed='true'] {
+  color: #245da8;
+}
+
+.cms-live-toggle:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.cms-scenario-filters {
+  margin-block: 0.5rem;
+}
+
+.cms-scenario-filters summary {
+  cursor: pointer;
+}
+
+.cms-scenario-filters .ui-field {
+  margin-top: 0.5rem;
+}
+
+.cms-choice-popup {
+  display: inline-grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent-surface);
+  color: var(--focus);
+  cursor: pointer;
+}
+
+.cms-choice-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.cms-choice-popup:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.cms-draft-list li:has(.cms-live-heading) {
+  padding-top: 3rem;
+}
+
+.cms-live-heading {
+  position: absolute;
+  top: 0;
+  left: 0.4rem;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.cms-live-heading .cms-live-toggle {
+  position: static;
+}
+
+.cms-set-live {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+@media (max-width: 37.5rem) {
+  .cms-publication-dialog .ui-dialog__actions {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 0.5rem;
+  }
+
+  .cms-publication-dialog .ui-dialog__actions .ui-button {
+    width: auto;
+    max-width: 8rem;
+    padding-inline: 0.5rem;
+  }
+}
+
+.cms-edition-deletion {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.cms-edition-deletion .admin-notice {
+  border-color: #956017;
+}
+
+.cms-edition-destination {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0.5rem;
+}
+
+.ui-dialog.cms-edition-deletion-wide {
+  width: min(49rem, calc(100% - 2rem));
+}
+
+.cms-remap-scroll {
+  overflow-x: auto;
+}
+
+.cms-remap-table {
+  width: 100%;
+  min-width: 29rem;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.cms-remap-name-column {
+  width: 48%;
+}
+
+.cms-remap-table th,
+.cms-remap-table td {
+  padding: 0.5rem;
+  border-bottom: 1px solid var(--divider);
+  text-align: left;
+}
+
+.cms-remap-table th[scope='colgroup'] {
+  background: var(--accent-surface);
+}
+
+.cms-remap-name {
+  position: relative;
+}
+
+.cms-remap-name > span:first-child {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cms-remap-full-name {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  left: 0.25rem;
+  display: none;
+  width: max-content;
+  max-width: min(30rem, 78vw);
+  padding: 0.25rem 0.5rem;
+  transform: translateY(-50%);
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+  color: var(--text);
+  background: white;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.cms-remap-name:hover .cms-remap-full-name,
+.cms-remap-name:focus-visible .cms-remap-full-name {
+  display: block;
+}
+
+.cms-remap-controls,
+.cms-remap-picker {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  white-space: nowrap;
+}
+
+.cms-remap-controls {
+  gap: 1rem;
+}
+
+.cms-remap-square {
+  position: relative;
+  display: inline-grid;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+  color: var(--text);
+  background: white;
+}
+
+.cms-remap-square[data-mapped='true'] {
+  color: #236544;
+}
+
+.cms-remap-square select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.cms-remap-square select:disabled {
+  cursor: default;
+}
+
+.cms-remap-square:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.cms-remap-preview {
+  position: absolute;
+  z-index: 1;
+  inset-block: -1px;
+  right: 100%;
+  display: none;
+  max-width: 12rem;
+  overflow: hidden;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+  color: var(--text);
+  background: white;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.cms-remap-picker:hover .cms-remap-preview,
+.cms-remap-square:focus-within .cms-remap-preview {
+  display: block;
+}
+
+.cms-popup-links {
+  position: relative;
+}
+
+.cms-popup-options {
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  min-width: max-content;
+  padding: 0.25rem;
+  border: 1px solid var(--divider);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 4px 16px #0003;
+}
+
+.cms-popup-options button {
+  display: block;
+  width: 100%;
+  padding: 0.4rem 0.65rem;
+  border: 0;
+  border-radius: 4px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cms-popup-options button:hover,
+.cms-popup-options button:focus-visible {
+  background: var(--accent-surface);
+}
+
+.cms-expense:has(.cms-choice-popup) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.5rem;
+  padding-right: 2.75rem;
+}
+
+.cms-expense .cms-popup-links > summary {
+  padding: 0;
 }

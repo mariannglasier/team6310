@@ -19,9 +19,6 @@ test('Persona details use shared drafts, preserve expenses, save/reopen, and pro
   await page.getByLabel(/^Work email/).fill(fixture.email)
   await page.getByLabel(/^Password/).fill(fixture.password)
   await page.getByRole('button', { name: 'Sign In', exact: true }).click()
-  await page
-    .getByRole('button', { name: 'Switch to Editor', exact: true })
-    .click()
   const name = `Persona browser ${Date.now()}`
   let draft: string | undefined
   let auth: Record<string, string> | undefined
@@ -131,12 +128,6 @@ test('Persona details use shared drafts, preserve expenses, save/reopen, and pro
     await page
       .getByRole('button', { name: 'Keep editing', exact: true })
       .click()
-    await page
-      .getByRole('button', { name: 'Switch to Viewer', exact: true })
-      .click()
-    await page
-      .getByRole('button', { name: 'Switch to Editor', exact: true })
-      .click()
     await expect(current).toHaveValue(editedName)
     const savedRead = page.waitForResponse((r) =>
       r.url().endsWith('/rpc/cms_read_draft'),
@@ -180,21 +171,12 @@ test('Persona details use shared drafts, preserve expenses, save/reopen, and pro
       ),
       overflow.join(', '),
     ).toBe(true)
-    await page
-      .getByRole('button', { name: 'Switch to Viewer', exact: true })
-      .click()
-    await page
-      .getByRole('button', { name: 'Switch to Editor', exact: true })
-      .click()
     await expect(current).toHaveValue(editedName)
     const ids = await page
       .locator('[id]')
       .evaluateAll((nodes) => nodes.map((n) => n.id))
     expect(new Set(ids).size).toBe(ids.length)
     await page.reload()
-    await page
-      .getByRole('button', { name: 'Switch to Editor', exact: true })
-      .click()
     await page.getByRole('button', { name, exact: true }).click()
     await page.getByRole('tab', { name: /^Personas/ }).click()
     await library

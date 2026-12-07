@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { exerciseBillCalendar } from "./fixtures/edition-bill-calendar.mjs";
 import { exerciseRefreshWorker } from "./fixtures/refresh-worker.mjs";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 const { PGlite } = await import(
   process.env.PGLITE_MODULE || "@electric-sql/pglite"
 );
@@ -231,9 +231,8 @@ try {
  CREATE FUNCTION public.submit_scenario_decision(uuid,uuid,uuid) RETURNS jsonb LANGUAGE sql AS $$SELECT '{}'::jsonb$$;
  CREATE FUNCTION public.submit_employment_action(uuid,uuid,integer,jsonb) RETURNS jsonb LANGUAGE sql AS $$SELECT '{}'::jsonb$$;
  CREATE FUNCTION public.get_event_recap_facts(uuid,text) RETURNS jsonb LANGUAGE sql AS $$SELECT '{}'::jsonb$$;`);
-  for (const f of readdirSync(new URL("../migrations/", import.meta.url))
-    .filter((f) => f.includes("_cms_"))
-    .sort()) {
+  // This fixture starts from the reviewed hosted CMS snapshot.
+  for (const f of Object.keys(ref.cms_source_sha256).sort()) {
     if (f === "20261117020650_cms_scenario_workspace.sql") continue;
     await db.exec(read("../migrations/" + f));
   }

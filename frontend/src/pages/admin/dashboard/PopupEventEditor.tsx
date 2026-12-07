@@ -1,3 +1,5 @@
+import { FieldInfo } from '../../../components/ui/FieldInfo'
+import { FieldInspection } from '../../../components/ui/fieldInspection'
 import { useRef, useState } from 'react'
 import { Button } from '../../../components/ui/Button'
 import { DeleteControl } from '../../../components/ui/DeleteControl'
@@ -35,6 +37,7 @@ const defaults: CmsPopupFields = {
 
 export function PopupEventEditor({
   content,
+  initialEventId,
   busy,
   navigate,
   perform,
@@ -43,6 +46,7 @@ export function PopupEventEditor({
   numerical,
 }: {
   content: CmsContent
+  initialEventId?: string
   busy: boolean
   navigate: (action: () => void) => void
   perform: (action: () => Promise<void>) => Promise<void>
@@ -50,9 +54,17 @@ export function PopupEventEditor({
   onSaved: (content: CmsContent) => Promise<void>
   numerical?: NumericalControls
 }) {
-  const [eventId, setEventId] = useState<string | null>(null)
-  const [fields, setFields] = useState<CmsPopupFields | null>(null)
+  const initialEvent = content.popup_events?.find(
+    (event) => event.popup_event_id === initialEventId,
+  )
+  const [eventId, setEventId] = useState<string | null>(
+    initialEvent?.popup_event_id ?? null,
+  )
+  const [fields, setFields] = useState<CmsPopupFields | null>(
+    initialEvent ?? null,
+  )
   const [dirty, setDirty] = useState(false)
+  const readOnly = content.edition?.status === 'published'
   const [query, setQuery] = useState('')
   const [removing, setRemoving] = useState<CmsPopupEvent | null>(null)
   const request = useRef<{ payload: string; id: string } | null>(null)
@@ -171,9 +183,11 @@ export function PopupEventEditor({
       <section className="admin-card" aria-label="Popup Events Library">
         <div className="cms-draft-heading">
           <h3>Popup Events Library</h3>
-          <Button disabled={busy} onClick={() => select(null)}>
-            New popup event
-          </Button>
+          {!readOnly && (
+            <Button disabled={busy} onClick={() => select(null)}>
+              New popup event
+            </Button>
+          )}
         </div>
         <TextField
           label="Search popup events"
@@ -196,12 +210,14 @@ export function PopupEventEditor({
                 <strong>{triggerLabel(event)}</strong>
                 <span>{eventSummary(event)}</span>
               </button>
-              <DeleteControl
-                className="cms-scenario-delete"
-                disabled={busy}
-                label={`Delete popup event for ${triggerLabel(event)} · ${eventSummary(event)}`}
-                onClick={() => navigate(() => setRemoving(event))}
-              />
+              {!readOnly && (
+                <DeleteControl
+                  className="cms-scenario-delete"
+                  disabled={busy}
+                  label={`Delete popup event for ${triggerLabel(event)} · ${eventSummary(event)}`}
+                  onClick={() => navigate(() => setRemoving(event))}
+                />
+              )}
             </li>
           ))}
         </ul>
@@ -224,142 +240,163 @@ export function PopupEventEditor({
             requiredIndicator="asterisk"
             onSubmit={(event) => {
               event.preventDefault()
+              if (readOnly) return
               void perform(() => save(fields))
             }}
           >
-            <div className="cms-save-controls">
-              <Button type="submit" loading={busy}>
-                Save Changes
-              </Button>
-              <div className="cms-save-status">
-                <span
-                  aria-live="polite"
-                  className={dirty ? 'cms-unsaved' : 'admin-muted'}
-                >
-                  {dirty ? 'Unsaved changes' : 'No unsaved changes'}
-                </span>
-                <RequiredFieldLegend />
+            {!readOnly && (
+              <div className="cms-save-controls">
+                <Button type="submit" loading={busy}>
+                  Save Changes
+                </Button>
+                <div className="cms-save-status">
+                  <span
+                    aria-live="polite"
+                    className={dirty ? 'cms-unsaved' : 'admin-muted'}
+                  >
+                    {dirty ? 'Unsaved changes' : 'No unsaved changes'}
+                  </span>
+                  <RequiredFieldLegend />
+                </div>
               </div>
-            </div>
-            <h3>{eventId ? 'Edit popup event' : 'New popup event'}</h3>
-            <fieldset className="cms-editor-fields" disabled={busy}>
-              <SelectField
-                label="Cause choice"
-                value={triggerValue(fields)}
-                required
-                onChange={(event) => {
-                  const [kind, id] = event.target.value.split(':')
-                  update({
-                    cause_choice_id: kind === 'choice' ? id : null,
-                    cause_bill_expense_id: kind === 'bill' ? id : null,
-                  })
-                }}
-              >
-                <option value="">Choose a trigger</option>
-                {[...causes].map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </SelectField>
-              <TextField
-                label="Delay in days"
-                type="number"
-                min={1}
-                max={2147483647}
-                step={1}
-                required
-                value={fields.delay_in_days}
-                onChange={(event) =>
-                  update({ delay_in_days: event.target.value })
-                }
-              />
-              <label>
-                <input
-                  type="checkbox"
-                  checked={fields.visible}
+            )}
+            <h3>
+              {eventId
+                ? readOnly
+                  ? 'Popup event'
+                  : 'Edit popup event'
+                : 'New popup event'}
+            </h3>
+            <FieldInspection value={readOnly}>
+              <fieldset className="cms-editor-fields" disabled={busy}>
+                <SelectField
+                  label="Cause choice"
+                  labelAction={
+                    <FieldInfo
+                      label="Cause choice"
+                      text="A scenario choice triggers this event when it is submitted. A bill triggers it when the player chooses Ignore the bill for now. The delay starts on the day that action is committed."
+                    />
+                  }
+                  value={triggerValue(fields)}
+                  required
+                  onChange={(event) => {
+                    const [kind, id] = event.target.value.split(':')
+                    update({
+                      cause_choice_id: kind === 'choice' ? id : null,
+                      cause_bill_expense_id: kind === 'bill' ? id : null,
+                    })
+                  }}
+                >
+                  <option value="">Choose a trigger</option>
+                  {[...causes].map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </SelectField>
+                <TextField
+                  label="Delay in days"
+                  type="number"
+                  min={1}
+                  max={2147483647}
+                  step={1}
+                  required
+                  value={fields.delay_in_days}
                   onChange={(event) =>
-                    update({ visible: event.target.checked })
+                    update({ delay_in_days: event.target.value })
                   }
                 />
-                Visible to players
-              </label>
-              <TextAreaField
-                label="Description"
-                required={fields.visible}
-                value={fields.description ?? ''}
-                onChange={(event) =>
-                  update({ description: event.target.value })
-                }
-              />
-              <TextField
-                label="Missed work days"
-                type="number"
-                min={0}
-                step="any"
-                required
-                value={fields.missed_work_days}
-                onChange={(event) =>
-                  update({ missed_work_days: event.target.value })
-                }
-              />
-              <SelectField
-                label="Weekly pay effect"
-                value={fields.weekly_pay_effect}
-                onChange={(event) => {
-                  const effect = event.target.value
-                  if (
-                    effect === 'unchanged' ||
-                    effect === 'zero' ||
-                    effect === 'add' ||
-                    effect === 'percent'
-                  ) {
-                    update({ weekly_pay_effect: effect, weekly_pay_change: 0 })
+                <label>
+                  <input
+                    type="checkbox"
+                    disabled={readOnly}
+                    checked={fields.visible}
+                    onChange={(event) =>
+                      update({ visible: event.target.checked })
+                    }
+                  />
+                  Visible to players
+                </label>
+                <TextAreaField
+                  label="Description"
+                  required={fields.visible}
+                  value={fields.description ?? ''}
+                  onChange={(event) =>
+                    update({ description: event.target.value })
                   }
-                }}
-              >
-                <option value="unchanged">No change</option>
-                <option value="zero">Set to $0</option>
-                <option value="add">Add or subtract an amount</option>
-                <option value="percent">
-                  Increase or decrease by a percentage
-                </option>
-              </SelectField>
-              {(fields.weekly_pay_effect === 'add' ||
-                fields.weekly_pay_effect === 'percent') && (
+                />
                 <TextField
-                  label={
-                    fields.weekly_pay_effect === 'percent'
-                      ? 'Weekly pay change (%)'
-                      : 'Weekly pay change (USD)'
+                  label="Missed work days"
+                  type="number"
+                  min={0}
+                  step="any"
+                  required
+                  value={fields.missed_work_days}
+                  onChange={(event) =>
+                    update({ missed_work_days: event.target.value })
                   }
+                />
+                <SelectField
+                  label="Weekly pay effect"
+                  value={fields.weekly_pay_effect}
+                  onChange={(event) => {
+                    const effect = event.target.value
+                    if (
+                      effect === 'unchanged' ||
+                      effect === 'zero' ||
+                      effect === 'add' ||
+                      effect === 'percent'
+                    ) {
+                      update({
+                        weekly_pay_effect: effect,
+                        weekly_pay_change: 0,
+                      })
+                    }
+                  }}
+                >
+                  <option value="unchanged">No change</option>
+                  <option value="zero">Set to $0</option>
+                  <option value="add">Add or subtract an amount</option>
+                  <option value="percent">
+                    Increase or decrease by a percentage
+                  </option>
+                </SelectField>
+                {(fields.weekly_pay_effect === 'add' ||
+                  fields.weekly_pay_effect === 'percent') && (
+                  <TextField
+                    label={
+                      fields.weekly_pay_effect === 'percent'
+                        ? 'Weekly pay change (%)'
+                        : 'Weekly pay change (USD)'
+                    }
+                    type="number"
+                    step="0.01"
+                    required
+                    value={fields.weekly_pay_change}
+                    onChange={(event) =>
+                      update({ weekly_pay_change: event.target.value })
+                    }
+                  />
+                )}
+                <NumericalAmountField
+                  key={eventId ?? 'new-popup'}
+                  controls={numerical}
+                  row={eventId}
+                  destination={{
+                    table: 'popup_events',
+                    column: 'balance_change',
+                  }}
+                  label="Balance change (USD)"
                   type="number"
                   step="0.01"
                   required
-                  value={fields.weekly_pay_change}
+                  value={fields.balance_change}
                   onChange={(event) =>
-                    update({ weekly_pay_change: event.target.value })
+                    update({ balance_change: event.target.value })
                   }
                 />
-              )}
-              <NumericalAmountField
-                key={eventId ?? 'new-popup'}
-                controls={numerical}
-                row={eventId}
-                destination={{
-                  table: 'popup_events',
-                  column: 'balance_change',
-                }}
-                label="Balance change (USD)"
-                type="number"
-                step="0.01"
-                required
-                value={fields.balance_change}
-                onChange={(event) =>
-                  update({ balance_change: event.target.value })
-                }
-              />
-            </fieldset>
+              </fieldset>
+            </FieldInspection>
           </Form>
         )}
       </section>

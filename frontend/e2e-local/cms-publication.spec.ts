@@ -24,7 +24,7 @@ function sql(statement: string) {
   )
 }
 
-test('publication review permits optional incomplete content, confirms/retries, reopens immutable results and recovers from latest', async ({
+test('publication review permits optional incomplete content, publishes from review, retries and reopens immutable results', async ({
   page,
 }, info) => {
   test.setTimeout(120000)
@@ -63,9 +63,6 @@ test('publication review permits optional incomplete content, confirms/retries, 
     await page.getByLabel(/^Work email/).fill(fixture.email)
     await page.getByLabel(/^Password/).fill(fixture.password)
     await page.getByRole('button', { name: 'Sign In', exact: true }).click()
-    await page
-      .getByRole('button', { name: 'Switch to Editor', exact: true })
-      .click()
     async function create(name: string) {
       await page
         .getByRole('button', { name: 'Create new draft', exact: true })
@@ -122,7 +119,7 @@ test('publication review permits optional incomplete content, confirms/retries, 
       page.getByRole('dialog', { name: 'Publication review' }),
     ).toBeVisible()
     await expect(
-      page.getByRole('button', { name: 'Continue to confirmation' }),
+      page.getByRole('button', { name: 'Publish', exact: true }),
     ).toBeEnabled()
     await page.getByText(/^Warnings \(/).click()
     await expect(
@@ -181,7 +178,7 @@ test('publication review permits optional incomplete content, confirms/retries, 
         .getByRole('alert'),
     ).toContainText('Reload draft')
     await expect(
-      page.getByRole('button', { name: 'Continue to confirmation' }),
+      page.getByRole('button', { name: 'Publish', exact: true }),
     ).toBeDisabled()
     await page.getByRole('button', { name: 'Close', exact: true }).click()
     await page
@@ -191,7 +188,7 @@ test('publication review permits optional incomplete content, confirms/retries, 
       .getByRole('button', { name: 'Review publication', exact: true })
       .click()
     await expect(
-      page.getByRole('button', { name: 'Continue to confirmation' }),
+      page.getByRole('button', { name: 'Publish', exact: true }),
     ).toBeEnabled()
     await page.getByRole('button', { name: 'Close', exact: true }).click()
     const target = await create(newName)
@@ -222,7 +219,7 @@ test('publication review permits optional incomplete content, confirms/retries, 
       page.getByText('At least two starting jobs are needed', { exact: true }),
     ).toBeVisible()
     await expect(
-      page.getByRole('button', { name: 'Continue to confirmation' }),
+      page.getByRole('button', { name: 'Publish', exact: true }),
     ).toBeDisabled()
     expect(
       await page
@@ -240,7 +237,7 @@ test('publication review permits optional incomplete content, confirms/retries, 
       .click()
     await expect(page.getByText('Blockers (0)')).toBeVisible()
     await expect(
-      page.getByRole('button', { name: 'Continue to confirmation' }),
+      page.getByRole('button', { name: 'Publish', exact: true }),
     ).toBeEnabled()
     await page.setViewportSize({ width: 390, height: 844 })
     await page.getByText(/^Warnings \(/).click()
@@ -288,16 +285,7 @@ test('publication review permits optional incomplete content, confirms/retries, 
     await page.screenshot({
       path: info.outputPath('cms-publication-mobile.png'),
     })
-    await page.getByRole('button', { name: 'Continue to confirmation' }).click()
-    await expect(
-      page.getByRole('dialog', { name: 'Publish this edition?' }),
-    ).toContainText(newName)
-    await page
-      .getByRole('button', { name: 'Back to review', exact: true })
-      .focus()
-    await page.keyboard.press('Enter')
-    await expect(dialog).toBeVisible()
-    await page.getByRole('button', { name: 'Continue to confirmation' }).click()
+    await expect(dialog).toContainText(newName)
     const requests: string[] = []
     page.on('request', (request) => {
       if (request.url().endsWith('/rpc/cms_publish_draft'))
@@ -306,14 +294,12 @@ test('publication review permits optional incomplete content, confirms/retries, 
     await page.route('**/rpc/cms_read_draft', (route) => route.abort(), {
       times: 1,
     })
-    await page
-      .getByRole('button', { name: 'Publish edition', exact: true })
-      .click()
+    await page.getByRole('button', { name: 'Publish', exact: true }).click()
     await expect(
       page.getByText(/Publication awaiting confirmation/),
     ).toBeVisible()
     await expect(
-      page.getByRole('button', { name: 'Back to review', exact: true }),
+      page.getByRole('button', { name: 'Close', exact: true }),
     ).toBeDisabled()
     await page
       .getByRole('button', { name: 'Retry publication confirmation' })
@@ -334,17 +320,13 @@ test('publication review permits optional incomplete content, confirms/retries, 
     const committed = await read(target.workspace.version_id)
     expect(committed.facts).toEqual(target.facts)
     expect(committed.edition.version_id).toBe(target.workspace.version_id)
-    await page
-      .getByRole('button', { name: 'Switch to Viewer', exact: true })
-      .click()
-    await expect(
-      page.getByRole('combobox', { name: 'Edition', exact: true }),
-    ).toHaveValue(target.workspace.version_id)
     await page.reload()
-    await page
-      .getByRole('button', { name: 'Switch to Editor', exact: true })
-      .click()
-    await page.getByText(/^Published CMS editions/).click()
+    await page.getByText(/^Published editions/).click()
+    await expect(
+      page.getByRole('button', {
+        name: `Set published version: Edition ${committed.edition.version_number}`,
+      }),
+    ).toHaveAttribute('aria-pressed', 'false')
     await page
       .getByRole('button', {
         name: `Edition ${committed.edition.version_number} · ${newName}`,
@@ -366,31 +348,12 @@ test('publication review permits optional incomplete content, confirms/retries, 
     await expect(
       page.getByText('A newer edition has been published', { exact: true }),
     ).toBeVisible()
-    await page
-      .getByRole('button', { name: 'Create fresh draft from latest edition' })
-      .click()
     await expect(
-      page.getByRole('dialog', { name: 'Create a fresh draft?' }),
-    ).toContainText('not automatically copied or merged')
-    await page.getByLabel(/^Fresh draft name/).fill(`Recovered ${tag}`)
-    const recoveredRead = page.waitForResponse((r) =>
-      r.url().endsWith('/rpc/cms_read_draft'),
-    )
-    await page
-      .getByRole('button', { name: 'Create fresh draft', exact: true })
-      .click()
-    const recovered = await (await recoveredRead).json()
-    editions.push(recovered.workspace.version_id)
+      page.getByRole('button', { name: 'Create fresh draft' }),
+    ).toHaveCount(0)
     await expect(
-      page.getByRole('heading', { name: `Recovered ${tag}` }),
-    ).toBeVisible()
-    expect(recovered.workspace.source_version).toBe(target.workspace.version_id)
-    expect(
-      recovered.scenarios.some(
-        (s: { description: string }) =>
-          s.description === 'Old saved change, never merged automatically',
-      ),
-    ).toBeFalsy()
+      page.getByRole('button', { name: 'Publish', exact: true }),
+    ).toBeEnabled()
     expect(
       (await read(old.workspace.version_id)).scenarios.some(
         (s: { description: string }) =>

@@ -2,7 +2,7 @@ import { getSupabaseClient } from './supabase'
 
 export interface CmsDraft {
   version_id: string
-  source_version: string
+  source_version: string | null
   name: string
   revision: number
   updated_at: string
@@ -158,7 +158,11 @@ export interface CmsPublicationReport {
   version_number: number
   revision: number
   validator: string
-  heads: { individual: string | null; group: string | null }
+  heads: {
+    individual: string | null
+    group: string | null
+    newest?: string | null
+  }
   can_publish: boolean
   findings: CmsPublicationFinding[]
 }
@@ -171,9 +175,16 @@ export interface CmsPublicationResult {
   principal?: 'staff' | 'maintenance'
   validator: string
 }
-export interface CmsPublishedEdition extends CmsPublicationResult {
+export interface CmsPublishedEdition {
+  version_id: string
+  version_number: number
+  published_at: string
   name: string
-  source_version: string
+  source_version: string | null
+  is_live?: boolean
+  revision?: number
+  playthrough_count?: number
+  inherited_playthrough_count?: number
 }
 export class CmsPublicationUncertain extends Error {}
 export class CmsPublicationBlocked extends Error {
@@ -341,7 +352,7 @@ async function rpc<T>(
         )
       if (error.code === '40001')
         throw new Error(
-          'Publication review is stale. The saved revision or published edition changed. Run review again.',
+          'Publication review is stale. The saved revision or published edition changed. Close and reopen publication review.',
         )
       if (error.code === '55P03' || error.code === '40P01')
         throw new Error(
@@ -383,7 +394,8 @@ async function rpc<T>(
 
     if (
       (name === 'cms_delete_draft' || name === 'cms_delete_scenario') &&
-      error.message?.includes('external dependencies')
+      (error.code === '23503' ||
+        error.message?.includes('external dependencies'))
     )
       throw new Error(
         'This content is referenced by other records and cannot be deleted. Nothing was removed.',
@@ -423,8 +435,14 @@ async function rpc<T>(
       throw new Error(
         'This draft changed. Reload the draft before saving again. Your edits are still here.',
       )
-    if (name === 'cms_delete_persona' && error.code === 'P0001')
-      throw new Error(`Persona could not be deleted: ${error.message}`)
+    if (name === 'cms_delete_persona') {
+      if (error.code === 'P0001')
+        throw new Error(`Persona could not be deleted: ${error.message}`)
+      if (error.code === '23503')
+        throw new Error(
+          'Other records still reference this persona or its expenses. Nothing was removed.',
+        )
+    }
     if (name === 'cms_set_bill_calendar' && error.code === 'P0001')
       throw new Error(error.message)
     if (name === 'cms_save_persona_bundle') {
@@ -472,9 +490,35 @@ async function rpc<T>(
         )
       if (error.code === 'P0001') throw new Error(error.message)
     }
-    throw new Error(
-      'The draft operation could not be completed. Check your staff access and try again.',
-    )
+    if (error.code === '42501')
+      throw new Error(
+        'Active staff access is required. Sign in again and retry.',
+      )
+    if (name === 'cms_save_scenario_content') {
+      if (
+        error.code === '22023' &&
+        error.message === 'Pause automatic updates before editing this amount'
+      )
+        throw new Error('Pause automatic updates before editing this amount.')
+      if (error.code === '23503')
+        throw new Error(
+          'A scenario, choice, or related record still references content changed by this save. No changes were saved.',
+        )
+      if (
+        error.code === 'P0001' &&
+        [
+          'Invalid schedule',
+          'Invalid choices',
+          'Invalid choice ownership',
+          'Complete choice text and response required',
+          'Invalid choice money',
+          'Destination must belong to draft',
+          'Invalid scenario fact content',
+        ].includes(error.message)
+      )
+        throw new Error(`${error.message}. No changes were saved.`)
+    }
+    throw new Error('The draft operation could not be completed. Try again.')
   }
   return data as T
 }
@@ -533,7 +577,11 @@ export const removeCmsCacFactYear = (
   })
 export const listCacFactOptions = (version: string | null) =>
   rpc<CmsCacFactOption[]>('cms_cac_fact_options', { p_version: version })
-export const createCmsDraft = (source: string, name: string, request: string) =>
+export const createCmsDraft = (
+  source: string | null,
+  name: string,
+  request: string,
+) =>
   rpc<string>('cms_create_draft', {
     p_source: source,
     p_name: name,
@@ -733,6 +781,7 @@ export const preflightCmsPublication = (version: string) =>
 export const publishCmsDraft = (
   report: CmsPublicationReport,
   request: string,
+  setLive = false,
 ) =>
   rpc<CmsPublicationResult>('cms_publish_draft', {
     p_version: report.version_id,
@@ -740,18 +789,83 @@ export const publishCmsDraft = (
     p_request: request,
     p_validator: report.validator,
     p_heads: report.heads,
+    p_set_live: setLive,
   })
 export const listCmsPublications = () =>
   rpc<CmsPublishedEdition[]>('cms_list_publications')
+export interface EditionHistoryLocation {
+  id: string
+  label: string
+  records: number
+  successor: string | null
+  valid: boolean
+  decided: boolean
+}
+export type EditionHistoryMappings = Partial<
+  Record<'personas' | 'choices' | 'bills', Record<string, string | null>>
+>
+export interface EditionDeletionReview {
+  target: string | null
+  fingerprint: string
+  live: boolean
+  active_runs: number
+  active_individual_runs_to_discard?: number
+  open_groups: number
+  individual_runs?: number
+  groups: number
+  group_votes: number
+  personas: EditionHistoryLocation[]
+  choices: (EditionHistoryLocation & { scenario: string; personas: string[] })[]
+  bills: (EditionHistoryLocation & {
+    persona: string | null
+    source_persona: string
+  })[]
+  destination_personas: { id: string; name: string }[]
+  destination_scenarios: {
+    id: string
+    title: string
+    persona_id: string | null
+    persona: string | null
+    choices: { id: string; label: string }[]
+  }[]
+  destination_bills: { id: string; persona_id: string; label: string }[]
+}
+export const reviewCmsPublishedDeletion = (
+  source: string,
+  target: string | null,
+  mappings: EditionHistoryMappings,
+) =>
+  rpc<EditionDeletionReview>('cms_review_published_deletion', {
+    p_source: source,
+    p_target: target,
+    p_mappings: mappings,
+  })
+export const deleteCmsPublishedEdition = (
+  source: string,
+  review: EditionDeletionReview,
+  mappings: EditionHistoryMappings,
+) =>
+  rpc<{ version_id: string; migrated: number; discarded: number }>(
+    'cms_delete_published_edition',
+    {
+      p_source: source,
+      p_target: review.target,
+      p_mappings: mappings,
+      p_fingerprint: review.fingerprint,
+    },
+  )
+export const setCmsLiveEdition = (id: string) =>
+  rpc<string>('cms_set_live_content_version', { p_version: id })
 export const recoverCmsDraft = (
   report: CmsPublicationReport,
   name: string,
   request: string,
+  source = report.heads.individual,
 ) =>
   rpc<string>('cms_recover_draft', {
     p_version: report.version_id,
     p_revision: report.revision,
-    p_source: report.heads.individual,
+    p_source: source,
     p_name: name,
     p_request: request,
   })

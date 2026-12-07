@@ -244,18 +244,22 @@ export function CacFactsEditor({
     <section className="admin-card cms-cac-facts" aria-label="CAC facts">
       <div className="cms-draft-heading">
         <h3>CAC facts</h3>
-        <span
-          className={dirty ? 'cms-unsaved' : 'admin-muted'}
-          aria-live="polite"
-        >
-          {dirty ? 'Unsaved changes' : 'No unsaved changes'}
-        </span>
+        {!readOnly && (
+          <span
+            className={dirty ? 'cms-unsaved' : 'admin-muted'}
+            aria-live="polite"
+          >
+            {dirty ? 'Unsaved changes' : 'No unsaved changes'}
+          </span>
+        )}
       </div>
       <p className="admin-muted">
-        {readOnly
-          ? 'This edition is published. Its CAC facts are frozen.'
-          : content.cac_facts_baseline
-            ? 'Showing the shared CAC baseline. Your first save stores this draft’s own copy; the baseline itself is never changed.'
+        {content.cac_facts_baseline
+          ? readOnly
+            ? 'Shared baseline. This edition uses the current registry for this view.'
+            : 'Shared baseline. Your first save stores a copy with this draft.'
+          : readOnly
+            ? 'This edition is published. Its CAC facts are frozen.'
             : 'These CAC facts belong to this draft. Publishing freezes them with the edition, and connected scenario facts use the latest year for each statistic.'}
       </p>
       <Form
@@ -437,7 +441,7 @@ export function CacFactsEditor({
       <Dialog
         open={reviewing}
         title="Review CAC fact changes"
-        description={`Save ${changed.length} ${changed.length === 1 ? 'statistic' : 'statistics'} for ${parsedYear ?? ''} to this draft? Nothing reaches players until the draft is published.`}
+        description={`Save ${changed.length} ${changed.length === 1 ? 'statistic' : 'statistics'} for ${parsedYear ?? ''} to this draft? New games use these values after the edition is published and made Live.`}
         onDismiss={() => setReviewing(false)}
         dismissLabel="Keep editing"
         dismissDisabled={busy}
