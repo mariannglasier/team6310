@@ -124,6 +124,7 @@ it('shows consecutive consequences over the day and advances one saved revision 
     await screen.findByRole('heading', { name: 'A choice for today' }),
   ).toBeInTheDocument()
   expect(screen.queryByText(second.popup.description)).not.toBeInTheDocument()
+  expect(submitEmployment).not.toHaveBeenCalled()
   await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
   expect(
     await screen.findByRole('dialog', { name: 'Consequence' }),
