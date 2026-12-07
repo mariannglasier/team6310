@@ -275,6 +275,7 @@ test('publication uses protected revision/head-bound RPCs, never browser table w
     p_request: 'request',
     p_validator: 'cms-publication-v1',
     p_heads: review.heads,
+    p_set_live: false,
   })
   await recoverCmsDraft(review, 'Fresh', 'recovery')
   expect(rpc).toHaveBeenLastCalledWith('cms_recover_draft', {

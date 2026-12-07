@@ -1,7 +1,9 @@
 import { ScenarioImageField } from './ScenarioImageField'
 import { uploadScenarioImage } from '../../../services/scenarioImages'
+import { PublishedDeletionReview } from './PublishedDeletionReview'
+import { FieldInspection } from '../../../components/ui/fieldInspection'
 import { NumericalUpdates, type NumericalControls } from './NumericalUpdates'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { ScenarioFactsEditor } from './ScenarioFactsEditor'
 import { ChoiceEditor } from './ChoiceEditor'
 import { PersonaEditor } from './PersonaEditor'
@@ -28,6 +30,7 @@ import {
   createCmsDraft,
   listCmsDrafts,
   listCmsPublications,
+  setCmsLiveEdition,
   type CmsPublishedEdition,
   readCmsDraft,
   readNumericalOverview,
@@ -75,10 +78,18 @@ export function ScenarioWorkspace({
       .sort((a, b) => b.versionNumber - a.versionNumber)
       .find((e) => e.status === 'published')?.versionId ?? '',
   )
+  const createFormId = useId()
   const [creating, setCreating] = useState(false)
+  const [deletingPublished, setDeletingPublished] =
+    useState<CmsPublishedEdition | null>(null)
+  const [activation, setActivation] = useState<CmsPublishedEdition | null>(null)
   const [name, setName] = useState('')
   const [query, setQuery] = useState('')
   const [persona, setPersona] = useState('all')
+  const [category, setCategory] = useState('')
+  const [schedule, setSchedule] = useState('')
+  const [day, setDay] = useState('')
+  const [popupFocus, setPopupFocus] = useState<string>()
   const [selected, setSelected] = useState<CmsScenario | null>(null)
   const [editing, setEditing] = useState(false)
   const [input, setInput] = useState<ScenarioInput>({
@@ -149,7 +160,8 @@ export function ScenarioWorkspace({
       })
     void Promise.resolve(listCmsPublications())
       .then((rows) => {
-        if (active) setPublished(rows ?? [])
+        if (active)
+          setPublished((current) => (current.length ? current : (rows ?? [])))
       })
       .catch(() => {
         if (active)
@@ -188,6 +200,15 @@ export function ScenarioWorkspace({
     if (dirty) setLeave(() => action)
     else action()
   }
+  function openPopup(id: string) {
+    navigate(() => {
+      setPopupFocus(id)
+      setSection('popups')
+      setEditing(false)
+      setSelected(null)
+      setPersonaDirty(false)
+    })
+  }
   async function perform(action: () => Promise<void>) {
     if (busy) return
     setBusy(true)
@@ -208,6 +229,7 @@ export function ScenarioWorkspace({
     setContent(loaded)
     setPersonaSession((value) => value + 1)
     setFocusExpense(undefined)
+    setCalendarDirty(false)
     setPersonaDirty(false)
     setJobDirty(false)
     setPopupDirty(false)
@@ -264,6 +286,10 @@ export function ScenarioWorkspace({
       ),
     ]).values(),
   ].sort((a, b) => b.versionNumber - a.versionNumber)
+  const newestNumber = published.reduce(
+    (latest, edition) => Math.max(latest, edition.version_number),
+    0,
+  )
   async function saveNumerical(loaded: CmsContent, message: string) {
     setContent(loaded)
     setNotice(message)
@@ -311,7 +337,14 @@ export function ScenarioWorkspace({
   const filtered =
     content?.scenarios.filter(
       (s) =>
-        s.title.toLowerCase().includes(query.toLowerCase()) &&
+        s.title.toLowerCase().includes(query.trim().toLowerCase()) &&
+        (!category ||
+          (category === 'uncategorized'
+            ? !s.category_id
+            : s.category_id === category)) &&
+        (!schedule || s.schedule_type === schedule) &&
+        (!day ||
+          (s.schedule_type === 'scheduled' && s.default_day === Number(day))) &&
         (persona === 'all' ||
           (persona === 'general'
             ? !s.persona_intent
@@ -363,7 +396,11 @@ export function ScenarioWorkspace({
           requiredIndicator="asterisk"
           onSubmit={(event) => {
             event.preventDefault()
-            if (readOnlyBill || (linkedExpenses.length > 0 && personaDirty))
+            if (
+              isPublished ||
+              readOnlyBill ||
+              (linkedExpenses.length > 0 && personaDirty)
+            )
               return
             void perform(async () => {
               let savedInput = input
@@ -420,7 +457,7 @@ export function ScenarioWorkspace({
             })
           }}
         >
-          {!readOnlyBill && (
+          {!isPublished && !readOnlyBill && (
             <div className="cms-save-controls">
               <Button
                 type="submit"
@@ -450,176 +487,182 @@ export function ScenarioWorkspace({
             {selected
               ? linkedExpenses.length
                 ? 'Bill recap'
-                : 'Edit scenario'
+                : isPublished
+                  ? 'Scenario'
+                  : 'Edit scenario'
               : 'New ordinary scenario'}
           </h3>
-          <fieldset
-            disabled={readOnlyBill || busy || publicationPending}
-            className="cms-editor-fields"
-          >
-            <TextField
-              label="Scenario title"
-              value={input.title}
-              required
-              maxLength={200}
-              onChange={(e) => setInput({ ...input, title: e.target.value })}
-            />
-            <div className="cms-inline">
-              {linkedExpenses.length ? (
-                <div>
-                  {linkedExpenses.map((expense) => (
-                    <p key={expense.expense_id}>
-                      {recapSchedule(expense)} ? ${expense.amount} ? Late fee $
-                      {expense.late_fee_amount}
-                    </p>
-                  ))}
-                </div>
-              ) : (
-                <>
-                  <SelectField
-                    label="Schedule type"
-                    value={input.schedule_type ?? 'non_scheduled'}
-                    onChange={(e) =>
-                      setInput({
-                        ...input,
-                        schedule_type: e.target.value,
-                        default_day:
-                          e.target.value === 'scheduled'
-                            ? (input.default_day ?? null)
-                            : null,
-                      })
-                    }
-                  >
-                    <option value="non_scheduled">Unscheduled</option>
-                    <option value="scheduled">Scheduled</option>
-                  </SelectField>
-                  <SelectField
-                    label="Default day"
-                    disabled={input.schedule_type !== 'scheduled'}
-                    required={input.schedule_type === 'scheduled'}
-                    value={input.default_day ?? ''}
-                    onChange={(e) =>
-                      setInput({
-                        ...input,
-                        default_day: e.target.value
-                          ? Number(e.target.value)
-                          : null,
-                      })
-                    }
-                  >
-                    <option value="">Select a day</option>
-                    {Array.from({ length: 30 }, (_, index) => index + 1).map(
-                      (day) => (
-                        <option
-                          key={day}
-                          value={day}
-                          disabled={content.bill_days?.includes(day)}
-                        >
-                          Day {day}
-                          {content.bill_days?.includes(day)
-                            ? ' (bill day)'
-                            : ''}
-                        </option>
-                      ),
-                    )}
-                  </SelectField>
-                </>
-              )}
-              <SelectField
-                label="Category"
-                value={input.category_id ?? ''}
+          <FieldInspection value={isPublished || readOnlyBill}>
+            <fieldset
+              disabled={busy || publicationPending}
+              className="cms-editor-fields"
+            >
+              <TextField
+                label="Scenario title"
+                value={input.title}
                 required
+                maxLength={200}
+                onChange={(e) => setInput({ ...input, title: e.target.value })}
+              />
+              <div className="cms-inline">
+                {linkedExpenses.length ? (
+                  <div>
+                    {linkedExpenses.map((expense) => (
+                      <p key={expense.expense_id}>
+                        {recapSchedule(expense)} ? ${expense.amount} ? Late fee
+                        ${expense.late_fee_amount}
+                      </p>
+                    ))}
+                  </div>
+                ) : (
+                  <>
+                    <SelectField
+                      label="Schedule type"
+                      value={input.schedule_type ?? 'non_scheduled'}
+                      onChange={(e) =>
+                        setInput({
+                          ...input,
+                          schedule_type: e.target.value,
+                          default_day:
+                            e.target.value === 'scheduled'
+                              ? (input.default_day ?? null)
+                              : null,
+                        })
+                      }
+                    >
+                      <option value="non_scheduled">Unscheduled</option>
+                      <option value="scheduled">Scheduled</option>
+                    </SelectField>
+                    <SelectField
+                      label="Default day"
+                      disabled={input.schedule_type !== 'scheduled'}
+                      required={input.schedule_type === 'scheduled'}
+                      value={input.default_day ?? ''}
+                      onChange={(e) =>
+                        setInput({
+                          ...input,
+                          default_day: e.target.value
+                            ? Number(e.target.value)
+                            : null,
+                        })
+                      }
+                    >
+                      <option value="">Select a day</option>
+                      {Array.from({ length: 30 }, (_, index) => index + 1).map(
+                        (day) => (
+                          <option
+                            key={day}
+                            value={day}
+                            disabled={content.bill_days?.includes(day)}
+                          >
+                            Day {day}
+                            {content.bill_days?.includes(day)
+                              ? ' (bill day)'
+                              : ''}
+                          </option>
+                        ),
+                      )}
+                    </SelectField>
+                  </>
+                )}
+                <SelectField
+                  label="Category"
+                  value={input.category_id ?? ''}
+                  required
+                  onChange={(e) =>
+                    setInput({
+                      ...input,
+                      category_id: e.target.value || null,
+                    })
+                  }
+                >
+                  <option value="">Choose a category</option>
+                  {content.categories.map((c) => (
+                    <option key={c.category_id} value={c.category_id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </SelectField>
+              </div>
+              <SelectField
+                label="Persona applicability"
+                value={input.persona_intent ?? ''}
                 onChange={(e) =>
                   setInput({
                     ...input,
-                    category_id: e.target.value || null,
+                    persona_intent: e.target.value || null,
                   })
                 }
               >
-                <option value="">Choose a category</option>
-                {content.categories.map((c) => (
-                  <option key={c.category_id} value={c.category_id}>
-                    {c.name}
+                <option value="">General (all personas)</option>
+                {content.personas.map((p) => (
+                  <option key={p.persona_id} value={p.persona_id}>
+                    {p.name}
                   </option>
                 ))}
               </SelectField>
-            </div>
-            <SelectField
-              label="Persona applicability"
-              value={input.persona_intent ?? ''}
-              onChange={(e) =>
-                setInput({
-                  ...input,
-                  persona_intent: e.target.value || null,
-                })
-              }
-            >
-              <option value="">General / unassigned</option>
-              {content.personas.map((p) => (
-                <option key={p.persona_id} value={p.persona_id}>
-                  {p.name}
-                </option>
-              ))}
-            </SelectField>
-            {selected && input.persona_intent !== selected.persona_intent && (
-              <p>
-                Saving this household assignment can mark connected choice
-                calculations as Needs review.
-              </p>
-            )}
-            <TextAreaField
-              label="Scenario description"
-              value={input.description ?? ''}
-              required
-              maxLength={20000}
-              rows={10}
-              onChange={(e) =>
-                setInput({
-                  ...input,
-                  description: e.target.value,
-                })
-              }
-            />
-            <ScenarioImageField
-              key={selected?.scenario_id ?? 'new-scenario'}
-              path={
-                input.image_path === undefined
-                  ? selected?.image_path
-                  : input.image_path
-              }
-              file={imageFile}
-              onChange={setImageFile}
-              onRemove={() => {
-                setImageFile(undefined)
-                uploadedImage.current = undefined
-                setInput({
-                  ...input,
-                  image_path: selected?.image_path ? null : undefined,
-                })
-              }}
-            />
-            <ScenarioFactsEditor
-              version={content.workspace.version_id}
-              observation={
-                selected
-                  ? {
-                      version: content.workspace.version_id,
-                      scenario: selected.scenario_id,
-                      revision: content.workspace.revision,
-                    }
-                  : undefined
-              }
-              facts={input.facts ?? []}
-              onChange={(facts) => setInput({ ...input, facts })}
-            />
-            <ChoiceEditor
-              numerical={numerical}
-              popupEvents={content.popup_events}
-              choices={input.choices ?? []}
-              scenarios={content.scenarios}
-              onChange={(choices) => setInput({ ...input, choices })}
-            />
-          </fieldset>
+              {selected && input.persona_intent !== selected.persona_intent && (
+                <p>
+                  Saving this household assignment can mark connected choice
+                  calculations as Needs review.
+                </p>
+              )}
+              <TextAreaField
+                label="Scenario description"
+                value={input.description ?? ''}
+                required
+                maxLength={20000}
+                rows={10}
+                onChange={(e) =>
+                  setInput({
+                    ...input,
+                    description: e.target.value,
+                  })
+                }
+              />
+              <ScenarioImageField
+                key={selected?.scenario_id ?? 'new-scenario'}
+                path={
+                  input.image_path === undefined
+                    ? selected?.image_path
+                    : input.image_path
+                }
+                file={imageFile}
+                readOnly={isPublished || readOnlyBill}
+                onChange={setImageFile}
+                onRemove={() => {
+                  setImageFile(undefined)
+                  uploadedImage.current = undefined
+                  setInput({
+                    ...input,
+                    image_path: selected?.image_path ? null : undefined,
+                  })
+                }}
+              />
+              <ScenarioFactsEditor
+                version={content.workspace.version_id}
+                observation={
+                  selected
+                    ? {
+                        version: content.workspace.version_id,
+                        scenario: selected.scenario_id,
+                        revision: content.workspace.revision,
+                      }
+                    : undefined
+                }
+                facts={input.facts ?? []}
+                onChange={(facts) => setInput({ ...input, facts })}
+              />
+              <ChoiceEditor
+                numerical={numerical}
+                popupEvents={content.popup_events}
+                onOpenPopup={openPopup}
+                choices={input.choices ?? []}
+                scenarios={content.scenarios}
+                onChange={(choices) => setInput({ ...input, choices })}
+              />
+            </fieldset>
+          </FieldInspection>
         </Form>
       </>
     ) : null
@@ -635,18 +678,22 @@ export function ScenarioWorkspace({
         <h2 id="cms-heading">CMS workspace</h2>
         <p>Create a draft from a published edition, or reopen a saved draft.</p>
       </header>
-      {error && (
-        <p role="alert" className="ui-field__error">
-          {error}
-        </p>
-      )}
       {notice && <p role="status">{notice}</p>}
       <div className="cms-draft-heading">
         <h3>Saved drafts</h3>
         <Button
           disabled={busy || publicationPending}
           aria-label="Create new draft"
-          onClick={() => navigate(() => setCreating(true))}
+          onClick={() =>
+            navigate(() => {
+              setSource(
+                published.find((edition) => edition.is_live)?.version_id ??
+                  sourceEditions[0]?.versionId ??
+                  '',
+              )
+              setCreating(true)
+            })
+          }
         >
           ＋ New draft
         </Button>
@@ -676,10 +723,46 @@ export function ScenarioWorkspace({
       {publicationHistoryError && <p role="alert">{publicationHistoryError}</p>}
       {published.length > 0 && (
         <details className="admin-card">
-          <summary>Published CMS editions ({published.length})</summary>
+          <summary>Published editions ({published.length})</summary>
           <ul className="cms-draft-list">
             {published.map((p) => (
-              <li key={p.version_id}>
+              <li
+                key={p.version_id}
+                className={p.is_live ? 'cms-edition-live' : undefined}
+              >
+                <div className="cms-live-heading">
+                  <button
+                    type="button"
+                    className="cms-live-toggle"
+                    title="Set published version"
+                    aria-label={`Set published version: Edition ${p.version_number}`}
+                    aria-pressed={!!p.is_live}
+                    disabled={busy || publicationPending}
+                    onClick={() => {
+                      if (!p.is_live) navigate(() => setActivation(p))
+                    }}
+                  >
+                    <svg
+                      aria-hidden="true"
+                      width="23"
+                      height="19"
+                      viewBox="0 0 24 20"
+                      fill="currentColor"
+                    >
+                      <path d="M12 1 1 11h6v8h10v-8h6z" />
+                    </svg>
+                  </button>
+                  {p.is_live && <strong>Live</strong>}
+                </div>
+                <DeleteControl
+                  className="cms-draft-delete"
+                  disabled={busy || publicationPending}
+                  label={`Delete published edition ${p.version_number}`}
+                  onClick={() => navigate(() => setDeletingPublished(p))}
+                />
+                {p.version_number === newestNumber && (
+                  <span>Newest published</span>
+                )}
                 <Button
                   variant="secondary"
                   disabled={busy || publicationPending}
@@ -692,80 +775,148 @@ export function ScenarioWorkspace({
                 <span className="admin-muted">
                   Published {new Date(p.published_at).toLocaleString()}
                 </span>
+                <span className="admin-muted">
+                  {p.playthrough_count ?? 0} Playthroughs
+                  {!!p.inherited_playthrough_count &&
+                    ` (+${p.inherited_playthrough_count} Inherited)`}
+                </span>
               </li>
             ))}
           </ul>
         </details>
       )}
+      {deletingPublished && (
+        <PublishedDeletionReview
+          key={deletingPublished.version_id}
+          source={deletingPublished}
+          editions={published}
+          onDismiss={() => setDeletingPublished(null)}
+          onDeleted={(id, migrated, discarded) => {
+            setDeletingPublished(null)
+            if (content?.workspace.version_id === id) setContent(null)
+            setPublished((editions) =>
+              editions.filter((edition) => edition.version_id !== id),
+            )
+            void listCmsPublications()
+              .then(setPublished)
+              .catch(() =>
+                setPublicationHistoryError(
+                  'Edition deleted. Reload the workspace to refresh the published counts.',
+                ),
+              )
+            setNotice(
+              `Edition deleted. ${migrated} playthroughs moved and ${discarded} discarded.`,
+            )
+          }}
+        />
+      )}
+      <Dialog
+        open={activation !== null}
+        title="Set published version"
+        description={`Use edition ${activation?.version_number ?? ''} for new individual runs and group sessions?`}
+        dismissDisabled={busy}
+        onDismiss={() => setActivation(null)}
+      >
+        <Button
+          loading={busy}
+          onClick={() => {
+            if (!activation) return
+            void perform(async () => {
+              const id = await setCmsLiveEdition(activation.version_id)
+              setPublished((rows) =>
+                rows.map((row) => ({ ...row, is_live: row.version_id === id })),
+              )
+              setActivation(null)
+              setNotice(
+                `Edition ${activation.version_number} is live for new games.`,
+              )
+            })
+          }}
+        >
+          Set published version
+        </Button>
+      </Dialog>
       <Dialog
         className="cms-create-draft"
         focusTitle
         open={creating}
         title="Create draft"
-        description="Copy a published edition into a new editable draft."
+        description="Start with a published edition or create an empty draft with the shared CAC facts."
         onDismiss={() => setCreating(false)}
-        hideDismissButton
         dismissLabel="Cancel"
         dismissDisabled={busy}
-      >
-        <fieldset
-          disabled={busy || publicationPending}
-          className="cms-editor-fields"
-        >
-          <Form
-            aria-label="Create CMS draft"
-            requiredIndicator="asterisk"
-            onSubmit={(event) => {
-              event.preventDefault()
-              navigate(
-                () =>
-                  void perform(async () => {
-                    const request =
-                      creation?.source === source && creation.name === name
-                        ? creation.request
-                        : crypto.randomUUID()
-                    setCreation({ source, name, request })
-                    const id = await createCmsDraft(source, name, request)
-                    await open(id)
-                    setDrafts(await listCmsDrafts())
-                    setCreation(null)
-                    setCreating(false)
-                    setNotice('Draft created. Published content is unchanged.')
-                  }),
-              )
-            }}
+        content={
+          <fieldset
+            disabled={busy || publicationPending}
+            className="cms-editor-fields"
           >
-            <RequiredFieldLegend show={creating} />
-            <SelectField
-              label="Published source edition"
-              value={source}
-              onChange={(e) => setSource(e.target.value)}
-              required
+            <Form
+              id={createFormId}
+              aria-label="Create CMS draft"
+              requiredIndicator="asterisk"
+              onSubmit={(event) => {
+                event.preventDefault()
+                navigate(
+                  () =>
+                    void perform(async () => {
+                      const request =
+                        creation?.source === source && creation.name === name
+                          ? creation.request
+                          : crypto.randomUUID()
+                      setCreation({ source, name, request })
+                      const id = await createCmsDraft(
+                        source || null,
+                        name,
+                        request,
+                      )
+                      await open(id)
+                      setDrafts(await listCmsDrafts())
+                      setCreation(null)
+                      setCreating(false)
+                      setNotice(
+                        'Draft created. Published content is unchanged.',
+                      )
+                    }),
+                )
+              }}
             >
-              <option value="">Choose an edition</option>
-              {sourceEditions
-                .filter((e) => e.status === 'published')
-                .map((e) => (
-                  <option key={e.versionId} value={e.versionId}>
-                    Edition {e.versionNumber}
-                  </option>
-                ))}
-            </SelectField>
-            <TextField
-              label="Draft name"
-              value={name}
-              maxLength={120}
-              required
-              onChange={(e) => setName(e.target.value)}
-            />
-            <div className="ui-dialog__actions">
-              <Button variant="secondary" onClick={() => setCreating(false)}>
-                Cancel
-              </Button>
-              <Button type="submit">Create draft</Button>
-            </div>
-          </Form>
-        </fieldset>
+              <RequiredFieldLegend show={creating} />
+              <SelectField
+                label="Published source edition"
+                value={source}
+                onChange={(e) => setSource(e.target.value)}
+              >
+                <option value="">No copy · Empty draft</option>
+                {sourceEditions
+                  .filter((e) => e.status === 'published')
+                  .map((e) => (
+                    <option key={e.versionId} value={e.versionId}>
+                      Edition {e.versionNumber}
+                      {published.some(
+                        (row) => row.version_id === e.versionId && row.is_live,
+                      ) && ' · Live'}
+                    </option>
+                  ))}
+              </SelectField>
+              <TextField
+                label="Draft name"
+                value={name}
+                maxLength={120}
+                required
+                onChange={(e) => setName(e.target.value)}
+              />
+            </Form>
+          </fieldset>
+        }
+      >
+        <Button
+          type="submit"
+          form={createFormId}
+          loading={busy}
+          disabled={publicationPending}
+        >
+          Create draft
+        </Button>
       </Dialog>
       {content && (
         <>
@@ -786,7 +937,7 @@ export function ScenarioWorkspace({
                 )
               }
             >
-              Reload draft
+              {isPublished ? 'Reload edition' : 'Reload draft'}
             </Button>
           </div>
           {isPublished ? (
@@ -817,7 +968,6 @@ export function ScenarioWorkspace({
               >
                 Create draft from this edition
               </Button>
-              {numerical && <NumericalUpdates controls={numerical} />}
             </section>
           ) : (
             <>
@@ -838,309 +988,369 @@ export function ScenarioWorkspace({
                       edit(scenario)
                     })
                 }}
-                onPublished={async (loaded) => {
-                  const [draftRows, publicationRows] = await Promise.all([
-                    listCmsDrafts(),
-                    listCmsPublications(),
-                  ])
+                onPublished={async (loaded, setLive) => {
+                  const result = loaded.publication
+                  if (!result) return
+                  const [draftRows, publicationRows] = await Promise.allSettled(
+                    [listCmsDrafts(), listCmsPublications()],
+                  )
                   setContent(loaded)
-                  setDrafts(draftRows)
-                  setPublished(publicationRows)
+                  setDrafts((rows) =>
+                    (draftRows.status === 'fulfilled'
+                      ? draftRows.value
+                      : rows
+                    ).filter((row) => row.version_id !== result.version_id),
+                  )
+                  setPublished((rows) => {
+                    const saved =
+                      publicationRows.status === 'fulfilled'
+                        ? publicationRows.value
+                        : rows
+                    if (
+                      saved.some((row) => row.version_id === result.version_id)
+                    )
+                      return saved
+                    return [
+                      {
+                        ...result,
+                        source_version: loaded.workspace.source_version,
+                        name: loaded.workspace.name,
+                        is_live: setLive,
+                      },
+                      ...saved.map((row) =>
+                        setLive ? { ...row, is_live: false } : row,
+                      ),
+                    ].sort((a, b) => b.version_number - a.version_number)
+                  })
                   setPublicationPending(false)
                   setPersonaDirty(false)
                   setJobDirty(false)
                   setCacDirty(false)
                   setEditing(false)
                   setSelected(null)
-                  setNotice(
-                    `Published edition ${loaded.edition?.version_number}. Saved content is now immutable.`,
-                  )
+                  setNotice(`Published edition ${result.version_number}.`)
                   onPublication?.()
                 }}
-                onRecovered={async (id) => {
-                  const [draftRows, publicationRows] = await Promise.all([
-                    listCmsDrafts(),
-                    listCmsPublications(),
-                  ])
-                  await open(id)
-                  setDrafts(draftRows)
-                  setPublished(publicationRows)
+              />
+            </>
+          )}
+          <AdminTabs
+            idPrefix="cms-content"
+            label={isPublished ? 'Published content' : 'Draft content'}
+            tabs={[
+              {
+                id: 'scenarios',
+                label: 'Scenarios',
+                count: content.scenarios.length,
+              },
+              {
+                id: 'personas',
+                label: 'Personas',
+                count: content.personas.length,
+              },
+              {
+                id: 'jobs',
+                label: 'Jobs',
+                count: content.jobs?.length ?? 0,
+              },
+              {
+                id: 'popups',
+                label: 'Popup Events',
+                count: content.popup_events?.length ?? 0,
+              },
+              { id: 'edition', label: 'Edition settings' },
+              { id: 'cac', label: 'CAC facts' },
+              { id: 'automatic', label: 'Automatic updates' },
+            ]}
+            active={section}
+            disabled={busy || publicationPending}
+            onChange={(next) => {
+              if (next === section) return
+              navigate(() => {
+                setSection(next)
+                setFocusExpense(undefined)
+                setCalendarDirty(false)
+                setEditing(false)
+                setSelected(null)
+                setPersonaDirty(false)
+                setJobDirty(false)
+                setPopupDirty(false)
+                setCacDirty(false)
+                setNotice('')
+                setError('')
+              })
+            }}
+          >
+            {section === 'automatic' && numerical ? (
+              <NumericalUpdates controls={numerical} />
+            ) : section === 'edition' ? (
+              <EditionBillCalendar
+                key={[
+                  content.workspace.version_id,
+                  content.workspace.revision,
+                  personaSession,
+                ].join(':')}
+                content={content}
+                busy={busy || publicationPending}
+                perform={perform}
+                onDirtyChange={setCalendarDirty}
+                onSaved={async (loaded) => {
+                  setContent(loaded)
+                  setDrafts(await listCmsDrafts())
+                  setNotice('Bill calendar saved.')
+                }}
+              />
+            ) : section === 'cac' ? (
+              <CacFactsEditor
+                key={`${content.workspace.version_id}:${personaSession}`}
+                content={content}
+                busy={busy || publicationPending}
+                navigate={navigate}
+                perform={perform}
+                onDirtyChange={setCacDirty}
+                onSaved={async (loaded) => {
+                  setDrafts(await listCmsDrafts())
+                  setContent(loaded)
+                  setNotice('CAC facts saved and reloaded from the database.')
+                }}
+              />
+            ) : section === 'popups' ? (
+              <PopupEventEditor
+                key={`${content.workspace.version_id}:${personaSession}:${popupFocus ?? ''}`}
+                content={content}
+                initialEventId={popupFocus}
+                numerical={numerical}
+                busy={busy || publicationPending}
+                navigate={navigate}
+                perform={perform}
+                onDirtyChange={setPopupDirty}
+                onSaved={async (loaded) => {
+                  setDrafts(await listCmsDrafts())
+                  setContent(loaded)
                   setNotice(
-                    'Fresh draft created from the latest published edition. Review the old draft for content and automatic-update decisions to reapply.',
+                    'Popup events saved and reloaded from the database.',
                   )
                 }}
               />
-              <AdminTabs
-                idPrefix="cms-content"
-                label="Draft content"
-                tabs={[
-                  {
-                    id: 'scenarios',
-                    label: 'Scenarios',
-                    count: content.scenarios.length,
-                  },
-                  {
-                    id: 'personas',
-                    label: 'Personas',
-                    count: content.personas.length,
-                  },
-                  {
-                    id: 'jobs',
-                    label: 'Jobs',
-                    count: content.jobs?.length ?? 0,
-                  },
-                  {
-                    id: 'popups',
-                    label: 'Popup Events',
-                    count: content.popup_events?.length ?? 0,
-                  },
-                  { id: 'edition', label: 'Edition settings' },
-                  { id: 'cac', label: 'CAC facts' },
-                  { id: 'automatic', label: 'Automatic updates' },
-                ]}
-                active={section}
-                disabled={busy || publicationPending}
-                onChange={(next) => {
-                  if (next === section) return
-                  navigate(() => {
-                    setSection(next)
-                    setFocusExpense(undefined)
-                    setEditing(false)
-                    setSelected(null)
-                    setPersonaDirty(false)
-                    setJobDirty(false)
-                    setPopupDirty(false)
-                    setCacDirty(false)
-                    setNotice('')
+            ) : section === 'personas' ? (
+              <>
+                <PersonaEditor
+                  onEditBillRecap={(expenseId) => {
+                    const link = content.bill_links?.find(
+                      (item) => item.expense_id === expenseId,
+                    )
+                    const recap = content.scenarios.find(
+                      (item) => item.scenario_id === link?.scenario_id,
+                    )
+                    if (recap) {
+                      setFocusExpense(expenseId)
+                      if (
+                        editing &&
+                        (imageFile !== undefined ||
+                          JSON.stringify(input) !== baseline)
+                      )
+                        setLeave(() => () => edit(recap))
+                      else edit(recap)
+                    }
+                  }}
+                  focusExpense={content.expenses?.find(
+                    (expense) => expense.expense_id === focusExpense,
+                  )}
+                  key={`${content.workspace.version_id}:${personaSession}`}
+                  content={content}
+                  numerical={numerical}
+                  busy={busy || publicationPending}
+                  navigate={navigate}
+                  perform={perform}
+                  onDirtyChange={setPersonaDirty}
+                  onOpenPopup={openPopup}
+                  onEdit={() => {
                     setError('')
-                  })
+                    setNotice('')
+                  }}
+                  onSaved={async (loaded, message) => {
+                    const drafts = await listCmsDrafts()
+                    setContent(loaded)
+                    setDrafts(drafts)
+                    setNotice(
+                      message ?? 'Saved and reloaded from the database.',
+                    )
+                  }}
+                />
+                {linkedExpenses.length > 0 && scenarioEditor}
+              </>
+            ) : section === 'jobs' ? (
+              <JobEditor
+                key={`${content.workspace.version_id}:${personaSession}`}
+                content={content}
+                numerical={numerical}
+                busy={busy || publicationPending}
+                navigate={navigate}
+                perform={perform}
+                onDirtyChange={setJobDirty}
+                onEdit={() => {
+                  setError('')
+                  setNotice('')
                 }}
-              >
-                {section === 'automatic' && numerical ? (
-                  <NumericalUpdates controls={numerical} />
-                ) : section === 'edition' ? (
-                  <EditionBillCalendar
-                    key={[
-                      content.workspace.version_id,
-                      content.workspace.revision,
-                      personaSession,
-                    ].join(':')}
-                    content={content}
-                    busy={busy || publicationPending}
-                    perform={perform}
-                    onDirtyChange={setCalendarDirty}
-                    onSaved={async (loaded) => {
-                      setContent(loaded)
-                      setDrafts(await listCmsDrafts())
-                      setNotice('Bill calendar saved.')
-                    }}
-                  />
-                ) : section === 'cac' ? (
-                  <CacFactsEditor
-                    key={`${content.workspace.version_id}:${personaSession}`}
-                    content={content}
-                    busy={busy || publicationPending}
-                    navigate={navigate}
-                    perform={perform}
-                    onDirtyChange={setCacDirty}
-                    onSaved={async (loaded) => {
-                      setDrafts(await listCmsDrafts())
-                      setContent(loaded)
-                      setNotice(
-                        'CAC facts saved and reloaded from the database.',
-                      )
-                    }}
-                  />
-                ) : section === 'popups' ? (
-                  <PopupEventEditor
-                    key={`${content.workspace.version_id}:${personaSession}`}
-                    content={content}
-                    numerical={numerical}
-                    busy={busy || publicationPending}
-                    navigate={navigate}
-                    perform={perform}
-                    onDirtyChange={setPopupDirty}
-                    onSaved={async (loaded) => {
-                      setDrafts(await listCmsDrafts())
-                      setContent(loaded)
-                      setNotice(
-                        'Popup events saved and reloaded from the database.',
-                      )
-                    }}
-                  />
-                ) : section === 'personas' ? (
-                  <>
-                    <PersonaEditor
-                      onEditBillRecap={(expenseId) => {
-                        const link = content.bill_links?.find(
-                          (item) => item.expense_id === expenseId,
-                        )
-                        const recap = content.scenarios.find(
-                          (item) => item.scenario_id === link?.scenario_id,
-                        )
-                        if (recap) {
-                          setFocusExpense(expenseId)
-                          if (
-                            editing &&
-                            (imageFile !== undefined ||
-                              JSON.stringify(input) !== baseline)
-                          )
-                            setLeave(() => () => edit(recap))
-                          else edit(recap)
-                        }
-                      }}
-                      focusExpense={content.expenses?.find(
-                        (expense) => expense.expense_id === focusExpense,
-                      )}
-                      key={`${content.workspace.version_id}:${personaSession}`}
-                      content={content}
-                      numerical={numerical}
-                      busy={busy || publicationPending}
-                      navigate={navigate}
-                      perform={perform}
-                      onDirtyChange={setPersonaDirty}
-                      onEdit={() => {
-                        setError('')
-                        setNotice('')
-                      }}
-                      onSaved={async (loaded, message) => {
-                        const drafts = await listCmsDrafts()
-                        setContent(loaded)
-                        setDrafts(drafts)
-                        setNotice(
-                          message ?? 'Saved and reloaded from the database.',
-                        )
-                      }}
-                    />
-                    {linkedExpenses.length > 0 && scenarioEditor}
-                  </>
-                ) : section === 'jobs' ? (
-                  <JobEditor
-                    key={`${content.workspace.version_id}:${personaSession}`}
-                    content={content}
-                    numerical={numerical}
-                    busy={busy || publicationPending}
-                    navigate={navigate}
-                    perform={perform}
-                    onDirtyChange={setJobDirty}
-                    onEdit={() => {
-                      setError('')
-                      setNotice('')
-                    }}
-                    onSaved={async (loaded, message) => {
-                      const drafts = await listCmsDrafts()
-                      setContent(loaded)
-                      setDrafts(drafts)
-                      setNotice(
-                        message ?? 'Saved and reloaded from the database.',
-                      )
-                    }}
-                  />
-                ) : (
-                  <div className="cms-columns">
-                    <section
-                      aria-label="Scenario library"
-                      className="admin-card"
-                    >
-                      <div className="cms-draft-heading">
-                        <h3>Scenario library</h3>
-                        <Button
-                          disabled={busy || publicationPending}
-                          onClick={() => navigate(() => edit(null))}
-                        >
-                          New scenario
-                        </Button>
-                      </div>
-                      <TextField
-                        label="Search scenarios"
-                        type="search"
-                        value={query}
-                        onChange={(e) => setQuery(e.target.value)}
-                      />
-                      <SelectField
-                        label="Filter by persona"
-                        value={persona}
-                        onChange={(e) => setPersona(e.target.value)}
+                onSaved={async (loaded, message) => {
+                  const drafts = await listCmsDrafts()
+                  setContent(loaded)
+                  setDrafts(drafts)
+                  setNotice(message ?? 'Saved and reloaded from the database.')
+                }}
+              />
+            ) : (
+              <div className="cms-columns">
+                <section aria-label="Scenario library" className="admin-card">
+                  <div className="cms-draft-heading">
+                    <h3>Scenario library</h3>
+                    {!isPublished && (
+                      <Button
+                        disabled={busy || publicationPending}
+                        onClick={() => navigate(() => edit(null))}
                       >
-                        <option value="all">All personas</option>
-                        <option value="general">General / unassigned</option>
-                        {content.personas.map((p) => (
-                          <option key={p.persona_id} value={p.persona_id}>
-                            {p.name}
-                          </option>
-                        ))}
-                      </SelectField>
-                      <p className="admin-muted">{filtered.length} scenarios</p>
-                      <ul className="cms-library">
-                        {filtered.map((s) => (
-                          <li key={s.scenario_id} className="cms-scenario-item">
-                            <button
-                              type="button"
-                              disabled={busy || publicationPending}
-                              aria-current={
-                                selected?.scenario_id === s.scenario_id
-                                  ? 'true'
-                                  : undefined
-                              }
-                              onClick={() => navigate(() => edit(s))}
-                            >
-                              <strong>{s.title}</strong>
-                              <span>
-                                {content.personas.find(
-                                  (p) => p.persona_id === s.persona_intent,
-                                )?.name ?? 'General / unassigned'}{' '}
-                                ·{' '}
-                                {recapExpenses(s)
-                                  .map(recapSchedule)
-                                  .join(' / ') ||
-                                  (s.schedule_type === 'scheduled'
-                                    ? 'Scheduled'
-                                    : 'Unscheduled')}
-                              </span>
-                            </button>
-                            {recapExpenses(s).length === 0 && (
-                              <DeleteControl
-                                className="cms-scenario-delete"
-                                disabled={busy || publicationPending}
-                                label={`Delete scenario ${s.title}`}
-                                onClick={() =>
-                                  navigate(() =>
-                                    setRemovingScenario({
-                                      scenario: s,
-                                      request: crypto.randomUUID(),
-                                    }),
-                                  )
-                                }
-                              />
-                            )}
-                          </li>
-                        ))}
-                      </ul>
-                      {!filtered.length && (
-                        <p>No scenarios match these filters.</p>
-                      )}
-                    </section>
-                    <section
-                      className="admin-card"
-                      aria-label="Scenario editor"
-                    >
-                      {!editing ? (
-                        <>
-                          <h3>Select a scenario</h3>
-                          <p>
-                            Choose a library item to edit its content, or create
-                            an ordinary scenario.
-                          </p>
-                        </>
-                      ) : (
-                        scenarioEditor
-                      )}
-                    </section>
+                        New scenario
+                      </Button>
+                    )}
                   </div>
-                )}
-              </AdminTabs>
-            </>
-          )}
+                  <TextField
+                    label="Search scenarios"
+                    type="search"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                  <details className="cms-scenario-filters">
+                    <summary>
+                      Advanced scenario filters
+                      {(persona !== 'all' || category || schedule || day) &&
+                        ' · Active'}
+                    </summary>
+                    <SelectField
+                      label="Filter by persona"
+                      value={persona}
+                      onChange={(e) => setPersona(e.target.value)}
+                    >
+                      <option value="all">All personas</option>
+                      <option value="general">General / unassigned</option>
+                      {content.personas.map((p) => (
+                        <option key={p.persona_id} value={p.persona_id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </SelectField>
+                    <SelectField
+                      label="Filter by category"
+                      value={category}
+                      onChange={(event) => setCategory(event.target.value)}
+                    >
+                      <option value="">All categories</option>
+                      <option value="uncategorized">No category</option>
+                      {content.categories.map((option) => (
+                        <option
+                          key={option.category_id}
+                          value={option.category_id}
+                        >
+                          {option.name}
+                        </option>
+                      ))}
+                    </SelectField>
+                    <SelectField
+                      label="Filter by schedule"
+                      value={schedule}
+                      onChange={(event) => {
+                        setSchedule(event.target.value)
+                        if (event.target.value === 'non_scheduled') setDay('')
+                      }}
+                    >
+                      <option value="">Any schedule</option>
+                      <option value="scheduled">Scheduled</option>
+                      <option value="non_scheduled">Unscheduled</option>
+                    </SelectField>
+                    <TextField
+                      label="Filter by scheduled day"
+                      type="number"
+                      min={1}
+                      max={30}
+                      step={1}
+                      placeholder="Any day"
+                      value={day}
+                      disabled={schedule === 'non_scheduled'}
+                      onChange={(event) => setDay(event.target.value)}
+                    />
+                  </details>
+                  <p className="admin-muted">{filtered.length} scenarios</p>
+                  <ul className="cms-library">
+                    {filtered.map((s) => (
+                      <li key={s.scenario_id} className="cms-scenario-item">
+                        <button
+                          type="button"
+                          disabled={busy || publicationPending}
+                          aria-current={
+                            selected?.scenario_id === s.scenario_id
+                              ? 'true'
+                              : undefined
+                          }
+                          onClick={() => navigate(() => edit(s))}
+                        >
+                          <strong>{s.title}</strong>
+                          <span>
+                            {[
+                              ...(recapExpenses(s).length > 0
+                                ? recapExpenses(s).map(recapSchedule)
+                                : s.schedule_type === 'scheduled'
+                                  ? [
+                                      s.default_day != null
+                                        ? `Day ${s.default_day}`
+                                        : 'Scheduled',
+                                    ]
+                                  : []),
+                              content.categories.find(
+                                (item) => item.category_id === s.category_id,
+                              )?.name,
+                              content.personas.find(
+                                (item) => item.persona_id === s.persona_intent,
+                              )?.name,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ') || 'General / unassigned'}
+                          </span>
+                        </button>
+                        {!isPublished && (
+                          <DeleteControl
+                            className="cms-scenario-delete"
+                            disabled={busy || publicationPending}
+                            label={`Delete scenario ${s.title}`}
+                            onClick={() =>
+                              navigate(() =>
+                                setRemovingScenario({
+                                  scenario: s,
+                                  request: crypto.randomUUID(),
+                                }),
+                              )
+                            }
+                          />
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                  {!filtered.length && <p>No scenarios match these filters.</p>}
+                </section>
+                <section className="admin-card" aria-label="Scenario editor">
+                  {!editing ? (
+                    <>
+                      <h3>Select a scenario</h3>
+                      <p>
+                        Choose a library item to edit its content, or create an
+                        ordinary scenario.
+                      </p>
+                    </>
+                  ) : (
+                    scenarioEditor
+                  )}
+                </section>
+              </div>
+            )}
+          </AdminTabs>
         </>
       )}
       <Dialog
@@ -1151,7 +1361,6 @@ export function ScenarioWorkspace({
         dismissLabel="Cancel"
         dismissDisabled={busy}
       >
-        {error && <p role="alert">{error}</p>}
         <Button
           variant="danger"
           loading={busy}
@@ -1237,6 +1446,12 @@ export function ScenarioWorkspace({
           Discard changes
         </Button>
       </Dialog>
+      <Dialog
+        open={Boolean(error)}
+        title="CMS action failed"
+        description={error}
+        onDismiss={() => setError('')}
+      />
     </section>
   )
 }

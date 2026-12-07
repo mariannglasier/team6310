@@ -20,6 +20,7 @@ export function EditionBillCalendar({
   onDirtyChange: (dirty: boolean) => void
   onSaved: (loaded: CmsContent) => Promise<void>
 }) {
+  const readOnly = content.edition?.status === 'published'
   const [initial] = useState(() =>
     Array.from({ length: 6 }, (_, index) =>
       String(content.bill_days?.[index] ?? ''),
@@ -35,6 +36,7 @@ export function EditionBillCalendar({
       className="admin-card"
       onSubmit={(event) => {
         event.preventDefault()
+        if (readOnly) return
         void perform(async () => {
           const dates = days.map(Number)
           if (
@@ -62,7 +64,7 @@ export function EditionBillCalendar({
         All households share these six days. Set each expense to a specific day
         or Random draw in Personas.
       </p>
-      <fieldset disabled={busy} className="cms-inline">
+      <fieldset disabled={busy || readOnly} className="cms-inline">
         {days.map((day, index) => (
           <TextField
             key={index}
@@ -83,9 +85,11 @@ export function EditionBillCalendar({
           />
         ))}
       </fieldset>
-      <Button type="submit" loading={busy} disabled={!dirty}>
-        Save bill days
-      </Button>
+      {!readOnly && (
+        <Button type="submit" loading={busy} disabled={!dirty}>
+          Save bill days
+        </Button>
+      )}
     </Form>
   )
 }

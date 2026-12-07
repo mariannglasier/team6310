@@ -119,9 +119,7 @@ test('review has only two nested categories with plain labels and independent hi
   expect(
     screen.getByText('Eligibility is optional.', { exact: false }),
   ).toBeVisible()
-  expect(
-    screen.getByRole('button', { name: 'Continue to confirmation' }),
-  ).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Publish' })).toBeEnabled()
   expect(cms.publishCmsDraft).not.toHaveBeenCalled()
 })
 test('structural blockers prevent confirmation with a compact red finding', async () => {
@@ -133,9 +131,7 @@ test('structural blockers prevent confirmation with a compact red finding', asyn
     ],
   })
   const user = await review()
-  expect(
-    screen.getByRole('button', { name: 'Continue to confirmation' }),
-  ).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Publish' })).toBeDisabled()
   const title = screen.getByText('Add at least one persona')
   expect(title.closest('.cms-publication-category--blocker')).not.toBeNull()
   await user.click(title)
@@ -156,45 +152,64 @@ test('unsaved Scenario edits prevent saved-edition review', async () => {
   ).toBeVisible()
   expect(cms.preflightCmsPublication).not.toHaveBeenCalled()
 })
-test('publication requires named confirmation and database readback, then shows immutable persisted result', async () => {
+test('publishes from review and marks the new card newest even when the list is stale', async () => {
   const user = await review()
   saved()
-  await user.click(
-    screen.getByRole('button', { name: 'Continue to confirmation' }),
-  )
-  const dialog = screen.getByRole('dialog', { name: 'Publish this edition?' })
+  vi.mocked(cms.listCmsPublications).mockResolvedValue([
+    {
+      ...result,
+      version_id: 'source',
+      version_number: 2,
+      name: 'Previously newest',
+      source_version: null,
+    },
+  ])
+  const dialog = screen.getByRole('dialog', { name: 'Publication review' })
   expect(dialog).toHaveTextContent('Publication workshop')
+  expect(
+    within(dialog).getByRole('button', { name: 'Close' }).parentElement,
+  ).toBe(within(dialog).getByRole('button', { name: 'Publish' }).parentElement)
   expect(cms.publishCmsDraft).not.toHaveBeenCalled()
-  await user.click(
-    within(dialog).getByRole('button', { name: 'Publish edition' }),
+  const setLive = within(dialog).getByLabelText('Set Live on Publish')
+  expect(setLive.closest('.ui-dialog__actions')).toBe(
+    within(dialog).getByRole('button', { name: 'Publish' }).parentElement,
   )
+  await user.click(setLive)
+  await user.click(within(dialog).getByRole('button', { name: 'Publish' }))
   expect(
     await screen.findByRole('heading', { name: 'Published edition 3' }),
   ).toBeVisible()
-  expect(screen.queryByRole('tab', { name: /Scenarios/ })).toBeNull()
+  expect(screen.getByRole('tab', { name: /Scenarios/ })).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'New scenario' })).toBeNull()
   expect(
     screen.queryByRole('button', { name: 'Review publication' }),
   ).toBeNull()
+  expect(cms.publishCmsDraft).toHaveBeenCalledWith(
+    report,
+    expect.any(String),
+    true,
+  )
+  await user.click(screen.getByText('Published editions (2)'))
+  expect(screen.getByText('Newest published').closest('li')).toHaveTextContent(
+    'Edition 3',
+  )
   expect(
-    screen.getByRole('button', { name: 'Create draft from this edition' }),
-  ).toBeVisible()
-  expect(cms.publishCmsDraft).toHaveBeenCalledWith(report, expect.any(String))
+    screen.getByText('Newest published').closest('li'),
+  ).not.toHaveTextContent('Revision')
 })
+
 test('readback failure retains the original publication request and locks editing', async () => {
   const user = await review()
   saved()
   vi.mocked(cms.readCmsDraft).mockRejectedValueOnce(
     new Error('Read unavailable'),
   )
-  await user.click(
-    screen.getByRole('button', { name: 'Continue to confirmation' }),
-  )
-  await user.click(screen.getByRole('button', { name: 'Publish edition' }))
+  await user.click(screen.getByRole('button', { name: 'Publish' }))
   expect(
     await screen.findByText(/Publication awaiting confirmation/),
   ).toBeVisible()
   expect(screen.getByRole('button', { name: 'Reload draft' })).toBeDisabled()
-  expect(screen.getByRole('button', { name: 'Back to review' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Close' })).toBeDisabled()
   await user.click(
     screen.getByRole('button', { name: 'Retry publication confirmation' }),
   )
@@ -208,60 +223,30 @@ test('stale publication preserves workspace and allows a new review', async () =
   vi.mocked(cms.publishCmsDraft).mockRejectedValue(
     new Error('Publication review is stale. Run review again.'),
   )
-  await user.click(
-    screen.getByRole('button', { name: 'Continue to confirmation' }),
-  )
-  await user.click(screen.getByRole('button', { name: 'Publish edition' }))
+  await user.click(screen.getByRole('button', { name: 'Publish' }))
   await waitFor(() => expect(cms.publishCmsDraft).toHaveBeenCalledOnce())
   expect(
     screen.queryByRole('heading', { name: 'Published edition 3' }),
   ).toBeNull()
-  await user.click(screen.getByRole('button', { name: 'Back to review' }))
-  await user.click(screen.getByRole('button', { name: 'Run review again' }))
+  await user.click(screen.getByRole('button', { name: 'Close' }))
+  await user.click(screen.getByRole('button', { name: 'Review publication' }))
   expect(cms.preflightCmsPublication).toHaveBeenCalledTimes(2)
 })
-test('overtaken recovery explicitly copies latest source and preserves the old workspace', async () => {
+test('an older draft warning permits publication without a recovery action', async () => {
   vi.mocked(cms.preflightCmsPublication).mockResolvedValue({
     ...report,
-    can_publish: false,
-    heads: { individual: 'latest', group: 'latest' },
     findings: [
-      { ...report.findings[0], severity: 'blocker', code: 'PUB-ORDER' },
+      { ...report.findings[0], severity: 'warning', code: 'PUB-ORDER' },
     ],
   })
-  const user = await review()
-  await user.click(
-    screen.getByRole('button', {
-      name: 'Create fresh draft from latest edition',
-    }),
-  )
-  const dialog = screen.getByRole('dialog', { name: 'Create a fresh draft?' })
-  expect(dialog).toHaveTextContent('not automatically copied or merged')
-  await user.type(screen.getByLabelText(/^Fresh draft name/), 'Latest baseline')
-  vi.mocked(cms.recoverCmsDraft).mockResolvedValue('fresh')
-  vi.mocked(cms.readCmsDraft).mockResolvedValue({
-    ...content,
-    workspace: {
-      ...content.workspace,
-      version_id: 'fresh',
-      source_version: 'latest',
-      name: 'Latest baseline',
-    },
-  })
-  await user.click(
-    within(dialog).getByRole('button', { name: 'Create fresh draft' }),
-  )
+  await review()
+  expect(screen.getByRole('button', { name: 'Publish' })).toBeEnabled()
   expect(
-    await screen.findByRole('heading', { name: 'Latest baseline' }),
-  ).toBeVisible()
-  expect(cms.recoverCmsDraft).toHaveBeenCalledWith(
-    expect.objectContaining({
-      heads: { individual: 'latest', group: 'latest' },
-    }),
-    'Latest baseline',
-    expect.any(String),
-  )
+    screen.queryByRole('button', { name: 'Create fresh draft' }),
+  ).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Run review again' })).toBeNull()
 })
+
 test('published history survives reopening without mounting authoring forms', async () => {
   vi.mocked(cms.listCmsDrafts).mockResolvedValue([])
   vi.mocked(cms.listCmsPublications).mockResolvedValue([
@@ -290,9 +275,7 @@ test('a newer saved revision found during preflight explains how to reload befor
   expect(
     screen.getByRole('dialog', { name: 'Publication review' }),
   ).toHaveTextContent('Close review and Reload draft')
-  expect(
-    screen.getByRole('button', { name: 'Continue to confirmation' }),
-  ).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Publish' })).toBeDisabled()
   expect(cms.publishCmsDraft).not.toHaveBeenCalled()
 })
 

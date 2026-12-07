@@ -74,6 +74,8 @@ export function IndividualPage() {
       recordPlaythrough({ id, householdName: persona.name })
       navigate(paths.simulation, { replace: true })
     } catch (cause) {
+      if (cause instanceof Error && cause.name === 'HouseholdEditionChanged')
+        retry()
       setError(
         cause instanceof Error
           ? cause.message

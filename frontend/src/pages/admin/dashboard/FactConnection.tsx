@@ -1,3 +1,5 @@
+import { useContext } from 'react'
+import { FieldInspection } from '../../../components/ui/fieldInspection'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '../../../components/ui/Button'
 import { FieldInfo } from '../../../components/ui/FieldInfo'
@@ -249,6 +251,7 @@ export function FactConnection({
   children: (wrench: React.ReactNode) => React.ReactNode
 }) {
   const panel = useId()
+  const readOnly = useContext(FieldInspection)
   const [expanded, setExpanded] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
   const wrenchRef = useRef<HTMLButtonElement>(null)
@@ -419,7 +422,7 @@ export function FactConnection({
                   ))}
                 </SelectField>
                 {optionsError && (
-                  <Button variant="text" onClick={loadOptions}>
+                  <Button variant="text" inspection onClick={loadOptions}>
                     Retry loading CAC facts
                   </Button>
                 )}
@@ -523,6 +526,7 @@ export function FactConnection({
                 <label>
                   <input
                     type="checkbox"
+                    disabled={readOnly}
                     checked={source.average}
                     onChange={(event) =>
                       onChange({

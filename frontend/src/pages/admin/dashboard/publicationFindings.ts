@@ -17,7 +17,7 @@ const copy: Record<string, [string, string]> = {
   ],
   'PUB-ORDER': [
     'A newer edition has been published',
-    'Create a fresh draft from the latest published edition. Your existing draft and its saved edits will be preserved, but are not merged automatically.',
+    'You can publish this draft. The shared CAC baseline keeps its current values.',
   ],
   'PUB-HISTORY': [
     'Edition is already used by gameplay',
@@ -73,7 +73,7 @@ const copy: Record<string, [string, string]> = {
   ],
   'SCN-UNEXPECTED-EXCLUSION': [
     'Scenario is not selected by individual gameplay',
-    'Check persona applicability, scheduling and availability if you intend this scenario to appear. General scenarios are not automatically selected by the current individual selector.',
+    'Check persona applicability, scheduling and availability if you intend this scenario to appear. General scenarios are eligible for every persona.',
   ],
   'SCN-SCHEDULE-ALTERNATIVES': [
     'Scenarios compete for this day',
@@ -148,8 +148,8 @@ const copy: Record<string, [string, string]> = {
     'Individual gameplay or database safety code has changed since validation was reviewed. Ask the project maintainer to review compatibility. This is not a request for filler content.',
   ],
   'PUB-SOURCE-BEHIND': [
-    'Draft uses an older source edition',
-    'Review whether this draft includes the content you intend. No automatic merge or rebase occurs.',
+    'Draft uses a different source edition',
+    'Review the saved draft before publishing. Its source differs from the Live edition.',
   ],
 }
 

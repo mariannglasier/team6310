@@ -23,7 +23,7 @@ export class ContentUnavailableError extends Error {
 
 export interface ContentService {
   // Resolves null when no edition has been published.
-  loadHouseholds(): Promise<PublishedHouseholds | null>
+  loadHouseholds(versionId?: string): Promise<PublishedHouseholds | null>
   // Approved jobs for a pinned edition; used by the later pre-game job step.
   loadJobs(versionId: string): Promise<readonly Job[]>
 }
@@ -141,13 +141,22 @@ function unavailable(error: unknown): never {
   throw new ContentUnavailableError({ cause: error })
 }
 
-async function loadHouseholds(): Promise<PublishedHouseholds | null> {
+async function loadHouseholds(
+  versionId?: string,
+): Promise<PublishedHouseholds | null> {
   try {
     const supabase = await getSupabaseClient()
+    let selectedVersion = versionId
+    if (!selectedVersion) {
+      const live = await supabase.rpc('get_live_content_version')
+      if (live.error) throw live.error
+      if (!live.data) return null
+      selectedVersion = live.data
+    }
     const versions = await supabase
       .from('content_versions')
       .select('version_id,version_number')
-      .order('version_number', { ascending: false })
+      .eq('version_id', selectedVersion)
       .limit(1)
     if (versions.error) throw versions.error
     const version = versions.data?.[0]

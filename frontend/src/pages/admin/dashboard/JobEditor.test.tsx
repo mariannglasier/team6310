@@ -229,7 +229,9 @@ test('stale or unauthorized save preserves edited text', async () => {
     new Error('Draft changed. Reload before saving.'),
   )
   await user.click(screen.getByRole('button', { name: 'Save Changes' }))
-  expect(await screen.findByRole('alert')).toHaveTextContent('Draft changed')
+  expect(
+    await screen.findByRole('dialog', { name: 'CMS action failed' }),
+  ).toHaveAccessibleDescription('Draft changed. Reload before saving.')
   expect(screen.getByLabelText(/^Job description/)).toHaveValue('Authored')
 })
 

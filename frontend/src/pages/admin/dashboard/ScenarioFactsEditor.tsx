@@ -1,3 +1,5 @@
+import { useContext } from 'react'
+import { FieldInspection } from '../../../components/ui/fieldInspection'
 import { FactConnection } from './FactConnection'
 import { FactObservationPreview } from './FactObservationPreview'
 import { useState } from 'react'
@@ -24,6 +26,7 @@ export function ScenarioFactsEditor({
   facts: CmsFact[]
   onChange: (facts: CmsFact[]) => void
 }) {
+  const readOnly = useContext(FieldInspection)
   const [removing, setRemoving] = useState<number | null>(null)
   const update = (index: number, patch: Partial<CmsFact>) =>
     onChange(facts.map((f, i) => (i === index ? { ...f, ...patch } : f)))
@@ -178,6 +181,7 @@ export function ScenarioFactsEditor({
                   <label className="cms-fact-eligibility">
                     <input
                       type="checkbox"
+                      disabled={readOnly}
                       checked={f.verified}
                       onChange={(e) =>
                         update(i, { verified: e.target.checked })

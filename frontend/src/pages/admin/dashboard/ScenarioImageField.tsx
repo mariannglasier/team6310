@@ -8,11 +8,13 @@ export function ScenarioImageField({
   file,
   onChange,
   onRemove,
+  readOnly = false,
 }: {
   path?: string | null
   file?: File
   onChange: (file: File) => void
   onRemove: () => void
+  readOnly?: boolean
 }) {
   const [preview, setPreview] = useState<{
     source: string | File
@@ -45,6 +47,7 @@ export function ScenarioImageField({
         <span>Scenario image (optional)</span>
         <input
           type="file"
+          disabled={readOnly}
           accept={imageTypes}
           onChange={(event) => {
             const next = event.currentTarget.files?.[0]
@@ -74,7 +77,7 @@ export function ScenarioImageField({
           alt="Scenario image preview"
         />
       )}
-      {(file || path) && (
+      {!readOnly && (file || path) && (
         <Button
           variant="secondary"
           onClick={() => {

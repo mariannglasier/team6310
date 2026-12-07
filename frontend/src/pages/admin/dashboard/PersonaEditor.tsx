@@ -1,3 +1,4 @@
+import { FieldInspection } from '../../../components/ui/fieldInspection'
 import { type NumericalControls } from './NumericalUpdates'
 import { useEffect, useRef, useState } from 'react'
 import { Badge, DetailList } from '../../../components/admin/AdminBits'
@@ -76,6 +77,7 @@ export function PersonaEditor({
   onDirtyChange,
   onEdit,
   onSaved,
+  onOpenPopup,
   numerical,
   focusExpense,
   onEditBillRecap,
@@ -89,8 +91,10 @@ export function PersonaEditor({
   perform: (action: () => Promise<void>) => Promise<void>
   onDirtyChange: (dirty: boolean) => void
   onEdit: () => void
+  onOpenPopup?: (id: string) => void
   onSaved: (content: CmsContent, message?: string) => Promise<void>
 }) {
+  const readOnly = content.edition?.status === 'published'
   const [query, setQuery] = useState('')
   const [draft, setDraft] = useState<{
     persona: CmsPersona | null
@@ -236,9 +240,14 @@ export function PersonaEditor({
         <section aria-label="Persona library" className="admin-card">
           <div className="cms-draft-heading">
             <h3>Persona library</h3>
-            <Button disabled={busy} onClick={() => navigate(() => edit(null))}>
-              New persona
-            </Button>
+            {!readOnly && (
+              <Button
+                disabled={busy}
+                onClick={() => navigate(() => edit(null))}
+              >
+                New persona
+              </Button>
+            )}
           </div>
           <TextField
             label="Search personas"
@@ -265,21 +274,23 @@ export function PersonaEditor({
                     Starting balance {amount(p.general_starting_balance)}
                   </span>
                 </button>
-                <DeleteControl
-                  className="cms-scenario-delete"
-                  disabled={busy}
-                  label={`Delete persona ${p.name}`}
-                  onClick={() =>
-                    navigate(() => {
-                      setDeleteError('')
-                      setRemovingPersona({
-                        persona: p,
-                        request: crypto.randomUUID(),
-                        revision: content.workspace.revision,
+                {!readOnly && (
+                  <DeleteControl
+                    className="cms-scenario-delete"
+                    disabled={busy}
+                    label={`Delete persona ${p.name}`}
+                    onClick={() =>
+                      navigate(() => {
+                        setDeleteError('')
+                        setRemovingPersona({
+                          persona: p,
+                          request: crypto.randomUUID(),
+                          revision: content.workspace.revision,
+                        })
                       })
-                    })
-                  }
-                />
+                    }
+                  />
+                )}
               </li>
             ))}
           </ul>
@@ -300,6 +311,7 @@ export function PersonaEditor({
               requiredIndicator="asterisk"
               onSubmit={(event) => {
                 event.preventDefault()
+                if (readOnly) return
                 let patch: PersonaFields
                 try {
                   patch = fields()
@@ -403,38 +415,46 @@ export function PersonaEditor({
                 })
               }}
             >
-              <div className="cms-save-controls">
-                <Button
-                  type="submit"
-                  loading={busy}
-                  disabled={draft.expenses === undefined}
-                >
-                  {recovering ? 'Check save' : 'Save Changes'}
-                </Button>
-                <div className="cms-save-status">
-                  {' '}
-                  <span
-                    aria-live="polite"
-                    className={dirty ? 'cms-unsaved' : 'admin-muted'}
+              {!readOnly && (
+                <div className="cms-save-controls">
+                  <Button
+                    type="submit"
+                    loading={busy}
+                    disabled={draft.expenses === undefined}
                   >
-                    {recovering
-                      ? 'Save awaiting confirmation'
-                      : dirty
-                        ? 'Unsaved changes'
-                        : 'No unsaved changes'}
-                  </span>
-                  <RequiredFieldLegend
-                    show={
-                      !draft.persona ||
-                      image !== undefined ||
-                      JSON.stringify(draft.input) !==
-                        JSON.stringify(draft.initial) ||
-                      (draft.expenses?.length ?? 0) > 0
-                    }
-                  />
+                    {recovering ? 'Check save' : 'Save Changes'}
+                  </Button>
+                  <div className="cms-save-status">
+                    {' '}
+                    <span
+                      aria-live="polite"
+                      className={dirty ? 'cms-unsaved' : 'admin-muted'}
+                    >
+                      {recovering
+                        ? 'Save awaiting confirmation'
+                        : dirty
+                          ? 'Unsaved changes'
+                          : 'No unsaved changes'}
+                    </span>
+                    <RequiredFieldLegend
+                      show={
+                        !draft.persona ||
+                        image !== undefined ||
+                        JSON.stringify(draft.input) !==
+                          JSON.stringify(draft.initial) ||
+                        (draft.expenses?.length ?? 0) > 0
+                      }
+                    />
+                  </div>
                 </div>
-              </div>
-              <h3>{draft.persona ? 'Edit persona' : 'New persona'}</h3>
+              )}
+              <h3>
+                {draft.persona
+                  ? readOnly
+                    ? 'Persona'
+                    : 'Edit persona'
+                  : 'New persona'}
+              </h3>
               {validation && (
                 <p role="alert" className="ui-field__error">
                   {validation}
@@ -446,337 +466,357 @@ export function PersonaEditor({
                   editing further.
                 </p>
               )}
-              <fieldset
-                disabled={busy || recovering !== null}
-                className="cms-editor-fields"
-              >
-                <header className="admin-card__header admin-card__header--persona">
-                  <div className="cms-persona-appearance">
-                    <label
-                      className="cms-persona-avatar"
-                      style={{
-                        backgroundColor:
-                          draft.input.tone || avatarTone(draft.input.name),
-                      }}
-                    >
-                      <PersonaAvatar
-                        name={draft.input.name}
-                        imagePath={draft.persona?.image_path}
-                        previewUrl={image?.url}
-                        variant="profile"
-                      />
-                      <span
-                        className="cms-persona-upload-overlay"
-                        aria-hidden="true"
-                      >
-                        <svg
-                          width="22"
-                          height="22"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        >
-                          <path d="M12 16V3m-5 5 5-5 5 5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" />
-                        </svg>
-                        Change image
-                      </span>
-                      <input
-                        type="file"
-                        aria-label="Change image"
-                        accept={personaImageTypes}
-                        onChange={(event) => {
-                          const file = event.currentTarget.files?.[0]
-                          event.currentTarget.value = ''
-                          if (!file) return
-                          try {
-                            validatePersonaImage(file)
-                            setImage({ file, url: URL.createObjectURL(file) })
-                            setImageError('')
-                          } catch (failure) {
-                            if (failure instanceof Error)
-                              setImageError(failure.message)
-                          }
+              <FieldInspection value={readOnly}>
+                <fieldset
+                  disabled={busy || recovering !== null}
+                  className="cms-editor-fields"
+                >
+                  <header className="admin-card__header admin-card__header--persona">
+                    <div className="cms-persona-appearance">
+                      <label
+                        className="cms-persona-avatar"
+                        style={{
+                          backgroundColor:
+                            draft.input.tone || avatarTone(draft.input.name),
                         }}
-                      />
-                    </label>
-                    <label className="cms-persona-tone">
-                      Background color
-                      <input
-                        type="color"
-                        value={draft.input.tone || avatarTone(draft.input.name)}
-                        onChange={(event) =>
-                          setDraft({
-                            ...draft,
-                            input: { ...draft.input, tone: event.target.value },
-                          })
-                        }
-                      />
-                    </label>
-                    {imageError && <p role="alert">{imageError}</p>}
-                  </div>
-                  <div>
-                    <strong>{draft.input.name || 'New persona'}</strong>
-                    <div className="admin-badges">
-                      <Badge tone="blue">
-                        {
-                          content.scenarios.filter(
-                            (s) =>
-                              s.persona_intent === draft.persona?.persona_id,
-                          ).length
-                        }{' '}
-                        linked scenarios
-                      </Badge>
+                      >
+                        <PersonaAvatar
+                          name={draft.input.name}
+                          imagePath={draft.persona?.image_path}
+                          previewUrl={image?.url}
+                          variant="profile"
+                        />
+                        <span
+                          className="cms-persona-upload-overlay"
+                          aria-hidden="true"
+                        >
+                          <svg
+                            width="22"
+                            height="22"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <path d="M12 16V3m-5 5 5-5 5 5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" />
+                          </svg>
+                          Change image
+                        </span>
+                        <input
+                          type="file"
+                          disabled={readOnly}
+                          aria-label="Change image"
+                          accept={personaImageTypes}
+                          onChange={(event) => {
+                            const file = event.currentTarget.files?.[0]
+                            event.currentTarget.value = ''
+                            if (!file) return
+                            try {
+                              validatePersonaImage(file)
+                              setImage({ file, url: URL.createObjectURL(file) })
+                              setImageError('')
+                            } catch (failure) {
+                              if (failure instanceof Error)
+                                setImageError(failure.message)
+                            }
+                          }}
+                        />
+                      </label>
+                      <label className="cms-persona-tone">
+                        Background color
+                        <input
+                          type="color"
+                          disabled={readOnly}
+                          value={
+                            draft.input.tone || avatarTone(draft.input.name)
+                          }
+                          onChange={(event) =>
+                            setDraft({
+                              ...draft,
+                              input: {
+                                ...draft.input,
+                                tone: event.target.value,
+                              },
+                            })
+                          }
+                        />
+                      </label>
+                      {imageError && <p role="alert">{imageError}</p>}
                     </div>
-                  </div>
-                </header>
-                <TextField
-                  label="Persona name"
-                  value={draft.input.name}
-                  required={
-                    !draft.persona || draft.input.name !== draft.initial.name
-                  }
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      input: { ...draft.input, name: e.target.value },
-                    })
-                  }
-                />
-                <div className="admin-figures cms-persona-finances">
+                    <div>
+                      <strong>{draft.input.name || 'New persona'}</strong>
+                      <div className="admin-badges">
+                        <Badge tone="blue">
+                          {
+                            content.scenarios.filter(
+                              (s) =>
+                                s.persona_intent === draft.persona?.persona_id,
+                            ).length
+                          }{' '}
+                          linked scenarios
+                        </Badge>
+                      </div>
+                    </div>
+                  </header>
                   <TextField
-                    label="Starting balance (USD)"
-                    inputMode="decimal"
-                    value={draft.input.balance}
+                    label="Persona name"
+                    value={draft.input.name}
                     required={
-                      !draft.persona ||
-                      draft.input.balance !== draft.initial.balance
-                    }
-                    labelAction={
-                      <FieldInfo
-                        label="Starting balance (USD)"
-                        text={`Starting balance applies to future playthroughs. Existing runs stay unchanged.${draft.persona?.general_starting_balance === null ? ' Not configured. Leave unchanged to preserve the stored value.' : ''}`}
-                      />
+                      !draft.persona || draft.input.name !== draft.initial.name
                     }
                     onChange={(e) =>
                       setDraft({
                         ...draft,
-                        input: { ...draft.input, balance: e.target.value },
+                        input: { ...draft.input, name: e.target.value },
                       })
                     }
                   />
-                  <TextField
-                    label="CAC financial assistance amount (USD)"
-                    inputMode="decimal"
-                    value={draft.input.assistance}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        input: { ...draft.input, assistance: e.target.value },
-                      })
-                    }
-                  />
-                  <div>
-                    <span className="admin-figures__value">
-                      {amount(draft.persona ? draft.persona.weekly_income : 0)}
-                    </span>
-                    <span className="admin-figures__label">
-                      Weekly income · Read-only
-                    </span>
-                  </div>
-                </div>
-                <TextAreaField
-                  label="Persona description"
-                  rows={6}
-                  value={draft.input.description}
-                  required={
-                    !draft.persona ||
-                    draft.input.description !== draft.initial.description
-                  }
-                  labelAction={
-                    draft.persona?.description === null ? (
-                      <FieldInfo
-                        label="Persona description"
-                        text="No description stored. Leave unchanged to preserve it. New descriptions must contain nonblank text."
-                      />
-                    ) : undefined
-                  }
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      input: { ...draft.input, description: e.target.value },
-                    })
-                  }
-                />
-                <DetailList
-                  items={[
-                    {
-                      label: 'Starting job · Read-only',
-                      value: draft.persona?.starting_job_id
-                        ? 'Configured job (read-only)'
-                        : 'None',
-                    },
-                  ]}
-                />
-                {draft.persona &&
-                  ((draft.persona.weekly_income !== null &&
-                    Number(draft.persona.weekly_income) !== 0) ||
-                    draft.persona.starting_job_id) && (
-                    <p className="admin-notice">
-                      This stored persona has a starting job or nonzero income.
-                      Those values are retained; the current individual
-                      household selector expects an unemployed start.
-                    </p>
-                  )}
-                <div className="cms-inline">
-                  {(['english', 'computer'] as const).map((key) => (
-                    <SelectField
-                      key={key}
-                      label={
-                        key === 'english' ? 'English skills' : 'Computer skills'
-                      }
-                      value={draft.input[key]}
+                  <div className="admin-figures cms-persona-finances">
+                    <TextField
+                      label="Starting balance (USD)"
+                      inputMode="decimal"
+                      value={draft.input.balance}
                       required={
                         !draft.persona ||
-                        draft.input[key] !== draft.initial[key]
+                        draft.input.balance !== draft.initial.balance
+                      }
+                      labelAction={
+                        <FieldInfo
+                          label="Starting balance (USD)"
+                          text={`Starting balance applies to future playthroughs. Existing runs stay unchanged.${draft.persona?.general_starting_balance === null ? ' Not configured. Leave unchanged to preserve the stored value.' : ''}`}
+                        />
                       }
                       onChange={(e) =>
                         setDraft({
                           ...draft,
-                          input: { ...draft.input, [key]: e.target.value },
+                          input: { ...draft.input, balance: e.target.value },
                         })
                       }
-                    >
-                      <option
-                        value=""
-                        disabled={!draft.persona || draft.initial[key] !== ''}
-                      >
-                        {draft.persona ? 'Not configured' : 'Choose Yes or No'}
-                      </option>
-                      <option value="yes">Yes</option>
-                      <option value="no">No</option>
-                    </SelectField>
-                  ))}
-                </div>
-                <section
-                  aria-label="Scheduled expenses"
-                  className="cms-expenses"
-                >
-                  <div className="cms-info-heading">
-                    <h4>Scheduled expenses</h4>{' '}
-                    <FieldInfo
-                      label="Scheduled expenses"
-                      text="Expenses are ordered by first due day, then name and stable identity. Changes save together with persona details. Amounts apply per occurrence. Enter an explicit fixed late fee, including zero when appropriate. One-time recurrence is stored as NULL; repeating expenses need a positive interval. Individual gameplay creates occurrences through Day 30; group bills use their own edition-specific calendar and amounts."
                     />
-                  </div>
-                  {draft.persona && dirty && (
-                    <p>
-                      Saving household details can mark related choice and
-                      expense calculations as Needs review. A manual change to a
-                      connected amount holds that field.
-                    </p>
-                  )}
-                  {draft.expenses === undefined ? (
-                    <p role="alert">
-                      Expense data is unavailable. Reload the draft before
-                      saving.
-                    </p>
-                  ) : (
-                    <PersonaExpenseCards
-                      onEditBillRecap={onEditBillRecap}
-                      billDays={content.bill_days}
-                      focusExpense={
-                        draft.persona?.persona_id === focusExpense?.persona_id
-                          ? (focusExpense?.expense_id ?? undefined)
-                          : undefined
-                      }
-                      numerical={
-                        numerical && {
-                          ...numerical,
-                          disabled: numerical.disabled || dirty || busy,
-                          onSaved: async (loaded, message) => {
-                            const item = loaded.personas?.find(
-                              (item) =>
-                                item.persona_id === draft.persona?.persona_id,
-                            )
-                            if (item) edit(item, loaded, false)
-                            await onSaved(loaded, message)
-                          },
-                        }
-                      }
-                      expenses={draft.expenses}
-                      linked={linked}
-                      onChange={(expenses) => setDraft({ ...draft, expenses })}
-                      onRemove={(expense) => {
-                        setExpenseError('')
-                        setRemovingExpense(expense)
-                      }}
-                    />
-                  )}
-                  {draft.expenses &&
-                    (
-                      JSON.parse(
-                        draft.initialExpenses || '[]',
-                      ) as CmsExpenseInput[]
-                    )
-                      .filter(
-                        (e) =>
-                          e.expense_id &&
-                          !draft.expenses!.some(
-                            (current) => current.expense_id === e.expense_id,
-                          ),
-                      )
-                      .map((e) => (
-                        <div className="cms-draft-heading" key={e.expense_id}>
-                          <span>Pending removal: {e.name}</span>
-                          <Button
-                            variant="secondary"
-                            onClick={() =>
-                              setDraft({
-                                ...draft,
-                                expenses: [...draft.expenses!, e],
-                              })
-                            }
-                          >
-                            Restore expense {e.name}
-                          </Button>
-                        </div>
-                      ))}
-                  <div className="cms-choice-actions">
-                    {' '}
-                    <Button
-                      variant="secondary"
-                      disabled={draft.expenses === undefined}
-                      onClick={() => {
-                        if (!draft.expenses) return
+                    <TextField
+                      label="CAC financial assistance amount (USD)"
+                      inputMode="decimal"
+                      value={draft.input.assistance}
+                      onChange={(e) =>
                         setDraft({
                           ...draft,
-                          expenses: [
-                            ...draft.expenses,
-                            {
-                              expense_id: null,
-                              client_key: crypto.randomUUID(),
-                              persona_id: draft.persona?.persona_id ?? null,
-                              version_id: content.workspace.version_id,
-                              name: '',
-                              amount: '',
-                              first_due_day: content.bill_days?.length
-                                ? 31
-                                : '',
-                              repeat_interval_days: null,
-                              late_fee_amount: '',
-                            },
-                          ],
+                          input: { ...draft.input, assistance: e.target.value },
                         })
-                      }}
-                    >
-                      Add expense
-                    </Button>
+                      }
+                    />
+                    <div>
+                      <span className="admin-figures__value">
+                        {amount(
+                          draft.persona ? draft.persona.weekly_income : 0,
+                        )}
+                      </span>
+                      <span className="admin-figures__label">
+                        Weekly income · Read-only
+                      </span>
+                    </div>
                   </div>
-                </section>
-              </fieldset>
+                  <TextAreaField
+                    label="Persona description"
+                    rows={6}
+                    value={draft.input.description}
+                    required={
+                      !draft.persona ||
+                      draft.input.description !== draft.initial.description
+                    }
+                    labelAction={
+                      draft.persona?.description === null ? (
+                        <FieldInfo
+                          label="Persona description"
+                          text="No description stored. Leave unchanged to preserve it. New descriptions must contain nonblank text."
+                        />
+                      ) : undefined
+                    }
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        input: { ...draft.input, description: e.target.value },
+                      })
+                    }
+                  />
+                  <DetailList
+                    items={[
+                      {
+                        label: 'Starting job · Read-only',
+                        value: draft.persona?.starting_job_id
+                          ? 'Configured job (read-only)'
+                          : 'None',
+                      },
+                    ]}
+                  />
+                  {draft.persona &&
+                    ((draft.persona.weekly_income !== null &&
+                      Number(draft.persona.weekly_income) !== 0) ||
+                      draft.persona.starting_job_id) && (
+                      <p className="admin-notice">
+                        This stored persona has a starting job or nonzero
+                        income. Those values are retained; the current
+                        individual household selector expects an unemployed
+                        start.
+                      </p>
+                    )}
+                  <div className="cms-inline">
+                    {(['english', 'computer'] as const).map((key) => (
+                      <SelectField
+                        key={key}
+                        label={
+                          key === 'english'
+                            ? 'English skills'
+                            : 'Computer skills'
+                        }
+                        value={draft.input[key]}
+                        required={
+                          !draft.persona ||
+                          draft.input[key] !== draft.initial[key]
+                        }
+                        onChange={(e) =>
+                          setDraft({
+                            ...draft,
+                            input: { ...draft.input, [key]: e.target.value },
+                          })
+                        }
+                      >
+                        <option
+                          value=""
+                          disabled={!draft.persona || draft.initial[key] !== ''}
+                        >
+                          {draft.persona
+                            ? 'Not configured'
+                            : 'Choose Yes or No'}
+                        </option>
+                        <option value="yes">Yes</option>
+                        <option value="no">No</option>
+                      </SelectField>
+                    ))}
+                  </div>
+                  <section
+                    aria-label="Scheduled expenses"
+                    className="cms-expenses"
+                  >
+                    <div className="cms-info-heading">
+                      <h4>Scheduled expenses</h4>{' '}
+                      <FieldInfo
+                        label="Scheduled expenses"
+                        text="Expenses are ordered by first due day, then name and stable identity. Changes save together with persona details. Amounts apply per occurrence. Enter an explicit fixed late fee, including zero when appropriate. One-time recurrence is stored as NULL; repeating expenses need a positive interval. Individual gameplay creates occurrences through Day 30; group bills use their own edition-specific calendar and amounts."
+                      />
+                    </div>
+                    {draft.persona && dirty && (
+                      <p>
+                        Saving household details can mark related choice and
+                        expense calculations as Needs review. A manual change to
+                        a connected amount holds that field.
+                      </p>
+                    )}
+                    {draft.expenses === undefined ? (
+                      <p role="alert">
+                        Expense data is unavailable. Reload the draft before
+                        saving.
+                      </p>
+                    ) : (
+                      <PersonaExpenseCards
+                        numerical={
+                          numerical && {
+                            ...numerical,
+                            disabled: numerical.disabled || dirty || busy,
+                            onSaved: async (loaded, message) => {
+                              const item = loaded.personas?.find(
+                                (item) =>
+                                  item.persona_id === draft.persona?.persona_id,
+                              )
+                              if (item) edit(item, loaded, false)
+                              await onSaved(loaded, message)
+                            },
+                          }
+                        }
+                        onEditBillRecap={onEditBillRecap}
+                        billDays={content.bill_days}
+                        focusExpense={
+                          draft.persona?.persona_id === focusExpense?.persona_id
+                            ? (focusExpense?.expense_id ?? undefined)
+                            : undefined
+                        }
+                        popupEvents={content.popup_events}
+                        onOpenPopup={onOpenPopup}
+                        expenses={draft.expenses}
+                        linked={linked}
+                        onChange={(expenses) =>
+                          setDraft({ ...draft, expenses })
+                        }
+                        onRemove={(expense) => {
+                          setExpenseError('')
+                          setRemovingExpense(expense)
+                        }}
+                      />
+                    )}
+                    {draft.expenses &&
+                      (
+                        JSON.parse(
+                          draft.initialExpenses || '[]',
+                        ) as CmsExpenseInput[]
+                      )
+                        .filter(
+                          (e) =>
+                            e.expense_id &&
+                            !draft.expenses!.some(
+                              (current) => current.expense_id === e.expense_id,
+                            ),
+                        )
+                        .map((e) => (
+                          <div className="cms-draft-heading" key={e.expense_id}>
+                            <span>Pending removal: {e.name}</span>
+                            <Button
+                              variant="secondary"
+                              onClick={() =>
+                                setDraft({
+                                  ...draft,
+                                  expenses: [...draft.expenses!, e],
+                                })
+                              }
+                            >
+                              Restore expense {e.name}
+                            </Button>
+                          </div>
+                        ))}
+                    <div className="cms-choice-actions">
+                      {' '}
+                      <Button
+                        variant="secondary"
+                        disabled={readOnly || draft.expenses === undefined}
+                        onClick={() => {
+                          if (!draft.expenses) return
+                          setDraft({
+                            ...draft,
+                            expenses: [
+                              ...draft.expenses,
+                              {
+                                expense_id: null,
+                                client_key: crypto.randomUUID(),
+                                persona_id: draft.persona?.persona_id ?? null,
+                                version_id: content.workspace.version_id,
+                                name: '',
+                                amount: '',
+                                first_due_day: content.bill_days?.length
+                                  ? 31
+                                  : '',
+                                repeat_interval_days: null,
+                                late_fee_amount: '',
+                              },
+                            ],
+                          })
+                        }}
+                      >
+                        Add expense
+                      </Button>
+                    </div>
+                  </section>
+                </fieldset>
+              </FieldInspection>
             </Form>
           )}
         </section>
@@ -784,7 +824,7 @@ export function PersonaEditor({
       <Dialog
         open={removingExpense !== null}
         title="Remove expense?"
-        description={`Remove “${removingExpense?.name || 'New expense'}” from this persona? The removal takes effect only when you save changes. Bill recap content will not be removed.`}
+        description={`Remove “${removingExpense?.name || 'New expense'}” from this persona? The expense and any linked popups are removed when you save changes.`}
         onDismiss={() => setRemovingExpense(null)}
         dismissLabel="Cancel"
       >
