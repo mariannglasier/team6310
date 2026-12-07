@@ -70,6 +70,9 @@ async function open() {
 test('reopens without creating, filters personas, and preserves unsaved edits on cancelled navigation', async () => {
   const user = await open()
   expect(cms.createCmsDraft).not.toHaveBeenCalled()
+  await user.click(
+    screen.getByText('Advanced scenario filters', { exact: true }),
+  )
   await user.selectOptions(
     screen.getByLabelText(/^Filter by persona/),
     'general',
@@ -287,5 +290,113 @@ test('CAC facts live in the draft workspace, guard unsaved entries and save thro
     expect.any(String),
     2025,
     [{ service_key: 'thrift', fact_key: 'credits', value: '1100' }],
+  )
+})
+
+test('advanced filters combine category and day without duplicating the schedule label', async () => {
+  const user = await open()
+  const row = screen.getByRole('button', { name: /^Rent/ })
+  expect(row).toHaveTextContent('Day 4 · Housing · Alex')
+  expect(row).not.toHaveTextContent('Scheduled')
+  await user.click(
+    screen.getByText('Advanced scenario filters', { exact: true }),
+  )
+  await user.selectOptions(
+    screen.getByLabelText('Filter by category'),
+    'housing',
+  )
+  const day = screen.getByRole('spinbutton', {
+    name: 'Filter by scheduled day',
+  })
+  await user.type(day, '5')
+  expect(screen.queryByRole('button', { name: /^Rent/ })).toBeNull()
+  await user.clear(day)
+  expect(screen.getByRole('button', { name: /^Rent/ })).toBeVisible()
+  await user.type(day, '4')
+  expect(screen.getByRole('button', { name: /^Rent/ })).toBeVisible()
+})
+
+test('published choices allow help, calculation inspection and opening the first linked popup', async () => {
+  const first = {
+    popup_event_id: 'popup-1',
+    cause_choice_id: 'choice',
+    cause_bill_expense_id: null,
+    visible: true,
+    description: 'First event',
+    delay_in_days: 2,
+    missed_work_days: 0,
+    weekly_pay_effect: 'unchanged' as const,
+    weekly_pay_change: 0,
+    balance_change: 0,
+  }
+  vi.mocked(cms.readCmsDraft).mockResolvedValue({
+    ...content,
+    edition: {
+      version_id: 'draft',
+      version_number: 3,
+      status: 'published',
+      published_at: '2026-12-06',
+    },
+    choices: [
+      {
+        choice_id: 'choice',
+        scenario_id: 'scenario',
+        choice_text: 'Pay rent',
+        response_text: 'Paid',
+        balance_change: '-20',
+        upfront_cost: '20',
+        requires_cac: false,
+        next_scenario_id: null,
+      },
+    ],
+    popup_events: [
+      first,
+      {
+        ...first,
+        popup_event_id: 'popup-2',
+        description: 'Second event',
+        delay_in_days: 3,
+      },
+    ],
+  })
+  const user = await open()
+  await user.click(screen.getByRole('button', { name: /^Rent/ }))
+  expect(screen.getByLabelText(/^Scenario title/)).toBeDisabled()
+  await user.click(screen.getByText('Pay rent', { exact: true }))
+  await user.click(screen.getByRole('button', { name: 'About upfront_cost' }))
+  expect(screen.getByRole('note', { name: 'About upfront_cost' })).toBeVisible()
+  expect(
+    screen.getByRole('button', { name: /^Balance change connection/ }),
+  ).toBeEnabled()
+  expect(screen.getByLabelText(/^Choice 1 text/)).toBeDisabled()
+  await user.click(
+    screen.getByRole('button', { name: /^Popup appears after 2 days/ }),
+  )
+  expect(screen.getByLabelText(/^Description/)).toHaveValue('First event')
+  await user.click(screen.getByRole('button', { name: 'About Cause choice' }))
+  expect(
+    screen.getByRole('note', { name: 'About Cause choice' }),
+  ).toHaveTextContent('Ignore the bill for now')
+})
+
+test('creates a draft without a source edition and keeps Cancel beside Create draft', async () => {
+  vi.mocked(cms.listCmsDrafts).mockResolvedValue([])
+  vi.mocked(cms.listCmsPublications).mockResolvedValue([])
+  vi.mocked(cms.createCmsDraft).mockResolvedValue('draft')
+  const user = userEvent.setup()
+  render(<ScenarioWorkspace editions={[]} />)
+  await user.click(screen.getByRole('button', { name: 'Create new draft' }))
+  const cancel = screen.getByRole('button', { name: 'Cancel' })
+  const create = screen.getByRole('button', {
+    name: 'Create draft',
+  })
+  expect(cancel.parentElement).toBe(create.parentElement)
+  expect(screen.getByLabelText('Published source edition')).toHaveValue('')
+  await user.type(screen.getByLabelText(/^Draft name/), 'Empty setup')
+  await user.click(create)
+  expect(cms.createCmsDraft).toHaveBeenCalledWith(
+    null,
+    'Empty setup',
+    expect.any(String),
   )
 })

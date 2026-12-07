@@ -1,5 +1,11 @@
 # CMS CAC facts
 
+With the Live edition workflow, only staff publication of a highest-numbered
+edition can mirror CAC values into the shared registry. Publishing an older
+edition, automatic numerical publication, and selecting a different Live
+edition leave the registry unchanged. An edition with no saved CAC facts
+continues to show the shared baseline.
+
 CAC staff can update CAC service statistics inside a CMS draft. The change stays in
 the draft until the draft is published, then it is frozen with the edition. This
 document records the design, the implementation in the repository, and what has and

@@ -1274,7 +1274,10 @@ export function JoinPage() {
   const [resumeId] = useState(() => sessionStorage.getItem(groupResumeKey))
   const [busy, setBusy] = useState(Boolean(resumeId))
   const [error, setError] = useState('')
-  const { state: households, retry: retryHouseholds } = useHouseholds()
+  const { state: households, retry: retryHouseholds } = useHouseholds(
+    undefined,
+    session?.versionId,
+  )
   const endedByHost = session?.status === 'closed' && session.endedByHost
   useEffect(() => {
     if (!resumeId) return

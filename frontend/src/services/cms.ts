@@ -2,7 +2,7 @@ import { getSupabaseClient } from './supabase'
 
 export interface CmsDraft {
   version_id: string
-  source_version: string
+  source_version: string | null
   name: string
   revision: number
   updated_at: string
@@ -156,7 +156,11 @@ export interface CmsPublicationReport {
   version_number: number
   revision: number
   validator: string
-  heads: { individual: string | null; group: string | null }
+  heads: {
+    individual: string | null
+    group: string | null
+    newest?: string | null
+  }
   can_publish: boolean
   findings: CmsPublicationFinding[]
 }
@@ -169,9 +173,14 @@ export interface CmsPublicationResult {
   principal?: 'staff' | 'maintenance'
   validator: string
 }
-export interface CmsPublishedEdition extends CmsPublicationResult {
+export interface CmsPublishedEdition {
+  version_id: string
+  version_number: number
+  published_at: string
   name: string
-  source_version: string
+  source_version: string | null
+  is_live?: boolean
+  revision?: number
 }
 export class CmsPublicationUncertain extends Error {}
 export class CmsPublicationBlocked extends Error {
@@ -337,7 +346,7 @@ async function rpc<T>(
         )
       if (error.code === '40001')
         throw new Error(
-          'Publication review is stale. The saved revision or published edition changed. Run review again.',
+          'Publication review is stale. The saved revision or published edition changed. Close and reopen publication review.',
         )
       if (error.code === '55P03' || error.code === '40P01')
         throw new Error(
@@ -517,7 +526,11 @@ export const removeCmsCacFactYear = (
   })
 export const listCacFactOptions = (version: string | null) =>
   rpc<CmsCacFactOption[]>('cms_cac_fact_options', { p_version: version })
-export const createCmsDraft = (source: string, name: string, request: string) =>
+export const createCmsDraft = (
+  source: string | null,
+  name: string,
+  request: string,
+) =>
   rpc<string>('cms_create_draft', {
     p_source: source,
     p_name: name,
@@ -698,6 +711,7 @@ export const preflightCmsPublication = (version: string) =>
 export const publishCmsDraft = (
   report: CmsPublicationReport,
   request: string,
+  setLive = false,
 ) =>
   rpc<CmsPublicationResult>('cms_publish_draft', {
     p_version: report.version_id,
@@ -705,18 +719,22 @@ export const publishCmsDraft = (
     p_request: request,
     p_validator: report.validator,
     p_heads: report.heads,
+    p_set_live: setLive,
   })
 export const listCmsPublications = () =>
   rpc<CmsPublishedEdition[]>('cms_list_publications')
+export const setCmsLiveEdition = (id: string) =>
+  rpc<string>('cms_set_live_content_version', { p_version: id })
 export const recoverCmsDraft = (
   report: CmsPublicationReport,
   name: string,
   request: string,
+  source = report.heads.individual,
 ) =>
   rpc<string>('cms_recover_draft', {
     p_version: report.version_id,
     p_revision: report.revision,
-    p_source: report.heads.individual,
+    p_source: source,
     p_name: name,
     p_request: request,
   })

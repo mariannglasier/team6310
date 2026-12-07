@@ -47,7 +47,7 @@ async function authorizedByVault(token: string) {
   }
 }
 
-Deno.serve(async (request: Request) => {
+async function refresh(request: Request, retryStale: boolean): Promise<Response> {
   if (request.method !== "POST") return reply({ error: "Use POST" }, 405);
   if (!(await authorized(request)))
     return reply({ error: "Maintenance authentication required" }, 401);
@@ -78,6 +78,7 @@ Deno.serve(async (request: Request) => {
   const period = new Date().toISOString().slice(0, 7);
   const row = `game_data_refresh_runs?period=eq.${period}`;
   let claimed = false;
+  const retryRequest = retryStale ? request.clone() : null;
   try {
     const raw = await request.text();
     if (raw.length > 1024) return reply({ error: "Request too large" }, 413);
@@ -312,8 +313,10 @@ Deno.serve(async (request: Request) => {
       blocked: projection.blocked,
       warnings: numerical.warnings,
     });
-  } catch {
+  } catch (error) {
     if (claimed) await admin(row, "PATCH", { status: "ready" }).catch(() => {});
+    if (retryRequest && claimed && error instanceof Error && "code" in error && error.code === "40001")
+      return refresh(retryRequest, false);
     return reply(
       {
         error:
@@ -322,4 +325,6 @@ Deno.serve(async (request: Request) => {
       500,
     );
   }
-});
+}
+
+Deno.serve((request) => refresh(request, true));

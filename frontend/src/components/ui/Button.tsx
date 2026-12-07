@@ -1,4 +1,5 @@
-import type { ComponentProps } from 'react'
+import { FieldInspection } from './fieldInspection'
+import { useContext, type ComponentProps } from 'react'
 import { Link, type LinkProps } from 'react-router'
 import './ui.css'
 
@@ -14,16 +15,19 @@ export function Button({
   className,
   type = 'button',
   loading = false,
+  inspection = false,
   disabled,
   children,
   ...props
-}: ComponentProps<'button'> & Appearance & { loading?: boolean }) {
+}: ComponentProps<'button'> &
+  Appearance & { loading?: boolean; inspection?: boolean }) {
+  const readOnly = useContext(FieldInspection)
   return (
     <button
       {...props}
       type={type}
       className={classes(variant, fullWidth, className)}
-      disabled={disabled || loading}
+      disabled={disabled || loading || (readOnly && !inspection)}
       aria-busy={loading || undefined}
     >
       {children}

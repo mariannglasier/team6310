@@ -122,7 +122,7 @@ test('shows each statistic for the latest year with its last-updated state', () 
   expect(within(row).getByText(/Dec 1, 2026/)).toBeVisible()
   const pantry = screen.getByRole('row', { name: /Food distributed/ })
   expect(within(pantry).getByText('Original import')).toBeVisible()
-  expect(screen.getByText(/shared CAC baseline/)).toBeVisible()
+  expect(screen.getByText(/Shared baseline/)).toBeVisible()
   expect(screen.getByText('No unsaved changes')).toBeVisible()
 })
 
@@ -178,7 +178,7 @@ test('editing one statistic is reviewed first, then saved once with the revision
   )
   expect(input(/Canopy Thrift, Client credits used, 2025/)).toHaveValue('1300')
   expect(screen.getByText('No unsaved changes')).toBeVisible()
-  expect(screen.queryByText(/shared CAC baseline/)).toBeNull()
+  expect(screen.queryByText(/Shared baseline/)).toBeNull()
 })
 
 test('a whole new year can be entered for any subset of statistics', async () => {
@@ -334,6 +334,25 @@ test('published editions show frozen facts without any save control', () => {
     'readonly',
   )
   expect(screen.queryByRole('option', { name: 'Add a new year…' })).toBeNull()
+})
+
+test('a legacy published edition labels registry values as the shared baseline', () => {
+  render(
+    <Editor
+      initial={{
+        ...content,
+        edition: {
+          version_id: 'draft',
+          version_number: 9,
+          status: 'published',
+          published_at: '2026-12-01T00:00:00Z',
+        },
+        cac_facts_baseline: true,
+      }}
+    />,
+  )
+  expect(screen.getByText(/Shared baseline/)).toBeVisible()
+  expect(screen.queryByText(/CAC facts are frozen/)).toBeNull()
 })
 
 test('a draft read from a database without CAC facts explains that editing is unavailable', () => {

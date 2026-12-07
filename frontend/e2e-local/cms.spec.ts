@@ -20,9 +20,6 @@ test('CMS draft creation, scenario persistence, reopening and mobile layout', as
   await page.getByLabel(/^Work email/).fill(fixture.email)
   await page.getByLabel(/^Password/).fill(fixture.password)
   await page.getByRole('button', { name: 'Sign In', exact: true }).click()
-  await page
-    .getByRole('button', { name: 'Switch to Editor', exact: true })
-    .click()
   const name = `CMS browser review ${Date.now()}`
   await page.getByRole('button', { name: 'Create new draft' }).click()
   await page.getByLabel(/^Draft name/).fill(name)
@@ -175,9 +172,6 @@ test('CMS draft creation, scenario persistence, reopening and mobile layout', as
     page.getByText('Saved and reloaded from the database.'),
   ).toBeVisible()
   await page.reload()
-  await page
-    .getByRole('button', { name: 'Switch to Editor', exact: true })
-    .click()
   await page.getByRole('button', { name, exact: true }).click()
   await page
     .getByRole('searchbox', { name: 'Search scenarios', exact: true })
@@ -207,13 +201,10 @@ test('CMS draft creation, scenario persistence, reopening and mobile layout', as
   await page
     .getByRole('searchbox', { name: 'Search scenarios', exact: true })
     .fill('')
-  await page.getByRole('button', { name: 'Switch to Viewer' }).click()
-  await page.getByRole('button', { name: 'Switch to Editor' }).click()
   await expect(page.getByLabel(/^Scenario title/)).toHaveValue(
     'An edited household decision',
   )
   await page.reload()
-  await page.getByRole('button', { name: 'Switch to Editor' }).click()
   await page.getByRole('button', { name, exact: true }).click()
   await page
     .getByRole('button', { name: /^An edited household decision/ })
@@ -237,7 +228,6 @@ test('CMS draft creation, scenario persistence, reopening and mobile layout', as
     page.getByText('Saved and reloaded from the database.'),
   ).toBeVisible()
   await page.reload()
-  await page.getByRole('button', { name: 'Switch to Editor' }).click()
   await page.getByRole('button', { name, exact: true }).click()
   await page
     .getByRole('button', { name: /^An edited household decision/ })

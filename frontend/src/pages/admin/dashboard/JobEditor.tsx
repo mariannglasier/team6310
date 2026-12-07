@@ -1,3 +1,4 @@
+import { FieldInspection } from '../../../components/ui/fieldInspection'
 import {
   NumericalAmountField,
   type NumericalControls,
@@ -122,6 +123,7 @@ export function JobEditor({
   onEdit: () => void
   onSaved: (content: CmsContent, message?: string) => Promise<void>
 }) {
+  const readOnly = content.edition?.status === 'published'
   const [query, setQuery] = useState('')
   const [draft, setDraft] = useState<{
     job: CmsJob | null
@@ -188,12 +190,14 @@ export function JobEditor({
         <section className="admin-card" aria-label="Job library">
           <div className="cms-draft-heading">
             <h3>Job library</h3>
-            <Button
-              disabled={busy || !jobs}
-              onClick={() => navigate(() => edit(null))}
-            >
-              New job
-            </Button>
+            {!readOnly && (
+              <Button
+                disabled={busy || !jobs}
+                onClick={() => navigate(() => edit(null))}
+              >
+                New job
+              </Button>
+            )}
           </div>
           <TextField
             label="Search jobs"
@@ -226,21 +230,23 @@ export function JobEditor({
                         {job.is_approved ? 'Approved' : 'Not approved'}
                       </span>
                     </button>
-                    <DeleteControl
-                      className="cms-scenario-delete"
-                      disabled={busy}
-                      label={`Delete job ${job.title}`}
-                      onClick={() =>
-                        navigate(() => {
-                          setDeleteError('')
-                          setRemoving({
-                            job,
-                            revision: content.workspace.revision,
-                            request: crypto.randomUUID(),
+                    {!readOnly && (
+                      <DeleteControl
+                        className="cms-scenario-delete"
+                        disabled={busy}
+                        label={`Delete job ${job.title}`}
+                        onClick={() =>
+                          navigate(() => {
+                            setDeleteError('')
+                            setRemoving({
+                              job,
+                              revision: content.workspace.revision,
+                              request: crypto.randomUUID(),
+                            })
                           })
-                        })
-                      }
-                    />
+                        }
+                      />
+                    )}
                   </li>
                 ))}
               </ul>
@@ -260,6 +266,7 @@ export function JobEditor({
               requiredIndicator="asterisk"
               onSubmit={(event) => {
                 event.preventDefault()
+                if (readOnly) return
                 onEdit()
                 let fields
                 try {
@@ -353,25 +360,27 @@ export function JobEditor({
                 })
               }}
             >
-              <div className="cms-save-controls">
-                <Button type="submit" loading={busy}>
-                  {recovering ? 'Check save' : 'Save Changes'}
-                </Button>
-                <div className="cms-save-status">
-                  <span
-                    aria-live="polite"
-                    className={dirty ? 'cms-unsaved' : 'admin-muted'}
-                  >
-                    {recovering
-                      ? 'Save awaiting confirmation'
-                      : dirty
-                        ? 'Unsaved changes'
-                        : 'No unsaved changes'}
-                  </span>
-                  <RequiredFieldLegend show={hasRequired} />
+              {!readOnly && (
+                <div className="cms-save-controls">
+                  <Button type="submit" loading={busy}>
+                    {recovering ? 'Check save' : 'Save Changes'}
+                  </Button>
+                  <div className="cms-save-status">
+                    <span
+                      aria-live="polite"
+                      className={dirty ? 'cms-unsaved' : 'admin-muted'}
+                    >
+                      {recovering
+                        ? 'Save awaiting confirmation'
+                        : dirty
+                          ? 'Unsaved changes'
+                          : 'No unsaved changes'}
+                    </span>
+                    <RequiredFieldLegend show={hasRequired} />
+                  </div>
                 </div>
-              </div>
-              <h3>{draft.job ? 'Edit job' : 'New job'}</h3>
+              )}
+              <h3>{draft.job ? (readOnly ? 'Job' : 'Edit job') : 'New job'}</h3>
               {validation && (
                 <p role="alert" className="ui-field__error">
                   {validation}
@@ -383,171 +392,181 @@ export function JobEditor({
                   editing further.
                 </p>
               )}
-              <fieldset
-                disabled={busy || recovering !== null}
-                className="cms-editor-fields"
-              >
-                {[
-                  'Job details',
-                  'Wage and occupation',
-                  'Requirements',
-                  'Job availability',
-                  'Editorial references',
-                ].map((section) => (
-                  <section className="cms-job-section" key={section}>
-                    <h4>{section}</h4>
-                    {section === 'Job availability' && (
-                      <p className="cms-job-wide admin-muted">
-                        New jobs start approved and active. To save a job for
-                        later, set Active to No.
-                      </p>
-                    )}
-                    {jobFields
-                      .filter((field) => field.section === section)
-                      .map((field) => {
-                        const labelAction =
-                          'info' in field ? (
-                            <FieldInfo label={field.label} text={field.info} />
-                          ) : undefined
-                        const required =
-                          ('required' in field &&
-                            field.required &&
-                            (!draft.job ||
-                              draft.input[field.key] !==
-                                draft.initial[field.key])) ||
-                          (draft.input.is_active === 'true' &&
-                            [
-                              'median_hourly_wage',
-                              'wage_year',
-                              'reviewed_at',
-                            ].includes(field.key))
-                        const setValue = (value: string) =>
-                          setDraft({
-                            ...draft,
-                            input: { ...draft.input, [field.key]: value },
-                          })
-                        const common = {
-                          label: field.label,
-                          labelAction,
-                          required,
-                          value: isSkillField(field.key)
-                            ? draft.input[field.key] || 'false'
-                            : draft.input[field.key],
-                          onChange: (
-                            e: React.ChangeEvent<
-                              | HTMLInputElement
-                              | HTMLTextAreaElement
-                              | HTMLSelectElement
-                            >,
-                          ) => setValue(e.target.value),
-                        }
-                        if (field.key === 'reviewed_at')
-                          return (
-                            <ReviewTimestamp
-                              key={field.key}
+              <FieldInspection value={readOnly}>
+                <fieldset
+                  disabled={busy || recovering !== null}
+                  className="cms-editor-fields"
+                >
+                  {[
+                    'Job details',
+                    'Wage and occupation',
+                    'Requirements',
+                    'Job availability',
+                    'Editorial references',
+                  ].map((section) => (
+                    <section className="cms-job-section" key={section}>
+                      <h4>{section}</h4>
+                      {section === 'Job availability' && (
+                        <p className="cms-job-wide admin-muted">
+                          New jobs start approved and active. To save a job for
+                          later, set Active to No.
+                        </p>
+                      )}
+                      {jobFields
+                        .filter((field) => field.section === section)
+                        .map((field) => {
+                          const labelAction =
+                            'info' in field ? (
+                              <FieldInfo
+                                label={field.label}
+                                text={field.info}
+                              />
+                            ) : undefined
+                          const required =
+                            ('required' in field &&
+                              field.required &&
+                              (!draft.job ||
+                                draft.input[field.key] !==
+                                  draft.initial[field.key])) ||
+                            (draft.input.is_active === 'true' &&
+                              [
+                                'median_hourly_wage',
+                                'wage_year',
+                                'reviewed_at',
+                              ].includes(field.key))
+                          const setValue = (value: string) =>
+                            setDraft({
+                              ...draft,
+                              input: { ...draft.input, [field.key]: value },
+                            })
+                          const common = {
+                            label: field.label,
+                            labelAction,
+                            required,
+                            value: isSkillField(field.key)
+                              ? draft.input[field.key] || 'false'
+                              : draft.input[field.key],
+                            onChange: (
+                              e: React.ChangeEvent<
+                                | HTMLInputElement
+                                | HTMLTextAreaElement
+                                | HTMLSelectElement
+                              >,
+                            ) => setValue(e.target.value),
+                          }
+                          if (field.key === 'reviewed_at')
+                            return (
+                              <ReviewTimestamp
+                                key={field.key}
+                                {...common}
+                                saved={draft.initial.reviewed_at}
+                                onChange={setValue}
+                              />
+                            )
+                          if ('options' in field)
+                            return (
+                              <SelectField {...common} key={field.key}>
+                                {field.key === 'geography_level' && (
+                                  <option value="">Choose a geography</option>
+                                )}
+                                {field.options.map(([value, label]) => (
+                                  <option key={value} value={value}>
+                                    {label}
+                                  </option>
+                                ))}
+                              </SelectField>
+                            )
+                          if (field.key === 'median_hourly_wage')
+                            return (
+                              <NumericalAmountField
+                                {...common}
+                                key={field.key}
+                                inputMode="decimal"
+                                controls={
+                                  numerical
+                                    ? {
+                                        ...numerical,
+                                        disabled:
+                                          numerical.disabled || dirty || busy,
+                                        onSaved: async (loaded, message) => {
+                                          const item = loaded.jobs?.find(
+                                            (item) =>
+                                              item.job_id === draft.job?.job_id,
+                                          )
+                                          if (item) edit(item, loaded, false)
+                                          await onSaved(loaded, message)
+                                        },
+                                      }
+                                    : undefined
+                                }
+                                row={draft.job?.job_id ?? null}
+                                destination={{
+                                  table: 'jobs',
+                                  column: 'median_hourly_wage',
+                                }}
+                              />
+                            )
+                          return 'multiline' in field ? (
+                            <TextAreaField
                               {...common}
-                              saved={draft.initial.reviewed_at}
-                              onChange={setValue}
+                              key={field.key}
+                              rows={3}
                             />
-                          )
-                        if ('options' in field)
-                          return (
-                            <SelectField {...common} key={field.key}>
-                              {field.key === 'geography_level' && (
-                                <option value="">Choose a geography</option>
-                              )}
-                              {field.options.map(([value, label]) => (
-                                <option key={value} value={value}>
-                                  {label}
-                                </option>
-                              ))}
-                            </SelectField>
-                          )
-                        if (field.key === 'median_hourly_wage')
-                          return (
-                            <NumericalAmountField
+                          ) : (
+                            <TextField
                               {...common}
                               key={field.key}
-                              inputMode="decimal"
-                              controls={
-                                numerical
-                                  ? {
-                                      ...numerical,
-                                      disabled:
-                                        numerical.disabled || dirty || busy,
-                                      onSaved: async (loaded, message) => {
-                                        const item = loaded.jobs?.find(
-                                          (item) =>
-                                            item.job_id === draft.job?.job_id,
-                                        )
-                                        if (item) edit(item, loaded, false)
-                                        await onSaved(loaded, message)
-                                      },
-                                    }
-                                  : undefined
+                              inputMode={
+                                [
+                                  'median_hourly_wage',
+                                  'hours_per_week',
+                                ].includes(field.key)
+                                  ? 'decimal'
+                                  : field.key === 'wage_year'
+                                    ? 'numeric'
+                                    : undefined
                               }
-                              row={draft.job?.job_id ?? null}
-                              destination={{
-                                table: 'jobs',
-                                column: 'median_hourly_wage',
-                              }}
                             />
                           )
-                        return 'multiline' in field ? (
-                          <TextAreaField {...common} key={field.key} rows={3} />
-                        ) : (
-                          <TextField
-                            {...common}
-                            key={field.key}
-                            inputMode={
-                              ['median_hourly_wage', 'hours_per_week'].includes(
-                                field.key,
-                              )
-                                ? 'decimal'
-                                : field.key === 'wage_year'
-                                  ? 'numeric'
-                                  : undefined
-                            }
-                          />
-                        )
-                      })}
-                    {section === 'Wage and occupation' && (
-                      <div className="cms-job-wide">
-                        <div className="admin-figures">
-                          <div>
-                            <span className="admin-figures__value">
-                              {gross(draft.job)}
-                            </span>
-                            <span>Weekly gross (saved, read-only)</span>
-                            {draft.job && (
-                              <p className="admin-muted">
-                                Saved hourly wage ×{' '}
-                                {Number(draft.job.hours_per_week)} saved hours
-                                per week.
-                              </p>
-                            )}
+                        })}
+                      {section === 'Wage and occupation' && (
+                        <div className="cms-job-wide">
+                          <div className="admin-figures">
+                            <div>
+                              <span className="admin-figures__value">
+                                {gross(draft.job)}
+                              </span>
+                              <span>Weekly gross (saved, read-only)</span>
+                              {draft.job && (
+                                <p className="admin-muted">
+                                  Saved hourly wage ×{' '}
+                                  {Number(draft.job.hours_per_week)} saved hours
+                                  per week.
+                                </p>
+                              )}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    )}
-                  </section>
-                ))}
-                <details>
-                  <summary>Record history</summary>
-                  <DetailList
-                    items={[
-                      {
-                        label: 'Imported wage sync · Read-only',
-                        value: formatDate(draft.job?.last_synced_at ?? null),
-                      },
-                      {
-                        label: 'Created · Read-only',
-                        value: formatDate(draft.job?.created_at ?? null),
-                      },
-                    ]}
-                  />
-                </details>
-              </fieldset>
+                      )}
+                    </section>
+                  ))}
+                  <details>
+                    <summary>Record history</summary>
+                    <DetailList
+                      items={[
+                        {
+                          label: 'Imported wage sync · Read-only',
+                          value: formatDate(draft.job?.last_synced_at ?? null),
+                        },
+                        {
+                          label: 'Created · Read-only',
+                          value: formatDate(draft.job?.created_at ?? null),
+                        },
+                      ]}
+                    />
+                  </details>
+                </fieldset>
+              </FieldInspection>
             </Form>
           )}
         </section>

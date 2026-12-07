@@ -1,5 +1,37 @@
 # CMS publication — minimum viable content contract and implementation
 
+## Live edition workflow
+
+The December 7 update supersedes the publication ordering and Viewer workflow
+described in the earlier implementation records below. The CMS opens one
+workspace. Drafts are editable and published editions open in the same
+workspace for inspection.
+
+Staff publication freezes an edition. Live changes when staff select Set Live.
+Publishing a lower-numbered draft shows a warning and preserves the shared CAC
+baseline. A staff publication with the highest published edition number can
+mirror its CAC values. **Set published version** selects any published edition
+for new individual runs and group sessions. Existing runs keep their pinned
+edition, and activation leaves the CAC baseline unchanged.
+
+The migration initializes the shared Live selection from the highest-numbered
+published edition, matching the previous individual selector. New drafts
+default to Live and can copy any published edition. The automatic numerical
+worker refreshes a copy of Live and activates the successfully published copy
+in the same transaction. It skips the CAC mirror. A concurrent Live switch
+invalidates a refresh plan and the worker retries once with a fresh plan.
+
+Publication review has one **Publish** action. Selecting **Set Live on Publish** applies
+activation in the publication transaction. Leave it off to retain the current
+Live edition. A draft may start without a source edition. Such a draft starts
+with a snapshot of the shared CAC facts and empty gameplay content.
+The draft revision tracks saved workspace changes. Publication also advances
+that revision.
+
+Publication review validates the draft, its relationships, and the current
+publication state. Function definition fingerprints remain migration
+compatibility records. A hash mismatch alone no longer blocks publication.
+
 Updated November 18, 2026 after manual review. This policy supersedes the earlier
 strict completeness, mandatory tax/fact-variety and group-readiness publication
 contract. Historical migrations and publication audits remain unchanged.

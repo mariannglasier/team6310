@@ -231,7 +231,7 @@ test('omits ineligible unconnected entries while retaining actual connection pro
   )
   await user.click(await screen.findByText('Choices', { exact: true }))
   expect(screen.queryByText(/Fixed copy/)).toBeNull()
-  expect(screen.getByText('Balance change: Unconnected')).toBeInTheDocument()
+  expect(screen.getByText('Balance change: Needs review')).toBeInTheDocument()
 })
 
 test('shows changed wage lookup codes, requires explicit reconfirmation and separates the source input', async () => {
@@ -278,7 +278,7 @@ test('shows changed wage lookup codes, requires explicit reconfirmation and sepa
       initiallyOpen
     />,
   )
-  expect(await screen.findByText('Unconnected')).toBeVisible()
+  expect(await screen.findByText('Needs review')).toBeVisible()
   expect(screen.getByRole('button', { name: 'Reconfirm' })).toBeVisible()
   expect(
     screen.getByText(/No accepted BLS observation is recorded/),
