@@ -189,7 +189,7 @@ async function mockExplorerApi(page: Page) {
   })
 }
 
-test('Explore Data topics fit the viewport in both modes without console errors', async ({
+test('Explore Data topics fit the viewport without console errors', async ({
   page,
 }) => {
   await mockExplorerApi(page)
@@ -205,32 +205,28 @@ test('Explore Data topics fit the viewport in both modes without console errors'
   )
   for (const topic of topics) {
     await page.getByRole('tab', { name: topic }).click()
-    for (const mode of ['Explore challenges', 'See CAC impact']) {
-      await page.getByRole('button', { name: mode }).click()
-      const layout = await page.evaluate(() => {
-        const panel = document.querySelector<HTMLElement>('.stage__panel')!
-        const bounds = panel.getBoundingClientRect()
-        return {
-          pageOverflow:
-            document.documentElement.scrollWidth > window.innerWidth,
-          panelOverflow: panel.scrollWidth > panel.clientWidth,
-          escaping: [...panel.querySelectorAll('*')]
-            .filter((element) => !element.closest('.belt'))
-            .filter((element) => {
-              const box = element.getBoundingClientRect()
-              return (
-                box.width > 0 &&
-                (box.right > bounds.right + 1 || box.left < bounds.left - 1)
-              )
-            }).length,
-        }
-      })
-      expect(layout, `${topic} / ${mode}`).toEqual({
-        pageOverflow: false,
-        panelOverflow: false,
-        escaping: 0,
-      })
-    }
+    const layout = await page.evaluate(() => {
+      const panel = document.querySelector<HTMLElement>('.stage__panel')!
+      const bounds = panel.getBoundingClientRect()
+      return {
+        pageOverflow: document.documentElement.scrollWidth > window.innerWidth,
+        panelOverflow: panel.scrollWidth > panel.clientWidth,
+        escaping: [...panel.querySelectorAll('*')]
+          .filter((element) => !element.closest('[role="dialog"]'))
+          .filter((element) => {
+            const box = element.getBoundingClientRect()
+            return (
+              box.width > 0 &&
+              (box.right > bounds.right + 1 || box.left < bounds.left - 1)
+            )
+          }).length,
+      }
+    })
+    expect(layout, topic).toEqual({
+      pageOverflow: false,
+      panelOverflow: false,
+      escaping: 0,
+    })
   }
   expect(errors).toEqual([])
 })
@@ -238,12 +234,17 @@ test('Explore Data topics fit the viewport in both modes without console errors'
 test('Explore Data tabs work from the keyboard', async ({ page }) => {
   await mockExplorerApi(page)
   await page.goto('/data')
-  await page.getByRole('button', { name: 'See CAC impact' }).click()
-  await expect(page.locator('.scoreboard__value').first()).toHaveText('1,108')
   await page.getByRole('tab', { name: 'Housing' }).focus()
   await page.keyboard.press('ArrowRight')
   await expect(page.getByRole('tab', { name: 'Food' })).toBeFocused()
   await expect(
-    page.getByRole('heading', { level: 2, name: 'Stretch a grocery budget' }),
+    page.getByRole('heading', { level: 2, name: /Grocery Day/ }),
   ).toBeVisible()
+  await page.getByRole('button', { name: /Banana/ }).click()
+  await expect(page.getByRole('dialog')).toContainText('+1.8%')
+  await page.getByRole('button', { name: 'Add to cart' }).click()
+  await expect(page.getByRole('button', { name: /Banana/ })).toHaveAttribute(
+    'data-reviewed',
+    'true',
+  )
 })

@@ -27,6 +27,12 @@ const rows: readonly [string, number, CacUnit][] = [
   ['esol/students_enrolled_in_esol_classes', 521, 'Number'],
   ['computer_classes/students_in_computer_classes', 42, 'Number'],
   ['career_services/job_placements', 80, 'Number'],
+  ['career_services/people_helped_by_career_services', 229, 'Number'],
+  [
+    'empowerment_center/event_participants_at_the_empowerment_center',
+    432,
+    'Number',
+  ],
   ['canopy_thrift/households_served_by_cac_canopy_thrift', 2152, 'Number'],
   ['canopy_thrift/individuals_served_by_cac_canopy_thrift', 5501, 'Number'],
   [

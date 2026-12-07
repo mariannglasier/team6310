@@ -74,6 +74,14 @@ export const CAC_FACT_SPECS: Readonly<
       key: 'career_services/job_placements',
       label: 'job placements were recorded by the CAC Empowerment Center.',
     },
+    {
+      key: 'career_services/people_helped_by_career_services',
+      label: 'people were helped by CAC Career Services.',
+    },
+    {
+      key: 'empowerment_center/event_participants_at_the_empowerment_center',
+      label: 'people took part in events through the CAC Empowerment Center.',
+    },
   ],
   clothing: [
     {

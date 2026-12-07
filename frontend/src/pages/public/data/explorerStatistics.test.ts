@@ -9,6 +9,7 @@ import {
   formatNumber,
   formatStatisticValue,
   isShare,
+  popupPeriod,
   pictogramFills,
 } from './explorerStatistics'
 
@@ -146,6 +147,19 @@ describe('formatting', () => {
     expect(describeStatistic(statistic())).toBe(
       'Test statistic: 13.5%. Test area, 2024.',
     )
+  })
+
+  test('popupPeriod keeps the year or months and drops margin-of-error wording', () => {
+    expect(popupPeriod('September 2026 compared with September 2025')).toBe(
+      'September 2026 compared with September 2025',
+    )
+    expect(popupPeriod('Third quarter 2026')).toBe('Third quarter 2026')
+    expect(
+      popupPeriod(
+        '2020–2024 ACS 5-year estimate, margin of error ±1.9 percentage points',
+      ),
+    ).toBe('2020–2024 ACS 5-year')
+    expect(popupPeriod('2024, 90% interval 12.8–20.4')).toBe('2024')
   })
 })
 
