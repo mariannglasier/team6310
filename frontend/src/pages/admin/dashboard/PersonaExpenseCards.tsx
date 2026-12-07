@@ -64,9 +64,7 @@ export function PersonaExpenseCards({
                     ? 'Amount not set'
                     : `$${expense.amount}`}{' '}
                   ·{' '}
-                  {billDays.length > 0 ? (
-                    billScheduleLabel(expense.scheduled_bill_day)
-                  ) : (
+                  {!billDays.length && (
                     <>
                       {expense.first_due_day === ''
                         ? 'Day not set'
@@ -172,6 +170,8 @@ export function PersonaExpenseCards({
                     />
                   )}
                 </div>
+                {billDays.length > 0 &&
+                  billScheduleLabel(expense.scheduled_bill_day)}
                 {!billDays.length && (
                   <div className="cms-inline">
                     <SelectField
