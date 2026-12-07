@@ -32,6 +32,26 @@ Publication review validates the draft, its relationships, and the current
 publication state. Function definition fingerprints remain migration
 compatibility records. A hash mismatch alone no longer blocks publication.
 
+### Delete a published edition
+
+The deletion review groups historical records by source persona, choice, and
+bill in one remapping table. Select a newer published edition and use
+**Migrate** to preview successors. Resolve personas before choices and bills.
+Bills are restricted to the mapped persona. **Delete unmigrated history?**
+appears only when deletion would discard history. Live editions and editions
+with open group games are protected. Active standalone playthroughs are
+discarded when staff delete their edition. The scheduled retention policy
+is independent of edition deletion.
+
+Existing content rows start with unique matching IDs. Future edition copies
+preserve their IDs for matching while retaining a separate row ID per edition.
+The temporary copy map still remaps edition-scoped relationships. Historical
+records that move use destination content for descriptions and retain their
+recorded outcomes. A run keeps its original edition ID for the inherited
+count. Group scenario, bill, job and employment vote summaries retain counts
+and denominators after the raw sessions and votes are removed. Drafts copied
+from a deleted edition keep their content and release the source reference.
+
 Updated November 18, 2026 after manual review. This policy supersedes the earlier
 strict completeness, mandatory tax/fact-variety and group-readiness publication
 contract. Historical migrations and publication audits remain unchanged.

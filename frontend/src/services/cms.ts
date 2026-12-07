@@ -181,6 +181,8 @@ export interface CmsPublishedEdition {
   source_version: string | null
   is_live?: boolean
   revision?: number
+  playthrough_count?: number
+  inherited_playthrough_count?: number
 }
 export class CmsPublicationUncertain extends Error {}
 export class CmsPublicationBlocked extends Error {
@@ -723,6 +725,67 @@ export const publishCmsDraft = (
   })
 export const listCmsPublications = () =>
   rpc<CmsPublishedEdition[]>('cms_list_publications')
+export interface EditionHistoryLocation {
+  id: string
+  label: string
+  records: number
+  successor: string | null
+  valid: boolean
+  decided: boolean
+}
+export type EditionHistoryMappings = Partial<
+  Record<'personas' | 'choices' | 'bills', Record<string, string | null>>
+>
+export interface EditionDeletionReview {
+  target: string | null
+  fingerprint: string
+  live: boolean
+  active_runs: number
+  active_individual_runs_to_discard?: number
+  open_groups: number
+  individual_runs?: number
+  groups: number
+  group_votes: number
+  personas: EditionHistoryLocation[]
+  choices: (EditionHistoryLocation & { scenario: string; personas: string[] })[]
+  bills: (EditionHistoryLocation & {
+    persona: string | null
+    source_persona: string
+  })[]
+  destination_personas: { id: string; name: string }[]
+  destination_scenarios: {
+    id: string
+    title: string
+    persona_id: string | null
+    persona: string | null
+    choices: { id: string; label: string }[]
+  }[]
+  destination_bills: { id: string; persona_id: string; label: string }[]
+}
+export const reviewCmsPublishedDeletion = (
+  source: string,
+  target: string | null,
+  mappings: EditionHistoryMappings,
+) =>
+  rpc<EditionDeletionReview>('cms_review_published_deletion', {
+    p_source: source,
+    p_target: target,
+    p_mappings: mappings,
+  })
+export const deleteCmsPublishedEdition = (
+  source: string,
+  review: EditionDeletionReview,
+  mappings: EditionHistoryMappings,
+) =>
+  rpc<{ version_id: string; migrated: number; discarded: number }>(
+    'cms_delete_published_edition',
+    {
+      p_source: source,
+      p_target: review.target,
+      p_mappings: mappings,
+      p_fingerprint: review.fingerprint,
+    },
+  )
 export const setCmsLiveEdition = (id: string) =>
   rpc<string>('cms_set_live_content_version', { p_version: id })
 export const recoverCmsDraft = (

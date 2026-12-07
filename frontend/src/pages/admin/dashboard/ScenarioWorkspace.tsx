@@ -1,3 +1,4 @@
+import { PublishedDeletionReview } from './PublishedDeletionReview'
 import { FieldInspection } from '../../../components/ui/fieldInspection'
 import { NumericalUpdates, type NumericalControls } from './NumericalUpdates'
 import { useEffect, useId, useState } from 'react'
@@ -70,6 +71,8 @@ export function ScenarioWorkspace({
   )
   const createFormId = useId()
   const [creating, setCreating] = useState(false)
+  const [deletingPublished, setDeletingPublished] =
+    useState<CmsPublishedEdition | null>(null)
   const [activation, setActivation] = useState<CmsPublishedEdition | null>(null)
   const [name, setName] = useState('')
   const [query, setQuery] = useState('')
@@ -391,6 +394,12 @@ export function ScenarioWorkspace({
                   </button>
                   {p.is_live && <strong>Live</strong>}
                 </div>
+                <DeleteControl
+                  className="cms-draft-delete"
+                  disabled={busy || publicationPending}
+                  label={`Delete published edition ${p.version_number}`}
+                  onClick={() => navigate(() => setDeletingPublished(p))}
+                />
                 {p.version_number === newestNumber && (
                   <span>Newest published</span>
                 )}
@@ -406,10 +415,40 @@ export function ScenarioWorkspace({
                 <span className="admin-muted">
                   Published {new Date(p.published_at).toLocaleString()}
                 </span>
+                <span className="admin-muted">
+                  {p.playthrough_count ?? 0} Playthroughs
+                  {!!p.inherited_playthrough_count &&
+                    ` (+${p.inherited_playthrough_count} Inherited)`}
+                </span>
               </li>
             ))}
           </ul>
         </details>
+      )}
+      {deletingPublished && (
+        <PublishedDeletionReview
+          key={deletingPublished.version_id}
+          source={deletingPublished}
+          editions={published}
+          onDismiss={() => setDeletingPublished(null)}
+          onDeleted={(id, migrated, discarded) => {
+            setDeletingPublished(null)
+            if (content?.workspace.version_id === id) setContent(null)
+            setPublished((editions) =>
+              editions.filter((edition) => edition.version_id !== id),
+            )
+            void listCmsPublications()
+              .then(setPublished)
+              .catch(() =>
+                setPublicationHistoryError(
+                  'Edition deleted. Reload the workspace to refresh the published counts.',
+                ),
+              )
+            setNotice(
+              `Edition deleted. ${migrated} playthroughs moved and ${discarded} discarded.`,
+            )
+          }}
+        />
       )}
       <Dialog
         open={activation !== null}
