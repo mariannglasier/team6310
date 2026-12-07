@@ -208,12 +208,6 @@ main {
   display: grid;
   gap: 0.75rem;
 }
-.landing-footer [aria-disabled='true'] {
-  color: var(--text-muted);
-}
-.landing-footer small {
-  font-size: 0.75rem;
-}
 .landing-footer__tax {
   grid-column: 1 / -1;
 }

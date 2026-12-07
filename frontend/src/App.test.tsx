@@ -207,7 +207,7 @@ test('homepage instructions explain choices in a numbered list', () => {
   expect(instructions.queryByRole('button')).not.toBeInTheDocument()
 })
 
-test('footer provides the CAC logo, contact links, and unavailable future resources', () => {
+test('footer provides the CAC logo, contact links, and public resources', () => {
   renderRoute()
   const footer = within(screen.getByRole('contentinfo'))
   expect(
@@ -227,11 +227,14 @@ test('footer provides the CAC logo, contact links, and unavailable future resour
     'href',
     'mailto:info@ourcac.org',
   )
-  for (const label of [/Privacy/, /Sources/]) {
-    const resource = footer.getByRole('link', { name: label })
-    expect(resource).toHaveAttribute('aria-disabled', 'true')
-    expect(resource).not.toHaveAttribute('href')
-  }
+  expect(footer.getByRole('link', { name: 'Privacy' })).toHaveAttribute(
+    'href',
+    '/privacy',
+  )
+  expect(footer.getByRole('link', { name: 'Sources' })).toHaveAttribute(
+    'href',
+    '/sources',
+  )
   expect(footer.getByText('Tax ID #: 58-1825565')).toBeInTheDocument()
 })
 

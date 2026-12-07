@@ -16,6 +16,7 @@ import {
   LearnPage,
   NotFoundPage,
 } from '../pages/public/InformationPages'
+import { PrivacyPage, SourcesPage } from '../pages/public/ResourcePages'
 import { LandingPage } from '../pages/public/LandingPage'
 import { DataExplorerPage } from '../pages/public/data/DataExplorerPage'
 import { IntegrationTestPage } from '../pages/development/IntegrationTestPage'
@@ -37,6 +38,8 @@ export function AppRoutes() {
           <Route path={paths.learn} element={<LearnPage />} />
           <Route path={paths.donate} element={<DonatePage />} />
           <Route path={paths.data} element={<DataExplorerPage />} />
+          <Route path={paths.privacy} element={<PrivacyPage />} />
+          <Route path={paths.sources} element={<SourcesPage />} />
           <Route
             path={paths.introduction}
             element={<Navigate to={paths.individual} replace />}

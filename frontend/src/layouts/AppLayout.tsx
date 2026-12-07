@@ -140,12 +140,8 @@ export function AppLayout() {
         <section aria-labelledby="footer-resources">
           <h2 id="footer-resources">Resources</h2>
           <div className="landing-footer__resources">
-            <span role="link" aria-disabled="true">
-              Privacy <small>(coming soon)</small>
-            </span>
-            <span role="link" aria-disabled="true">
-              Sources <small>(coming soon)</small>
-            </span>
+            <Link to={paths.privacy}>Privacy</Link>
+            <Link to={paths.sources}>Sources</Link>
           </div>
         </section>
         <p className="landing-footer__tax">Tax ID #: 58-1825565</p>

@@ -3,6 +3,8 @@ export const paths = {
   learn: '/learn',
   donate: '/donate',
   data: '/data',
+  privacy: '/privacy',
+  sources: '/sources',
   introduction: '/simulation/introduction',
   individual: '/simulation/individual',
   review: '/simulation/review',
