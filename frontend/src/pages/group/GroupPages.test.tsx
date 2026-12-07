@@ -585,7 +585,16 @@ test('the facilitator can confirm a winning bill vote and see the resulting bala
       <HostPage />
     </MemoryRouter>,
   )
+  vi.mocked(loadScenarioFacts).mockResolvedValue([
+    {
+      role: 'general',
+      semanticKey: 'rent',
+      text: 'A published rent fact.',
+      sourceUrl: 'https://example.test/rent',
+    },
+  ])
   expect(await screen.findByText('1 vote (100%)')).toBeVisible()
+  expect(screen.queryByText('A published rent fact.')).not.toBeInTheDocument()
   expect(screen.getByText('Your monthly rent is due.')).toBeVisible()
   await user.click(
     screen.getByRole('button', { name: 'Confirm bill decision' }),
@@ -597,6 +606,14 @@ test('the facilitator can confirm a winning bill vote and see the resulting bala
     'confirm',
   )
   expect(await screen.findByText('Bill paid in full.')).toBeVisible()
+  expect(await screen.findByText('A published rent fact.')).toBeVisible()
+  expect(loadScenarioFacts).toHaveBeenCalledWith(
+    session.sessionId,
+    'bill:rent',
+    session.versionId,
+    false,
+    'group',
+  )
   expect(
     screen.getByRole('complementary', { name: 'Decision receipt' }),
   ).toHaveTextContent('$500.00')

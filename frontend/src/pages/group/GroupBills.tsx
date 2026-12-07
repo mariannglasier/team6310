@@ -1,3 +1,4 @@
+import { ScenarioFacts } from '../../components/simulation/ScenarioFacts'
 import { ScenarioPicture } from '../../components/simulation/ScenarioPicture'
 import {
   cacBillDescription,
@@ -181,25 +182,31 @@ export function GroupBillBallot({
 
 export function GroupBillResults({
   bills,
-  day,
+  session,
 }: {
   bills: readonly GroupBillReceipt[]
-  day: number
+  session: Pick<
+    GroupSession,
+    'sessionId' | 'currentDay' | 'versionId' | 'cacSupportEnabled'
+  >
 }) {
   return (
     <>
       <h1 id="page-heading">Today’s bills are resolved.</h1>
-      <GroupBillReceipts bills={bills} day={day} />
+      <GroupBillReceipts bills={bills} session={session} />
     </>
   )
 }
 
 export function GroupBillReceipts({
   bills,
-  day,
+  session,
 }: {
   bills: readonly GroupBillReceipt[]
-  day: number
+  session: Pick<
+    GroupSession,
+    'sessionId' | 'currentDay' | 'versionId' | 'cacSupportEnabled'
+  >
 }) {
   return (
     <>
@@ -210,28 +217,38 @@ export function GroupBillReceipts({
             ? undefined
             : parseUsdCents(bill.cacAssistanceUsed, 'CAC assistance used')
         return (
-          <DecisionRecap
-            key={bill.billId}
-            title={bill.name}
-            day={bill.dueDay ?? day}
-            focusReceipt={false}
-            group
-            outcome={bill.paid ? 'Bill paid in full.' : 'Bill remains unpaid.'}
-            receipt={{
-              choice: bill.paid
-                ? assistance === undefined
-                  ? 'Pay bill'
-                  : cacBillLabel
-                : 'Leave unpaid',
-              change: usdCents(bill.paid ? (assistance ?? 0) - total : 0),
-              cacAssistanceUsed: assistance,
-              balanceAfter:
-                bill.balanceAfter == null
-                  ? undefined
-                  : parseUsdCents(bill.balanceAfter, 'Balance after payment'),
-              outstanding: bill.paid ? undefined : total,
-            }}
-          />
+          <div key={bill.billId}>
+            <DecisionRecap
+              title={bill.name}
+              day={bill.dueDay ?? session.currentDay}
+              focusReceipt={false}
+              group
+              outcome={
+                bill.paid ? 'Bill paid in full.' : 'Bill remains unpaid.'
+              }
+              receipt={{
+                choice: bill.paid
+                  ? assistance === undefined
+                    ? 'Pay bill'
+                    : cacBillLabel
+                  : 'Leave unpaid',
+                change: usdCents(bill.paid ? (assistance ?? 0) - total : 0),
+                cacAssistanceUsed: assistance,
+                balanceAfter:
+                  bill.balanceAfter == null
+                    ? undefined
+                    : parseUsdCents(bill.balanceAfter, 'Balance after payment'),
+                outstanding: bill.paid ? undefined : total,
+              }}
+            />
+            <ScenarioFacts
+              source="group"
+              runId={session.sessionId}
+              scenarioId={`bill:${bill.billId}`}
+              versionId={session.versionId}
+              supportEnabled={session.cacSupportEnabled}
+            />
+          </div>
         )
       })}
     </>

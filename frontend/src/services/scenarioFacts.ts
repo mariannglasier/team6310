@@ -19,10 +19,15 @@ export async function loadScenarioFacts(
   const client = await getSupabaseClient()
   const { data, error } =
     source === 'group'
-      ? await client.rpc('get_group_scenario_facts', {
-          p_session_id: runId,
-          p_scenario_id: scenarioId,
-        })
+      ? scenarioId.startsWith('bill:')
+        ? await client.rpc('get_group_bill_recap_facts', {
+            p_session_id: runId,
+            p_bill_id: scenarioId.slice('bill:'.length),
+          })
+        : await client.rpc('get_group_scenario_facts', {
+            p_session_id: runId,
+            p_scenario_id: scenarioId,
+          })
       : await client.rpc('get_event_recap_facts', {
           p_run_id: runId,
           p_event_key: scenarioId,

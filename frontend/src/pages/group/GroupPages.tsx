@@ -1108,7 +1108,7 @@ export function HostPage() {
               ) : session.isBillDay ? (
                 <GroupBillResults
                   bills={session.resolvedBills ?? []}
-                  day={session.currentDay}
+                  session={session}
                 />
               ) : session.roundType !== 'scenario' ? (
                 <GroupEmploymentRound session={session} />
@@ -1125,7 +1125,7 @@ export function HostPage() {
           {(session.activeBill || !session.isBillDay) && (
             <GroupBillReceipts
               bills={session.resolvedBills ?? []}
-              day={session.currentDay}
+              session={session}
             />
           )}
           <GroupRoundDebrief session={session} />
@@ -1649,7 +1649,7 @@ export function JoinPage() {
                 ) : session.isBillDay ? (
                   <GroupBillResults
                     bills={session.resolvedBills ?? []}
-                    day={session.currentDay}
+                    session={session}
                   />
                 ) : session.roundType !== 'scenario' ? (
                   <GroupEmploymentRound
@@ -1673,7 +1673,7 @@ export function JoinPage() {
                 {(session.activeBill || !session.isBillDay) && (
                   <GroupBillReceipts
                     bills={session.resolvedBills ?? []}
-                    day={session.currentDay}
+                    session={session}
                   />
                 )}
                 {session.roundState === 'voting' && (
