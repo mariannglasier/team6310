@@ -313,11 +313,6 @@ export function ScenarioWorkspace({
         <h2 id="cms-heading">CMS workspace</h2>
         <p>Create a draft from a published edition, or reopen a saved draft.</p>
       </header>
-      {error && (
-        <p role="alert" className="ui-field__error">
-          {error}
-        </p>
-      )}
       {notice && <p role="status">{notice}</p>}
       <div className="cms-draft-heading">
         <h3>Saved drafts</h3>
@@ -1161,7 +1156,6 @@ export function ScenarioWorkspace({
         dismissLabel="Cancel"
         dismissDisabled={busy}
       >
-        {error && <p role="alert">{error}</p>}
         <Button
           variant="danger"
           loading={busy}
@@ -1247,6 +1241,12 @@ export function ScenarioWorkspace({
           Discard changes
         </Button>
       </Dialog>
+      <Dialog
+        open={Boolean(error)}
+        title="CMS action failed"
+        description={error}
+        onDismiss={() => setError('')}
+      />
     </section>
   )
 }

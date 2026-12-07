@@ -234,7 +234,10 @@ test('uncertain readback retains the form and reloads the committed persona with
     new Error('Readback failed'),
   )
   await user.click(screen.getByRole('button', { name: 'Save Changes' }))
-  await screen.findByRole('alert')
+  const errorDialog = await screen.findByRole('dialog', {
+    name: 'CMS action failed',
+  })
+  await user.click(within(errorDialog).getByRole('button', { name: 'Close' }))
   expect(screen.getByLabelText(/^Persona name/)).toBeDisabled()
   expect(screen.getByLabelText(/^Persona name/)).toHaveValue(
     'Legacy household saved',
@@ -255,14 +258,24 @@ test('stale and unauthorized save errors retain edits; refresh reopens persisted
     new Error('Draft changed. Reload before saving.'),
   )
   await user.click(screen.getByRole('button', { name: 'Save Changes' }))
-  expect(await screen.findByRole('alert')).toHaveTextContent('Draft changed')
+  const changed = await screen.findByRole('dialog', {
+    name: 'CMS action failed',
+  })
+  expect(changed).toHaveAccessibleDescription(
+    'Draft changed. Reload before saving.',
+  )
+  await user.click(within(changed).getByRole('button', { name: 'Close' }))
   vi.mocked(cms.saveCmsPersona).mockRejectedValue(
     new Error('Your staff access could not be confirmed.'),
   )
   await user.click(screen.getByRole('button', { name: 'Save Changes' }))
-  await waitFor(() =>
-    expect(screen.getByRole('alert')).toHaveTextContent('staff access'),
+  const denied = await screen.findByRole('dialog', {
+    name: 'CMS action failed',
+  })
+  expect(denied).toHaveAccessibleDescription(
+    'Your staff access could not be confirmed.',
   )
+  await user.click(within(denied).getByRole('button', { name: 'Close' }))
   expect(screen.getByLabelText(/^Persona name/)).toHaveValue(
     'Legacy household unsaved',
   )
@@ -430,7 +443,13 @@ test('expense removal requires confirmation; a failed save keeps other edits and
     new Error('An expense is referenced; no changes were saved.'),
   )
   await user.click(screen.getByRole('button', { name: 'Save Changes' }))
-  expect(await screen.findByRole('alert')).toHaveTextContent('referenced')
+  const errorDialog = await screen.findByRole('dialog', {
+    name: 'CMS action failed',
+  })
+  expect(errorDialog).toHaveAccessibleDescription(
+    'An expense is referenced; no changes were saved.',
+  )
+  await user.click(within(errorDialog).getByRole('button', { name: 'Close' }))
   expect(screen.getByLabelText(/^Persona description/)).toHaveValue(
     'Keep this text',
   )

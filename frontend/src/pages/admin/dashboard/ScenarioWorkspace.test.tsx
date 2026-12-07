@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { ScenarioWorkspace } from './ScenarioWorkspace'
@@ -117,9 +117,11 @@ test('failed save keeps entered content and offers no publication controls', asy
   await user.selectOptions(screen.getByLabelText(/^Category/), 'housing')
   vi.mocked(cms.saveCmsScenario).mockRejectedValue(new Error('Draft changed.'))
   await user.click(screen.getByRole('button', { name: 'Save Changes' }))
-  await waitFor(() =>
-    expect(screen.getByRole('alert')).toHaveTextContent('Draft changed.'),
-  )
+  const errorDialog = await screen.findByRole('dialog', {
+    name: 'CMS action failed',
+  })
+  expect(errorDialog).toHaveAccessibleDescription('Draft changed.')
+  await user.click(within(errorDialog).getByRole('button', { name: 'Close' }))
   expect(screen.getByLabelText(/^Scenario title/)).toHaveValue('New')
   expect(screen.queryByRole('button', { name: /publish/i })).toBeNull()
 })
