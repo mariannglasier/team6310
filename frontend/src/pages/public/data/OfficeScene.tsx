@@ -49,10 +49,7 @@ export function OfficeScene({
   const done = hotspots.filter((hotspot) => reviewed.has(hotspot.id)).length
   // Cap the list at three rows so long labels like "Empowerment center"
   // stay inside the monitor bezel.
-  const columns = Math.min(
-    5,
-    Math.max(3, Math.ceil(hotspots.length / 3) || 3),
-  )
+  const columns = Math.min(5, Math.max(3, Math.ceil(hotspots.length / 3) || 3))
   const complete = hotspots.length > 0 && done === hotspots.length
 
   return (
