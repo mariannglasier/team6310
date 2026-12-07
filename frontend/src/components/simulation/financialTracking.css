@@ -187,6 +187,9 @@
   object-fit: cover;
   object-position: center center;
 }
+.finance-avatar .persona-avatar--pending {
+  background: transparent;
+}
 .finance-household h2 {
   font-size: 24px;
   font-weight: 700;

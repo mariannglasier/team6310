@@ -15,15 +15,26 @@ export function PersonaAvatar({
   variant?: 'household' | 'profile'
 }) {
   const [resolved, setResolved] = useState<{ path: string; url: string }>()
+  const [ready, setReady] = useState(() => !imagePath || Boolean(previewUrl))
+
   useEffect(() => {
-    if (!imagePath || previewUrl) return
+    if (!imagePath || previewUrl) {
+      setResolved(undefined)
+      setReady(true)
+      return
+    }
     let active = true
+    setReady(false)
     void personaImageUrl(imagePath)
       .then((url) => {
-        if (active) setResolved({ path: imagePath, url })
+        if (!active) return
+        setResolved({ path: imagePath, url })
+        setReady(true)
       })
       .catch(() => {
-        if (active) setResolved(undefined)
+        if (!active) return
+        setResolved(undefined)
+        setReady(true)
       })
     return () => {
       active = false
@@ -32,7 +43,19 @@ export function PersonaAvatar({
 
   const key = avatarKey(name)
   const custom =
-    previewUrl ?? (resolved?.path === imagePath ? resolved?.url : undefined)
+    previewUrl ??
+    (resolved && resolved.path === imagePath ? resolved.url : undefined)
+  // Keep the tone background while a custom upload resolves so the bundled
+  // SVG does not flash before the published photo appears.
+  if (imagePath && !custom && !ready) {
+    return (
+      <span
+        className="persona-avatar persona-avatar--pending"
+        aria-hidden="true"
+      />
+    )
+  }
+
   return (
     <img
       className={`persona-avatar persona-avatar--${custom ? 'custom' : key}`}

@@ -6,6 +6,10 @@ const extensions = new Map([
   ['image/jpeg', 'jpg'],
   ['image/webp', 'webp'],
 ])
+const signedUrlTtlSeconds = 3600
+const signedUrlCacheMs = 50 * 60 * 1000
+const signedUrlCache = new Map<string, { url: string; expiresAt: number }>()
+const signedUrlInflight = new Map<string, Promise<string>>()
 
 export const personaImageTypes = [...extensions.keys()].join(',')
 
@@ -25,12 +29,30 @@ export async function uploadPersonaImage(file: File) {
 }
 
 export async function personaImageUrl(path: string) {
-  const client = await getSupabaseClient()
-  const { data, error } = await client.storage
-    .from(bucket)
-    .createSignedUrl(path, 3600)
-  if (error) throw error
-  return data.signedUrl
+  const cached = signedUrlCache.get(path)
+  if (cached && cached.expiresAt > Date.now()) return cached.url
+  const inflight = signedUrlInflight.get(path)
+  if (inflight) return inflight
+
+  const request = (async () => {
+    const client = await getSupabaseClient()
+    const { data, error } = await client.storage
+      .from(bucket)
+      .createSignedUrl(path, signedUrlTtlSeconds)
+    if (error) throw error
+    signedUrlCache.set(path, {
+      url: data.signedUrl,
+      expiresAt: Date.now() + signedUrlCacheMs,
+    })
+    return data.signedUrl
+  })()
+
+  signedUrlInflight.set(path, request)
+  try {
+    return await request
+  } finally {
+    signedUrlInflight.delete(path)
+  }
 }
 
 export async function loadPersonaAppearance(

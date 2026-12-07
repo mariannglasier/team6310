@@ -1017,6 +1017,9 @@ button.admin-stat:hover {
   object-fit: cover;
   object-position: center center;
 }
+.cms-persona-avatar .persona-avatar--pending {
+  background: transparent;
+}
 .cms-expenses {
   display: grid;
   gap: 0.75rem;
