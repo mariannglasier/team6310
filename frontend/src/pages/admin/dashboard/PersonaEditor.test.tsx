@@ -594,10 +594,9 @@ test('stages the image and tone and saves them together with the persona draft',
     const color = screen.getByLabelText('Background color')
     fireEvent.input(color, { target: { value: '#224466' } })
     expect(color).toHaveValue('#224466')
-    expect(document.querySelector('.cms-persona-avatar img')).toHaveAttribute(
-      'src',
-      'blob:preview',
-    )
+    const preview = document.querySelector('.cms-persona-avatar img')
+    expect(preview).toHaveAttribute('src', 'blob:preview')
+    expect(preview).toHaveClass('persona-avatar--custom')
     expect(upload).not.toHaveBeenCalled()
     expect(cms.saveCmsPersona).not.toHaveBeenCalled()
 
