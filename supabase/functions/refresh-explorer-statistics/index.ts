@@ -1,4 +1,4 @@
-// Edge Function: refresh Explore Data statistics from FRED, EIA, Census and Fulton County open data.
+// Edge Function: refresh Explore Data statistics from FRED, EIA, Census, BLS and Fulton County open data.
 //
 // Server-side only. Secrets (set in Supabase Dashboard -> Edge Functions ->
 // Secrets, never in the browser or Git):
@@ -7,6 +7,8 @@
 //                     refresh uses; this function never reads or logs it
 //                     beyond sending it to the EIA API)
 //   CENSUS_API_KEY    Census API key (also the game-data refresh's secret)
+//   BLS_API_KEY       Optional BLS registration key (the game-data refresh's
+//                     secret). BLS also answers without one at lower limits.
 // Fulton County open data (eviction filings) needs no key.
 // Supabase supplies SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY automatically.
 //
@@ -48,6 +50,7 @@ Deno.serve(async (request: Request) => {
     fred: Deno.env.get('FRED_API_KEY') ?? '',
     eia: Deno.env.get('EIA_API_KEY') ?? '',
     census: Deno.env.get('CENSUS_API_KEY') ?? '',
+    bls: Deno.env.get('BLS_API_KEY') ?? '',
   }
   if (!apiKeys.fred && !apiKeys.eia && !apiKeys.census) {
     return json({ error: 'Refresh is not configured' }, 500)
