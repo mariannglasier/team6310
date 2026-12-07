@@ -29,7 +29,9 @@ the date.
 Individual run creation and group household setup use the same draw and save
 the result in their existing occurrence records. Group setup places ordinary
 scheduled scenarios on their authored days and fills the remaining days from
-its scenario deck. Cloning and automatic numerical refresh carry the calendar
+its scenario deck. This also applies to editions that use recurring bill due dates.
+The scheduled tax card uses its authored day in either calendar format. Cloning
+and automatic numerical refresh carry the calendar
 and assignments forward. The feature takes effect for new games when staff
 publish the configured draft.
 

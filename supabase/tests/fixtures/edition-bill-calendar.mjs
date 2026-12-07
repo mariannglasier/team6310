@@ -100,6 +100,7 @@ export async function exerciseBillCalendar(db, read) {
     "UPDATE cms_private.publication_runtime_contract SET definition_hash = md5(pg_get_functiondef(to_regprocedure(signature))) WHERE signature IN ('public.guard_bill_publication()', 'public.initialize_fresh_bill_schedule()', 'public.individual_scenario_candidates(uuid,uuid,integer,boolean)')",
   );
   await db.exec(migration("20261207100000"));
+  await db.exec(migration("20261207110000"));
   await db.exec(migration("20261027064542"));
   await db.exec(fn("20261108020000", "public.pay_bill"));
   await db.exec(fn("20261108020000", "public.ignore_bill"));

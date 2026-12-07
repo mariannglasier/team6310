@@ -92,12 +92,44 @@ BEGIN
     VALUES (fixed_scenario, draft, 'Continue', 'Test response', 0, NULL);
   WITH scenarios AS (
     INSERT INTO public.scenarios(version_id, title, description, category_id, schedule_type)
-    SELECT draft, 'Calendar test scenario ' || n, 'Test only', category, 'non_scheduled' FROM generate_series(1, 24) n
+    SELECT draft, 'Calendar test scenario ' || n, 'Test only', category, 'non_scheduled' FROM generate_series(1, 30) n
     RETURNING scenario_id, version_id
   )
   INSERT INTO public.choices(scenario_id, version_id, choice_text, response_text, balance_change, next_scenario_id)
     SELECT scenario_id, version_id, 'Continue', 'Test response', 0, NULL FROM scenarios;
   ASSERT NOT EXISTS (SELECT 1 FROM cms_private.bill_calendar_issues(draft));
+
+  -- Exercise both routing paths against the same authored tax card and deck.
+  BEGIN
+    INSERT INTO public.scenario_library_metadata(scenario_id, version_id, library_key, engine)
+      VALUES (fixed_scenario, draft, 'D005', 'ordinary');
+    UPDATE public.scenarios SET default_day = 18 WHERE scenario_id = fixed_scenario;
+    ASSERT (SELECT count(*) = 1 AND min(day) = 18
+      FROM group_private.edition_scenario_days(draft, household) WHERE scenario_id = fixed_scenario);
+    ASSERT NOT EXISTS (SELECT 1 FROM group_private.edition_scenario_days(draft, household) WHERE day = ANY(days));
+
+    INSERT INTO public.group_sessions(version_id, host_user_id, facilitator_user_id, current_scenario_id, join_code, status, created_at)
+      VALUES (draft, player, player, NULL, 'TX18', 'open', clock_timestamp()) RETURNING * INTO session;
+    ASSERT group_private.build_bill_calendar(session, household) IS NULL;
+    ASSERT (SELECT count(*) = 1 AND min(position) = 18 FROM public.group_session_questions
+      WHERE session_id = session.session_id AND scenario_id = fixed_scenario);
+    ASSERT (SELECT array_agg(position ORDER BY position) = days FROM public.group_session_questions
+      WHERE session_id = session.session_id AND scenario_id IS NULL);
+
+    DELETE FROM group_private.bill_occurrences WHERE session_id = session.session_id;
+    DELETE FROM public.edition_bill_days WHERE version_id = draft;
+    DELETE FROM public.persona_expenses WHERE version_id = draft AND expense_id <> chosen[1];
+    UPDATE public.persona_expenses SET repeat_interval_days = NULL WHERE expense_id = chosen[1];
+    INSERT INTO public.group_sessions(version_id, host_user_id, facilitator_user_id, current_scenario_id, join_code, status, created_at)
+      VALUES (draft, player, player, NULL, 'LGCY', 'open', clock_timestamp()) RETURNING * INTO session;
+    ASSERT group_private.build_bill_calendar(session, household) IS NULL;
+    ASSERT (SELECT count(*) = 1 AND min(position) = 18 FROM public.group_session_questions
+      WHERE session_id = session.session_id AND scenario_id = fixed_scenario);
+    ASSERT EXISTS (SELECT 1 FROM public.group_session_questions
+      WHERE session_id = session.session_id AND position = 1 AND scenario_id IS NULL);
+    RAISE SQLSTATE 'ZX001';
+  EXCEPTION WHEN SQLSTATE 'ZX001' THEN NULL;
+  END;
 
   FOREACH pins IN ARRAY ARRAY[0, 3, 6] LOOP
     SELECT jsonb_agg(jsonb_build_object('expense_id', expense_id, 'name', name, 'amount', amount,
@@ -163,6 +195,7 @@ BEGIN
   END;
   ASSERT NOT has_table_privilege('authenticated', 'public.edition_bill_days', 'INSERT, UPDATE, DELETE');
   ASSERT NOT has_function_privilege('authenticated', 'cms_private.draw_bill_schedule(uuid,uuid)', 'EXECUTE');
+  ASSERT NOT has_function_privilege('authenticated', 'group_private.edition_scenario_days(uuid,uuid)', 'EXECUTE');
   SET LOCAL ROLE authenticated;
   ASSERT NOT EXISTS (SELECT 1 FROM public.edition_bill_days WHERE version_id = draft);
   RESET ROLE;
