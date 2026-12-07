@@ -1,16 +1,24 @@
-/* Explore Data (/data). Illustrated scenes stay inside the shared tokens. */
+/* Explore Data (/data). Illustrated scenes stay inside the shared tokens.
+   The page fills the white stage panel; the scene shrinks to keep the topic
+   path and Next button visible without scrolling on a normal desktop. */
 .data-explorer {
-  display: grid;
-  gap: 1.25rem;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.65rem;
   min-width: 0;
+  min-height: 0;
+}
+.data-explorer > section {
+  flex: none;
 }
 .data-explorer h1 {
-  margin: 0 0 0.5rem;
-  font-size: clamp(1.75rem, 3.4vw, 2.5rem);
+  margin: 0;
+  font-size: clamp(1.45rem, 2.8vw, 2.1rem);
   letter-spacing: -0.03em;
 }
 .data-explorer .placeholder-label {
-  margin: 0 0 0.25rem;
+  margin: 0 0 0.15rem;
   font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.1em;
@@ -27,12 +35,13 @@
 
 /* Topic path: six stops on a neutral line. Only the open topic is filled. */
 .topic-path {
-  --medallion: 56px;
+  --medallion: 48px;
   position: relative;
   display: grid;
+  flex: none;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   align-items: start;
-  padding-top: 0.5rem;
+  padding-top: 0.25rem;
 }
 .topic-path__track {
   position: absolute;
@@ -91,17 +100,25 @@
 }
 
 .explorer-panel {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
   min-width: 0;
+  min-height: 0;
 }
 .scene-panel {
-  display: grid;
-  gap: 0.75rem;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.45rem;
   min-width: 0;
+  min-height: 0;
 }
 .scene-intro {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
-  gap: 0.5rem 1.25rem;
+  gap: 0.35rem 1rem;
   align-items: flex-start;
   justify-content: space-between;
   padding: 0;
@@ -115,16 +132,16 @@
 .scene-headline {
   margin: 0;
   color: var(--accent);
-  font-size: clamp(1.1rem, 2vw, 1.4rem);
+  font-size: clamp(1rem, 1.8vw, 1.25rem);
   letter-spacing: -0.02em;
-  line-height: 1.25;
+  line-height: 1.2;
   text-align: left;
 }
 .explorer-description {
   margin: 0;
   color: var(--text-muted);
-  font-size: 0.92rem;
-  line-height: 1.35;
+  font-size: 0.85rem;
+  line-height: 1.3;
   text-align: left;
 }
 .scene-key {
@@ -164,8 +181,9 @@
 }
 .scene-alert,
 .scene-status {
+  flex: none;
   margin: 0;
-  padding: 0.75rem 1rem;
+  padding: 0.55rem 0.85rem;
   border-radius: 12px;
   background: var(--surface);
 }
@@ -174,14 +192,22 @@
   margin: 0;
 }
 .scene-card {
-  padding: 0.75rem;
-  border-radius: 24px;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: 0.45rem;
+  border-radius: 20px;
   background: var(--surface);
   box-shadow: 0 8px 24px rgb(17 17 17 / 8%);
+  container-type: size;
 }
 .scene-frame {
   position: relative;
-  width: 100%;
+  width: min(100%, calc(100cqh * 640 / 360));
+  max-width: 100%;
+  max-height: 100%;
   aspect-ratio: 640 / 360;
   overflow: hidden;
   border-radius: 16px;
@@ -263,16 +289,17 @@
 }
 
 .scene-frame--office {
-  aspect-ratio: auto;
+  aspect-ratio: 640 / 360;
 }
 .office {
   position: relative;
   z-index: 1;
-  aspect-ratio: 640 / 360;
   display: grid;
   grid-template-columns: 1fr 60%;
   gap: 3cqi;
   align-items: center;
+  width: 100%;
+  height: 100%;
   padding: 1.5cqi 2cqi;
   background: transparent;
 }
@@ -579,7 +606,6 @@
 }
 @container (max-width: 34rem) {
   .office {
-    aspect-ratio: auto;
     display: block;
   }
   .office-monitor {
@@ -787,7 +813,8 @@
   margin-top: 0.5rem;
 }
 .topic-next {
-  justify-self: start;
+  flex: none;
+  align-self: start;
 }
 
 @media (max-width: 40rem) {

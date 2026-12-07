@@ -5,8 +5,12 @@
 Open a draft, select **Personas**, and choose a household. Hover or focus the
 preview to reveal **Change image** and its upload icon. The control is visible
 on touch screens. Choose a PNG, JPEG, or WebP up to 5 MB and use **Background
-color** to set the color behind the image. Review the preview, then select
-**Save Changes**. Publish the draft when the changes are ready for players.
+color** to set the color behind the image. Uploaded photos fill the household
+card and in-play profile frames with `object-fit: cover` inside matching 16:9
+frames (rounded rectangles in play and CMS, not the oval used for bundled
+SVG profiles), so full-bleed persona scenes keep side figures visible without
+letterboxing. Review the preview, then select **Save Changes**. Publish
+the draft when the changes are ready for players.
 
 The two values belong to the content edition. Every image upload gets a new
 path in the private `persona-images` bucket. Staff can upload and preview

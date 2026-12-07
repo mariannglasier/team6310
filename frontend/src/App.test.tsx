@@ -102,15 +102,15 @@ test.each([
   ['Learn About CAC', 'https://ourcac.org/'],
   ['Donate', 'https://ourcac.org/donate-online/'],
 ])(
-  'landing %s action links to the approved external destination',
+  'landing %s action links to the approved external destination in a new tab',
   (label, href) => {
     renderRoute()
-    expect(
-      within(screen.getByRole('navigation')).getByRole('link', { name: label }),
-    ).toHaveAttribute('href', href)
-    expect(
-      within(screen.getByRole('navigation')).getByRole('link', { name: label }),
-    ).toHaveAttribute('href', href)
+    const link = within(screen.getByRole('navigation')).getByRole('link', {
+      name: label,
+    })
+    expect(link).toHaveAttribute('href', href)
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
   },
 )
 test.each([
