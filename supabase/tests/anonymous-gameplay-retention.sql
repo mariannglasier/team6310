@@ -9,11 +9,24 @@ insert into auth.users(id, is_anonymous, created_at) values
 
 create temporary table retention_fixture (key text primary key, id uuid not null);
 grant select, insert on retention_fixture to authenticated;
-insert into retention_fixture
-select 'persona', p.persona_id from public.personas p
-join public.content_versions v using (version_id)
-where v.status = 'published' and v.published_at is not null
-order by v.published_at desc limit 1;
+do $$
+declare
+  fixture_persona uuid;
+  fixture_edition uuid;
+begin
+  select p.persona_id, p.version_id into fixture_persona, fixture_edition
+  from public.personas p join public.content_versions v using (version_id)
+  where v.status = 'published' and v.published_at is not null
+    and exists (select 1 from public.persona_expenses e
+      where e.persona_id = p.persona_id and e.version_id = p.version_id)
+  order by (p.version_id = public.get_live_content_version()) desc,
+    v.published_at desc, p.persona_id
+  limit 1;
+  assert found, 'Choose published content with individual expenses';
+  perform cms_private.activate_content_version(fixture_edition, null);
+  insert into retention_fixture values ('persona', fixture_persona);
+end
+$$;
 
 select set_config('request.jwt.claims', '{"sub":"63100000-0000-4000-8000-000000000091","is_anonymous":true,"role":"authenticated"}', true);
 set local role authenticated;
