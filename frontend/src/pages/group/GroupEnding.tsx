@@ -13,6 +13,7 @@ import {
 } from '../../services/groupSessionService'
 import { countVotes, formatVoteTally } from './voteTally'
 import { GroupChoicePrice } from './GroupChoicePrice'
+import { SimulationResultHelp } from '../../components/simulation/SimulationResult'
 import { AssistedReplayButton } from '../../components/simulation/AssistedReplayButton'
 
 export function GroupEnding({
@@ -48,7 +49,10 @@ export function GroupEnding({
   }, [session.sessionId, attempt])
   return (
     <section className="group-page" aria-labelledby="page-heading">
-      <div className="group-card group-ending" aria-busy={busy}>
+      <div
+        className="group-card group-ending simulation-result"
+        aria-busy={busy}
+      >
         <span className="group-badge">
           Group session ended · {session.joinCode}
         </span>
@@ -59,7 +63,7 @@ export function GroupEnding({
           Take a moment to look back at the choices your group made and the
           perspectives you shared.
         </p>
-        <dl className="group-ending-totals">
+        <dl className="group-ending-totals simulation-result__outcome">
           <div>
             <dt>Household balance</dt>
             <dd>
@@ -129,7 +133,7 @@ export function GroupEnding({
                           upfrontCost={choice.upfrontCost}
                         />
                       </span>
-                      <strong>
+                      <strong className="group-choice-tally">
                         {formatVoteTally(choice.voteCount, totalVotes)}
                       </strong>
                     </li>
@@ -150,18 +154,24 @@ export function GroupEnding({
             <li>How might community support change your options?</li>
           </ul>
         </div>
-        <h2>Turn understanding into action.</h2>
-        <div className="group-actions">
+        <SimulationResultHelp
+          description={
+            <p>
+              The Community Assistance Center helps neighbors facing financial
+              hardship with essentials such as food and housing.
+            </p>
+          }
+        >
+          <ExternalButtonLink href={externalLinks.learn}>
+            Learn about CAC
+          </ExternalButtonLink>
           <ExternalButtonLink href={externalLinks.donate}>
             Donate to CAC
-          </ExternalButtonLink>
-          <ExternalButtonLink href={externalLinks.learn} variant="secondary">
-            Learn about CAC
           </ExternalButtonLink>
           <ButtonLink to={paths.data} variant="secondary">
             Explore community data
           </ButtonLink>
-        </div>
+        </SimulationResultHelp>
         <div className="group-ending-replay">
           <h2>Play again. Explore another perspective.</h2>
           {onReplay ? (

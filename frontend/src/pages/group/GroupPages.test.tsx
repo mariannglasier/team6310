@@ -90,6 +90,12 @@ const popupSession: GroupSession = {
   ...session,
   currentDay: 7,
   roundState: 'results',
+  question: {
+    scenarioId: 'day-seven',
+    title: 'Today’s household decision',
+    description: 'A choice for the household.',
+    choices: [],
+  },
   popup: { id: 'saved-popup', description: 'Your work schedule changed.' },
   weeklyIncome: 500,
   sharedBalance: 100,
@@ -104,6 +110,7 @@ test('the host continues the saved popup and sees actual paycheck and weekly pay
     roundState: 'voting',
     lastPayday: 7,
     lastPaycheckAmount: 300,
+    lastPaycheckMissedDays: 2,
     sharedBalance: 400,
   })
   render(
@@ -111,15 +118,21 @@ test('the host continues the saved popup and sees actual paycheck and weekly pay
       <HostPage />
     </MemoryRouter>,
   )
-  expect(await screen.findByText('Your work schedule changed.')).toBeVisible()
-  expect(screen.queryByText(/Paycheck deposited/)).not.toBeInTheDocument()
+  expect(
+    await screen.findByRole('dialog', { name: 'Consequence' }),
+  ).toHaveTextContent('Your work schedule changed.')
+  expect(
+    screen.getByRole('heading', { name: 'Today’s household decision' }),
+  ).toBeInTheDocument()
+  expect(screen.queryByText('+$300.00 received')).not.toBeInTheDocument()
   expect(screen.getByText('Weekly pay: $500.00')).toBeVisible()
   await user.click(screen.getByRole('button', { name: 'Continue' }))
   expect(groupSessionService.control).toHaveBeenCalledWith(
     session.sessionId,
     'popup:saved-popup',
   )
-  expect(await screen.findByText('Paycheck deposited: $300.00')).toBeVisible()
+  expect(await screen.findByText('+$300.00 received')).toBeVisible()
+  expect(screen.getByText('-2 days')).toBeVisible()
   expect(screen.getByText('Weekly pay: $500.00')).toBeVisible()
 })
 
@@ -137,7 +150,9 @@ test('the participant sees the shared popup and waits for the host', async () =>
   )
   await user.type(screen.getByLabelText(/Session code/), session.joinCode)
   await user.click(screen.getByRole('button', { name: /Join session/ }))
-  expect(await screen.findByText('Your work schedule changed.')).toBeVisible()
+  expect(
+    await screen.findByRole('dialog', { name: 'Consequence' }),
+  ).toHaveTextContent('Your work schedule changed.')
   expect(screen.getByText('Waiting for the host to continue.')).toBeVisible()
   expect(
     screen.queryByRole('button', { name: 'Continue' }),
@@ -160,8 +175,8 @@ test('explains unanswered votes and gives a discussion prompt when no one votes'
 
 test('the facilitator sees both sides of a tie, a linked fact, and controls advancement', async () => {
   const user = userEvent.setup()
-  const fact = 'This household decision has a verified local fact.'
-  vi.mocked(groupSessionService.restore).mockResolvedValue({
+  const fact = 'In the local survey, 20% of households reported this issue.'
+  const revealed: GroupSession = {
     ...session,
     currentDay: 1,
     roundState: 'results',
@@ -184,23 +199,144 @@ test('the facilitator sees both sides of a tie, a linked fact, and controls adva
         copyKind: 'fact',
       },
     ],
+  }
+  vi.mocked(groupSessionService.restore).mockResolvedValue(revealed)
+  vi.mocked(groupSessionService.control).mockResolvedValueOnce({
+    ...revealed,
+    sharedBalance: 375,
+    scenarioReceipt: {
+      scenarioId: 'q',
+      day: 1,
+      choiceId: 'buy',
+      choice: 'Buy groceries',
+      change: -25,
+      balanceAfter: 375,
+      endsRun: false,
+      outcome: 'The household has groceries for the week.',
+    },
   })
   render(
     <MemoryRouter>
       <HostPage />
     </MemoryRouter>,
   )
-  expect(await screen.findByText(fact)).toBeVisible()
+  expect(await screen.findByText('20%')).toHaveClass('scenario-facts__stat')
   expect(screen.getAllByText('1 vote (50%)')).toHaveLength(2)
   expect(screen.getByText('2 of 3 answered · 1 unanswered')).toBeVisible()
   expect(
     screen.getByText('Percentages are based on 2 votes cast.'),
   ).toBeVisible()
   expect(groupSessionService.control).not.toHaveBeenCalled()
+  expect(screen.queryByRole('button', { name: 'Continue to Day 2' })).toBeNull()
+  await user.click(
+    screen.getByRole('button', { name: 'Confirm group decision' }),
+  )
+  expect(groupSessionService.control).toHaveBeenCalledWith(
+    session.sessionId,
+    'confirm_scenario:q',
+  )
+  expect(
+    await screen.findByRole('complementary', { name: 'Decision receipt' }),
+  ).toHaveTextContent('$375.00')
+  expect(
+    screen.getByText('The household has groceries for the week.'),
+  ).toBeVisible()
   await user.click(screen.getByRole('button', { name: 'Continue to Day 2' }))
   expect(groupSessionService.control).toHaveBeenCalledWith(
     session.sessionId,
     'next',
+  )
+})
+
+test('an empty revealed ballot offers reopening instead of advancing', async () => {
+  const user = userEvent.setup()
+  vi.mocked(groupSessionService.restore).mockResolvedValue({
+    ...session,
+    currentDay: 1,
+    roundState: 'results',
+    emptyRevealedBallot: true,
+  })
+  vi.mocked(groupSessionService.control).mockResolvedValue({
+    ...session,
+    currentDay: 1,
+    roundState: 'voting',
+    acceptingVotes: true,
+  })
+
+  render(
+    <MemoryRouter>
+      <HostPage />
+    </MemoryRouter>,
+  )
+
+  const reopen = await screen.findByRole('button', { name: 'Reopen voting' })
+  expect(screen.queryByRole('button', { name: 'Continue to Day 2' })).toBeNull()
+  await user.click(reopen)
+  expect(groupSessionService.control).toHaveBeenCalledWith(
+    session.sessionId,
+    'reopen',
+  )
+  expect(
+    await screen.findByRole('button', { name: 'End voting' }),
+  ).toBeVisible()
+})
+
+test('group members can see unavailable jobs but can only vote for eligible jobs', async () => {
+  const user = userEvent.setup()
+  const jobSession: GroupSession = {
+    ...session,
+    isHost: false,
+    participantId: 'member',
+    roundState: 'voting',
+    roundType: 'job',
+    acceptingVotes: true,
+    jobs: [
+      {
+        jobId: 'office',
+        title: 'Office assistant',
+        description: null,
+        hoursPerWeek: 40,
+        weeklyGrossIncome: 490,
+        voteCount: null,
+        eligible: false,
+        needsComputerSkills: true,
+      },
+      {
+        jobId: 'stock',
+        title: 'Stock clerk',
+        description: null,
+        hoursPerWeek: 40,
+        weeklyGrossIncome: 400,
+        voteCount: null,
+        eligible: true,
+      },
+    ],
+  }
+  vi.mocked(groupSessionService.join).mockResolvedValue(jobSession)
+  vi.mocked(groupSessionService.voteJob).mockResolvedValue({
+    ...jobSession,
+    selectedJobId: 'stock',
+  })
+  render(
+    <MemoryRouter>
+      <JoinPage />
+    </MemoryRouter>,
+  )
+  await user.type(screen.getByLabelText(/Session code/), session.joinCode)
+  await user.click(screen.getByRole('button', { name: /Join session/ }))
+
+  const locked = await screen.findByRole('button', {
+    name: 'Choose Office assistant',
+  })
+  expect(locked).toBeDisabled()
+  expect(locked).toHaveClass('is-locked')
+  expect(locked).toHaveTextContent('Computer skills required')
+  await user.click(locked)
+  expect(groupSessionService.voteJob).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: 'Choose Stock clerk' }))
+  expect(groupSessionService.voteJob).toHaveBeenCalledWith(
+    session.sessionId,
+    'stock',
   )
 })
 
@@ -239,9 +375,9 @@ test('shows the next three dated occurrences and drops expired recurring bills',
   expect(
     screen.getAllByRole('listitem').map((item) => item.textContent),
   ).toEqual([
-    'Bus pass$10.00Day 9',
-    'Phone bill$15.00Day 12',
-    'Bus pass$10.00Day 16',
+    'Due Day 9Bus pass$10.00',
+    'Due Day 12Phone bill$15.00',
+    'Due Day 16Bus pass$10.00',
   ])
   rerender(
     <GroupUpcomingExpenses session={{ ...expenseSession, currentDay: 13 }} />,
@@ -249,9 +385,9 @@ test('shows the next three dated occurrences and drops expired recurring bills',
   expect(
     screen.getAllByRole('listitem').map((item) => item.textContent),
   ).toEqual([
-    'Bus pass$10.00Day 16',
-    'Bus pass$10.00Day 23',
-    'Bus pass$10.00Day 30',
+    'Due Day 16Bus pass$10.00',
+    'Due Day 23Bus pass$10.00',
+    'Due Day 30Bus pass$10.00',
   ])
   rerender(
     <GroupUpcomingExpenses session={{ ...expenseSession, currentDay: 24 }} />,
@@ -368,7 +504,7 @@ test('shows the paycheck and lets an enrolled participant vote on the due bill',
   )
   await user.type(screen.getByLabelText(/Session code/), session.joinCode)
   await user.click(screen.getByRole('button', { name: /Join session/ }))
-  expect(await screen.findByText('Paycheck deposited: $300.00')).toBeVisible()
+  expect(await screen.findByText('+$300.00 received')).toBeVisible()
   await user.click(screen.getByRole('button', { name: 'Pay bill' }))
   expect(groupSessionService.voteBill).toHaveBeenCalledWith(
     session.sessionId,
@@ -396,7 +532,7 @@ test('shows the paycheck and lets an enrolled participant vote on the due bill',
   expect(
     screen.getByRole('button', { name: 'Pay bill', pressed: false }),
   ).toBeVisible()
-  expect(screen.getByText('$800.00')).toBeVisible()
+  expect(screen.getByLabelText('Current balance $800.00')).toBeVisible()
 })
 
 test('the facilitator can confirm a winning bill vote and see the resulting balance', async () => {
@@ -432,7 +568,10 @@ test('the facilitator can confirm a winning bill vote and see the resulting bala
     3,
     'confirm',
   )
-  expect(await screen.findByText('Rent · Paid · $500.00')).toBeVisible()
+  expect(await screen.findByText('Bill paid in full.')).toBeVisible()
+  expect(
+    screen.getByRole('complementary', { name: 'Decision receipt' }),
+  ).toHaveTextContent('$500.00')
   expect(screen.getByText('$300.00')).toBeVisible()
   expect(
     screen.getByRole('button', { name: 'Continue to Day 8' }),
@@ -826,6 +965,11 @@ test.each(['host', 'participant'] as const)(
       await user.click(screen.getByRole('button', { name: /Join session/ }))
     }
     const fact = await screen.findByText('610 students')
+    const discussion = screen.queryByRole('region', {
+      name: 'Round results and discussion',
+    })
+    if (viewer === 'host') expect(discussion).toBeVisible()
+    else expect(discussion).not.toBeInTheDocument()
     expect(
       screen.getByText('2 votes (100%)').compareDocumentPosition(fact) &
         Node.DOCUMENT_POSITION_FOLLOWING,

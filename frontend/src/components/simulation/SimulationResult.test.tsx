@@ -43,7 +43,7 @@ it('offers both replay paths and shows percentages only where available', async 
   expect(reason.nextElementSibling).toBe(help)
   expect(help.querySelector('img')).toHaveAttribute(
     'src',
-    expect.stringContaining('foodpantry2'),
+    expect.stringContaining('cac-results-pantry'),
   )
   await user.click(
     screen.getByRole('button', { name: 'Play with CAC assistance' }),
@@ -51,6 +51,9 @@ it('offers both replay paths and shows percentages only where available', async 
   expect(screen.getByRole('dialog')).toHaveAccessibleName(
     'You’re approved for CAC assistance',
   )
+  expect(
+    screen.getByRole('img', { name: 'Compassion in Action' }),
+  ).toHaveAttribute('src', expect.stringContaining('compassion-in-action'))
   expect(replay).not.toHaveBeenCalled()
   await user.click(screen.getByRole('button', { name: 'Back to results' }))
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()

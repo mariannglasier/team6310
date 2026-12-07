@@ -1,3 +1,4 @@
+import * as scenarioContent from '../../services/scenarioContent'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Routes, Route } from 'react-router'
@@ -78,17 +79,63 @@ function show(state: Walkthrough) {
     scenarioIncome: usdCents(0),
     scenarioCharged: usdCents(0),
   }
-  render(
+  const view = render(
     <MemoryRouter>
       <SetupProvider>
         <EmploymentPanel run={saved.run} bills={bills} onCommit={commit} />
       </SetupProvider>
     </MemoryRouter>,
   )
+  return { ...view, saved, bills }
 }
 beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(hasPending).mockResolvedValue(false)
+})
+
+it('shows consecutive consequences over the day and advances one saved revision at a time', async () => {
+  const first: Walkthrough = {
+    ...base,
+    stage: 'popup',
+    day: 9,
+    popup: { id: 'first', description: 'Your work schedule changed.' },
+  }
+  const second = {
+    ...first,
+    popup: { id: 'second', description: 'A late charge appeared.' },
+  }
+  vi.spyOn(scenarioContent, 'loadConsequenceScenario').mockResolvedValue({
+    id: 'scenario',
+    versionId: 'v',
+    categoryId: 'category',
+    title: 'A choice for today',
+    description: 'The day?s scenario.',
+    choices: [],
+    scheduleType: 'scheduled',
+  })
+  vi.mocked(submitEmployment)
+    .mockResolvedValueOnce(snapshot(second, 2))
+    .mockResolvedValueOnce(snapshot({ ...base, day: 9, stage: 'day' }, 3))
+  show(first)
+  expect(
+    await screen.findByRole('dialog', { name: 'Consequence' }),
+  ).toHaveTextContent(first.popup!.description)
+  expect(
+    await screen.findByRole('heading', { name: 'A choice for today' }),
+  ).toBeInTheDocument()
+  expect(screen.queryByText(second.popup.description)).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
+  expect(
+    await screen.findByRole('dialog', { name: 'Consequence' }),
+  ).toHaveTextContent(second.popup.description)
+  expect(screen.queryByText(first.popup!.description)).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
+  await waitFor(() =>
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+  )
+  expect(
+    vi.mocked(submitEmployment).mock.calls.map(([, revision]) => revision),
+  ).toEqual([1, 2])
 })
 
 it('opens the end screen for an unaffordable scenario and lets the player replay', async () => {
@@ -289,12 +336,24 @@ it.each([2, 3])(
 it('enters the Day 1 placeholder after the application result commits without a scenario', async () => {
   const user = userEvent.setup()
   const next = snapshot({ ...base, stage: 'day', day: 1 }, 2)
+  next.run = { ...next.run, employmentState: { revision: next.revision } }
   vi.mocked(submitEmployment).mockResolvedValue(next)
-  show({ ...base, stage: 'application-result', day: 1 })
+  const view = show({ ...base, stage: 'application-result', day: 1 })
   await user.click(await screen.findByRole('button', { name: 'Start Day 1' }))
   await waitFor(() => expect(commit).toHaveBeenCalledWith(next))
-  expect(
-    await screen.findByRole('heading', { name: 'Placeholder' }),
-  ).toBeVisible()
+  expect(screen.queryByText('No more decisions today.')).toBeNull()
+  view.rerender(
+    <MemoryRouter>
+      <SetupProvider>
+        <EmploymentPanel
+          run={view.saved.run}
+          bills={{ ...view.bills, run: next.run }}
+          onCommit={commit}
+        />
+      </SetupProvider>
+    </MemoryRouter>,
+  )
+  expect(await screen.findByText('No more decisions today.')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled()
   expect(screen.queryByText(/Action rejected by the server/)).toBeNull()
 })

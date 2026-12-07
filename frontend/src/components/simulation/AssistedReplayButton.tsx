@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import pantryPhoto from '../../assets/foodpantry2.png'
+import campaignLogo from '../../assets/compassion-in-action.png'
 import {
   ExplorerIcon,
   type IconKind,
@@ -19,19 +19,19 @@ const services: { icon: IconKind; title: string; description: string }[] = [
     icon: 'clothing',
     title: 'Clothing and home goods',
     description:
-      'Clients receive a one-time $30 Canopy Thrift credit per household member and have six months to use it on clothing, shoes, or household goods. Shopping on sale days can make the credit go further.',
+      'Clients receive a one-time $30 Canopy Thrift credit per household member and have six months to use it on clothing, shoes, or household goods.',
   },
   {
     icon: 'housing',
-    title: 'Bill assistance',
+    title: 'Financial assistance',
     description:
-      'Eligible clients can receive emergency help with a portion of their rent, mortgage, or utility bills.',
+      'CAC reviews your household’s circumstances and supporting documents to determine how much financial assistance you’ll receive. You’ll have a specific dollar amount to put toward rent or utility bills, helping you stay housed and keep essential utilities on while you work toward financial stability. Rent or utility assistance is generally limited to one qualifying request in a 12-month period. CAC reviews requests for additional help case by case.',
   },
   {
     icon: 'employment',
     title: 'Empowerment Center',
     description:
-      'Clients can access adult education, career services, job training, and skill-building opportunities through the Empowerment Center.',
+      'Clients can take English classes and other adult education courses, get career support, and build skills through job training.',
   },
   {
     icon: 'finances',
@@ -43,7 +43,7 @@ const services: { icon: IconKind; title: string; description: string }[] = [
     icon: 'youth',
     title: 'Children’s programs',
     description:
-      'Children in eligible families can receive seasonal support such as school supplies and winter coats.',
+      'Children in eligible families can receive seasonal support such as school supplies, winter coats, and toys.',
   },
 ]
 
@@ -71,7 +71,13 @@ export function AssistedReplayButton({
           title="You’re approved for CAC assistance"
           description="After requesting help, you went to your CAC enrollment appointment with photo ID, proof of address and income, and records for any children in your household. CAC reviewed your documents and approved your enrollment."
           headerAside={
-            <img className="assisted-replay__photo" src={pantryPhoto} alt="" />
+            <img
+              className="assisted-replay__logo"
+              src={campaignLogo}
+              alt="Compassion in Action"
+              width="1080"
+              height="1080"
+            />
           }
           dismissLabel="Back to results"
           onDismiss={() => setOpen(false)}

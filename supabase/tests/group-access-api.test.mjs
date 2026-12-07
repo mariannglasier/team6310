@@ -139,7 +139,7 @@ test("group API scopes codes, enrollment, reads and host controls across concurr
       assert.equal(state.sessionId, session.sessionId);
       assert.equal(state.participantCount, 1);
       assert.equal(state.isHost, false);
-      for (const action of ["start", "end_voting", "next", "close"]) {
+      for (const action of ["start", "start_job_search", "end_voting", "next", "close"]) {
         await denied(
           token,
           "control_group_session",
@@ -181,13 +181,21 @@ test("group API scopes codes, enrollment, reads and host controls across concurr
           }),
         ),
       );
-      const active = await allowed(
+      const intro = await allowed(
         hostA,
         "control_group_session",
         control(a.sessionId, "start"),
       );
+      assert.equal(intro.jobIntroPending, true);
+      assert.equal(intro.roundDeadline, null);
+      const active = await allowed(
+        hostA,
+        "control_group_session",
+        control(a.sessionId, "start_job_search"),
+      );
       assert.equal(active.roundState, "voting");
-      const [job, alternate] = active.jobs;
+      assert.equal(active.jobIntroPending, false);
+      const [job, alternate] = active.jobs.filter(({ eligible }) => eligible);
       assert(
         job && alternate,
         "The voting fixture requires two eligible published jobs",

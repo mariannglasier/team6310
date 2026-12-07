@@ -1,10 +1,10 @@
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 import './ui.css'
 
 interface Option {
   value: string
   label: string
-  description?: string
+  description?: ReactNode
   disabled?: boolean
   ariaLabel?: string
 }

@@ -23,7 +23,7 @@ const headings = {
   reapply: 'A different opportunity.',
   'reapply-result': 'Your application is in.',
   income: 'Your weekly pay has arrived.',
-  popup: 'An unexpected event',
+  popup: 'Consequence',
   complete: 'You reached Day 30.',
   ended: 'Simulation ended early.',
 } as const
@@ -92,14 +92,6 @@ export function EmploymentGame({
           >
             {headings[state.stage]}
           </h2>
-          {state.stage === 'popup' && state.popup && (
-            <>
-              <p>{state.popup.description}</p>
-              <Button className="scenario-continue" onClick={advance}>
-                Continue
-              </Button>
-            </>
-          )}
           {(state.stage === 'board' || state.stage === 'reapply') && (
             <JobBoard
               key={state.stage}
@@ -118,8 +110,8 @@ export function EmploymentGame({
             <div className="employment-result">
               <h2>CAC preparation completed</h2>
               <p>
-                You completed CAC Adult Education classes. Return to the job
-                board to explore more opportunities.
+                You used resources at the CAC Empowerment Center. Return to the
+                job board to explore more opportunities.
               </p>
               <Button onClick={advance}>Return to job board</Button>
             </div>

@@ -157,7 +157,7 @@ Repeating the readings in a fresh refresh window created no edition. Removing th
 
 The connection editor offers 16 predefined, unadjusted U.S. city average CPI series. **(SA0) General Item Adjustment** keeps the original General CPI key and existing anchors. Tuition uses `CUUR0000SEEB`, and the Services option uses `CUUR0000SAS`. Each connection uses the saved amount and the reading for its own selected series. Changing series sets a new anchor from the saved amount. A missing selected series leaves the value in place.
 
-Existing fixed-baseline CPI connections retain their definitions and can still pause, resume, or be removed. A field that has never used one of these calculations, or has replaced or removed it in the current draft, cannot select it as a new connection. Keep the legacy worker catalog entries for refresh compatibility. Release `20261204000600_general_cpi_series.sql` with the updated worker so newly selected series are requested and validated against their own readings.
+Existing fixed-baseline CPI connections retain their definitions and can still pause, resume, or be removed. A field that has never used one of these calculations, or has replaced or removed it in the current draft, cannot select it as a new connection. Keep the legacy worker catalog entries for refresh compatibility. Release `20261204040600_general_cpi_series.sql` with the updated worker so newly selected series are requested and validated against their own readings.
 
 ### Scenario fact text connections
 
@@ -168,3 +168,9 @@ ACS presets supply the table and cell numbers. The denominator is the sum of its
 Save the source and template with the draft. Staff publication requires a usable reading and saves its resolved text, citation, period, and evidence. When numerical changes create an automatic edition, the same renderer updates connected facts and retains the previous resolved data when a reading is unavailable. To restore manual text editing, disconnect the fact in the draft.
 
 The schema change and the two Edge Function updates are required for a full installation. Apply the fact connection migration after the General CPI series migration, and deploy `preview-scenario-fact` and the updated `refresh-game-data`. The preview checks staff access before fetching provider data. The rollback-only publication rehearsal covers both publication paths and checks that prior displayed text is preserved.
+
+### Popup events and numerical publication
+
+Main's popup event migration runs before the branch migrations that retire numerical history, choice order, persistent copy mappings, and draft receipts. The unreleased cleanup migrations were moved to the 20261204040100–20261204040600 range to preserve that order in a fresh migration replay. When copying an edition, the popup remapper uses the same temporary mapping as the numerical associations to resolve its choice or bill trigger in the destination edition. Popup saves use the locked draft revision. A retry with the old revision requires reloading the draft.
+
+The combined sequence was rehearsed in disposable copies of the earlier local review backup, after applying its missing repository group prerequisites. Both chronological order and popup migrations applied before the numerical changes passed the publication regression. It exercises popup creation, stale popup-save rejection, trigger remapping through staff copy and automatic publication, fact rendering, and the ACS geography cache. The local review database previously received the unreleased numerical migrations manually. It needs a separately rehearsed upgrade path before applying the merged sequence there.

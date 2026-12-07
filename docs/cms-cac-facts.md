@@ -61,8 +61,8 @@ statistics left blank keep their previous latest year.
 The repository files are versioned `20261206050000` to `20261206080000`. The hosted project
 recorded the same four changes under the names `cac_edition_facts`, `cac_registry_mirror`,
 `cac_registry_write_guard` and `cac_remove_fact_year`. `20261206090000_public_cac_facts.sql` is recorded
-on hosted as `public_cac_facts`. Do not run `supabase db push` against hosted for these files; the
-hosted history must be reconciled first.
+on hosted as `public_cac_facts`. Do not run `supabase db push` against hosted
+for these files; the hosted history must be reconciled first.
 
 ## Removing a year
 
@@ -124,6 +124,57 @@ Migration `supabase/migrations/20261206060000_cac_registry_mirror.sql`; test
   edition row's `last_updated_at` is the staff edit time, while the registry's is the publication
   time. Initial imports or new services must be loaded by a database owner with the triggers
   disabled.
+
+## Audit and connection plan
+
+A read-only audit of edition 22 and a validated plan for connecting 30 library keys are in
+[cms-cac-fact-audit.md](cms-cac-fact-audit.md). The plan was applied to an unpublished draft, not published.
+
+## Verification and limits
+
+- The SQL suite passed against a disposable local Postgres 17 database built from the hosted
+  catalog's table, constraint, index, trigger, policy, function and grant definitions (read
+  through read-only queries) plus the baseline CAC rows, with the migration applied on top. It
+  covers staff allow and revoked/non-staff/anonymous denial, closed table access, stale revision,
+  invalid values, duplicates and unknown facts, atomic rollback, subset and new-year entry,
+  baseline fallback, draft isolation, latest-year connections, legacy pinning, preflight blocking
+  for an unresolvable connected fact, freezing on publication and carry-forward.
+- That local database has no hosted scenario content and uses a stand-in `auth` schema, so a full
+  end-to-end publication, the other CMS SQL suites, and behavior against the real hosted project
+  were not run. Several older `supabase/tests/cms-*.sql` suites reference `cms_private.lineage`,
+  which no longer exists in the hosted schema, and could not be used as regression checks.
+
+## Hosted status
+
+- December 6, 2026: the migration was applied to the hosted project (recorded as
+  `cac_edition_facts`). Read-only checks afterwards confirmed the table has RLS and no client
+  grants, `anon` cannot run the new operations, `authenticated` can run `cms_set_cac_facts` and
+  the new `cms_read_draft`, the old draft reader and `cms_private.cac_facts` are not executable by
+  clients, the table is empty, and the shared registry still has its 66 rows.
+- A new unpublished draft was created from edition 22 (`11def934-8735-4da7-811f-ae251f4ed360`,
+  "CAC fact connections (edition 22)") and 102 CAC passages (30 library keys) were connected to
+  their fact families. The draft was created and the connections saved through database
+  operations run under an existing staff account, not through the CMS interface. Checks before
+  commit: each template renders identically through the hosted resolver, and publication review
+  findings did not increase. Afterwards a rolled-back publish-time render left all 102 texts
+  unchanged, the review reported no blockers, and edition 22 still has no connections.
+- That draft was later published as edition 23 (see the December 6 note below).
+- December 6, 2026, after the mirror migration was applied to hosted (recorded as
+  `cac_registry_mirror`): read-only checks confirmed the two new columns, `authenticated` can read
+  them, `anon` cannot, no client role can execute the mirror or write the registry, and publication
+  calls the mirror. A rolled-back publication of a throwaway draft from the newest edition changed
+  an edited value, stamped it with the publication time and edition, added new-year rows without
+  deleting any, and left the registry at 66 unstamped rows and no leftover edition after rollback.
+  The Supabase security advisor reported nothing for the new objects.
+- Placeholder 2026 CAC rows were published in two test editions and copied into the shared registry
+  by the second. They were removed on December 6, 2026 (see "Hosted cleanup" below). Both editions
+  remain as history, with their playthroughs and responses.
+- December 6, 2026, after the write guard was applied to hosted (recorded as
+  `cac_registry_write_guard`): in a rolled-back transaction, direct update, delete, truncate and
+  insert on the registry were all rejected, and publishing a throwaway draft still mirrored its
+  edited value. The registry remained at 66 unstamped rows afterwards. Local test
+  `cac-registry-mirror.sql` now includes the direct-write checks; it failed without the guard and
+  passes with it.
 
 ## Explore Data
 

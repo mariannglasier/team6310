@@ -1,7 +1,7 @@
-﻿import { useEffect, useState } from 'react'
+﻿import { useEffect, useState, type ReactNode } from 'react'
 import { Button, ExternalButtonLink } from '../ui/Button'
 import { AssistedReplayButton } from './AssistedReplayButton'
-import pantryPhoto from '../../assets/foodpantry2.png'
+import pantryPhoto from '../../assets/cac-results-pantry.jpg'
 import { externalLinks } from '../../app/externalLinks'
 import { paths } from '../../app/paths'
 import { formatUsd } from '../../lib/money'
@@ -26,12 +26,8 @@ export function SimulationResult({
   return (
     <div className="simulation-result">
       {reason && <p className="simulation-result__reason">{reason}</p>}
-      <section
-        className="simulation-result__help"
-        aria-labelledby="result-help"
-      >
-        <div className="simulation-result__help-content">
-          <h3 id="result-help">When money is tight, CAC can help.</h3>
+      <SimulationResultHelp
+        description={
           <p>
             The Community Assistance Center helps neighbors facing financial
             hardship with essentials such as food and housing. Try a new run
@@ -39,24 +35,18 @@ export function SimulationResult({
             interview clothing can change the choices available to your
             household.
           </p>
-          <div className="simulation-result__actions">
-            <AssistedReplayButton onContinue={() => onReplay(true)}>
-              Play with CAC assistance
-            </AssistedReplayButton>
-            <ExternalButtonLink href={externalLinks.learn}>
-              Learn more about CAC
-            </ExternalButtonLink>
-            <ExternalButtonLink href={externalLinks.donate}>
-              Donate to CAC
-            </ExternalButtonLink>
-          </div>
-        </div>
-        <img
-          className="simulation-result__help-photo"
-          src={pantryPhoto}
-          alt=""
-        />
-      </section>
+        }
+      >
+        <AssistedReplayButton onContinue={() => onReplay(true)}>
+          Play with CAC assistance
+        </AssistedReplayButton>
+        <ExternalButtonLink href={externalLinks.learn}>
+          Learn more about CAC
+        </ExternalButtonLink>
+        <ExternalButtonLink href={externalLinks.donate}>
+          Donate to CAC
+        </ExternalButtonLink>
+      </SimulationResultHelp>
 
       <section className="simulation-result__outcome" aria-label="Your outcome">
         <p>
@@ -75,6 +65,25 @@ export function SimulationResult({
         Explore data visualizations
       </ExternalButtonLink>
     </div>
+  )
+}
+
+export function SimulationResultHelp({
+  description,
+  children,
+}: {
+  description: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <section className="simulation-result__help" aria-labelledby="result-help">
+      <div className="simulation-result__help-content">
+        <h3 id="result-help">When money is tight, CAC can help.</h3>
+        {description}
+        <div className="simulation-result__actions">{children}</div>
+      </div>
+      <img className="simulation-result__help-photo" src={pantryPhoto} alt="" />
+    </section>
   )
 }
 

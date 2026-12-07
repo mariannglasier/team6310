@@ -65,3 +65,17 @@ export async function loadScenario(
     }),
   }
 }
+
+export async function loadConsequenceScenario(
+  runId: string,
+  popupId: string,
+  versionId: string,
+): Promise<Scenario | null> {
+  const client = await getSupabaseClient()
+  const { data, error } = await client.rpc('get_consequence_scenario', {
+    p_run_id: runId,
+    p_popup_id: popupId,
+  })
+  if (error) throw error
+  return typeof data === 'string' ? loadScenario(data, versionId) : null
+}

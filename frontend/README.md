@@ -43,6 +43,8 @@ npm run build
 
 `npm run test:watch` watches tests; `npm run preview` serves a production build locally. CI results and deployed Cloudflare deep-link behavior must be checked separately.
 
+The HTML entry includes a `noindex, nofollow` robots meta tag, and `public/_headers` sends the same `X-Robots-Tag` on every Cloudflare Pages response. Search engines that honor those directives are asked not to list the site. Crawling stays allowed so they can see the directive.
+
 ## Participant sessions
 
 For the isolated development-only owned-row test at `/dev/integration-test`, see

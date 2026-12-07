@@ -25,6 +25,10 @@ DECLARE
   category uuid;
   step integer;
   staff_claims text;
+  popup uuid;
+  bill_popup uuid;
+  expense uuid;
+  published_revision integer:=1;
 BEGIN
   IF current_setting('cac.fixture_id',true) IS DISTINCT FROM 'general-cpi' THEN
     RAISE EXCEPTION 'This rehearsal requires the owned General CPI fixture';
@@ -83,9 +87,32 @@ BEGIN
     IF details->>'display_text' IS DISTINCT FROM 'In 2090-01, the average electricity bill was $150.00.'
     THEN RAISE EXCEPTION 'Fact preview did not render the cached reading'; END IF;
   END IF;
+  IF to_regprocedure('public.cms_write_popup_event(uuid,integer,uuid,uuid,jsonb)') IS NOT NULL THEN
+    SELECT expense_id INTO STRICT expense FROM public.persona_expenses
+    WHERE version_id=draft ORDER BY expense_id LIMIT 1;
+    operation:=gen_random_uuid();
+    FOREACH details IN ARRAY ARRAY[
+      jsonb_build_object('cause_choice_id',choice,'delay_in_days',1,'visible',true,'description','A later choice event.'),
+      jsonb_build_object('cause_bill_expense_id',expense,'delay_in_days',2,'visible',true,'description','A later bill event.')
+    ] LOOP
+      details:=details||'{"missed_work_days":0,"weekly_pay_effect":"unchanged","weekly_pay_change":0,"balance_change":0}';
+      payload:=public.cms_write_popup_event(draft,published_revision,operation,NULL,details);
+      IF published_revision=1 THEN popup:=(payload->>'popup_event_id')::uuid;
+      ELSE bill_popup:=(payload->>'popup_event_id')::uuid; END IF;
+      BEGIN
+        PERFORM public.cms_write_popup_event(draft,published_revision,operation,NULL,details);
+        RAISE EXCEPTION 'Popup save retried without a current workspace revision';
+      EXCEPTION WHEN serialization_failure THEN NULL;
+      END;
+      published_revision:=(payload->>'revision')::integer;
+      operation:=gen_random_uuid();
+    END LOOP;
+    IF (SELECT count(*) FROM public.popup_events WHERE version_id=draft AND popup_event_id IN (popup,bill_popup))<>2
+      THEN RAISE EXCEPTION 'Popup draft save did not preserve both trigger definitions'; END IF;
+  END IF;
   report:=public.cms_publication_preflight(draft);
   IF NOT (report->>'can_publish')::boolean THEN RAISE EXCEPTION 'Draft cannot publish: %',report; END IF;
-  PERFORM public.cms_publish_draft(draft,1,gen_random_uuid(),report->>'validator',report->'heads');
+  PERFORM public.cms_publish_draft(draft,published_revision,gen_random_uuid(),report->>'validator',report->'heads');
   IF (SELECT fact_source_scenarios FROM cms_private.workspaces WHERE version_id=draft) <> '{}'::jsonb
   THEN RAISE EXCEPTION 'Publishing retained the draft-only source pointers'; END IF;
 
@@ -150,6 +177,15 @@ BEGIN
       ) THEN RAISE EXCEPTION 'Automatic publication did not resolve or preserve the connected fact'; END IF;
       SELECT row_id INTO STRICT choice FROM cms_private.numerical_associations
       WHERE version_id=target AND association_id=item.association_id;
+      IF popup IS NOT NULL AND (
+        NOT EXISTS(SELECT FROM public.popup_events WHERE version_id=target
+          AND popup_event_id=popup AND cause_choice_id=choice)
+        OR NOT EXISTS(SELECT FROM public.popup_events p JOIN public.persona_expenses e
+          ON e.version_id=p.version_id AND e.expense_id=p.cause_bill_expense_id
+          WHERE p.version_id=target AND p.popup_event_id=bill_popup AND e.expense_id<>expense)
+        OR NOT EXISTS(SELECT FROM public.popup_events WHERE version_id=draft
+          AND popup_event_id=bill_popup AND cause_bill_expense_id=expense)
+      ) THEN RAISE EXCEPTION 'Automatic publication did not preserve the copied popup triggers'; END IF;
       IF (SELECT balance_change*100 FROM public.choices WHERE choice_id=choice)
           IS DISTINCT FROM expected_cents::numeric
       THEN RAISE EXCEPTION 'Published CPI balance differs from the anchored result'; END IF;
@@ -160,6 +196,9 @@ BEGIN
   paused:=public.cms_create_draft(target,'Pause General CPI rehearsal',gen_random_uuid());
   SELECT row_id INTO STRICT choice FROM cms_private.numerical_associations
     WHERE version_id=paused AND association_id=item.association_id;
+  IF popup IS NOT NULL AND NOT EXISTS(SELECT FROM public.popup_events WHERE version_id=paused
+    AND popup_event_id=popup AND cause_choice_id=choice)
+    THEN RAISE EXCEPTION 'Staff draft copy did not remap the popup trigger'; END IF;
   PERFORM public.cms_set_numerical_connection(paused,0,'choices',choice,'balance_change','pause',NULL);
   report:=public.cms_publication_preflight(paused);
   IF NOT (report->>'can_publish')::boolean THEN RAISE EXCEPTION 'Paused draft cannot publish: %',report; END IF;

@@ -28,7 +28,8 @@ declare sid uuid := current_setting('test.finance_session')::uuid;
 begin
   update public.group_sessions set round_state = 'results', round_type = 'scenario',
     employment_stage = 'complete', interview_hired = true, current_question_number = 6,
-    shared_balance = 400, weekly_income = 300 where session_id = sid;
+    starting_balance = 400, shared_balance = 400, weekly_income = 300,
+    income_received = 0, expenses_charged = 0 where session_id = sid;
   insert into public.group_session_questions(session_id, position, scenario_id)
     values (sid, 7, null), (sid, 8, null), (sid, 14, null);
   insert into group_private.bill_occurrences(session_id, expense_id, due_day, name, principal, late_fee)
@@ -52,6 +53,7 @@ begin
   s := public.control_group_session(sid, 'next');
   assert s->>'currentDay' = '7' and s->>'lastPayday' = '7';
   assert (s->>'sharedBalance')::numeric = 700;
+  assert (s->>'incomeReceived')::numeric = 300 and (s->>'expensesCharged')::numeric = 0;
   assert s->>'isBillDay' = 'true' and s->>'currentScenarioId' is null;
   assert s->'activeBill'->>'name' = 'Rent';
   assert jsonb_path_query_array(s->'upcomingBills', '$[*].dueDay') = '[7, 7, 21]';
@@ -96,6 +98,7 @@ begin
   assert s->'activeBill'->>'payVotes' = '1';
   s := public.control_group_bill(sid, bid, ballot, 'confirm');
   assert (s->>'sharedBalance')::numeric = 100 and (s->>'unpaidBillTotal')::numeric = 200;
+  assert (s->>'incomeReceived')::numeric = 300 and (s->>'expensesCharged')::numeric = 600;
   assert s->'activeBill'->>'name' = 'Utilities';
   assert jsonb_path_query_array(s->'upcomingBills', '$[*].dueDay') = '[7, 21, 28]';
   assert public.control_group_bill(sid, bid, ballot, 'confirm')->>'error' is not null;
@@ -196,13 +199,32 @@ $$;
 reset role;
 do $$
 declare
+  tax_choice public.choices;
+begin
+  select c.* into strict tax_choice
+  from public.choices c
+  join public.scenarios q using (scenario_id, version_id)
+  join public.group_sessions gs on gs.version_id = c.version_id
+  where gs.session_id = current_setting('test.finance_session')::uuid
+    and q.title = 'Time to file taxes'
+    and c.choice_text = 'Pay someone to prepare taxes'
+  order by c.choice_id limit 1;
+  tax_choice.upfront_cost := 100;
+  tax_choice.balance_change := 250;
+  assert group_private.choice_balance_change(tax_choice) = 250,
+    'Group tax preparation must apply the published net effect';
+end
+$$;
+do $$
+declare
   sid uuid := current_setting('test.finance_session')::uuid;
   choice public.choices;
   result jsonb;
 begin
   select c.* into strict choice
   from public.choices c join public.group_sessions gs on gs.version_id = c.version_id
-  where gs.session_id = sid and group_private.choice_balance_change(c) < -0.01
+  where gs.session_id = sid and not c.requires_cac
+    and group_private.choice_balance_change(c) < -0.01
   order by c.choice_id limit 1;
   insert into public.group_session_questions(session_id, position, scenario_id)
     values (sid, 15, choice.scenario_id), (sid, 16, null);
@@ -213,6 +235,13 @@ begin
     set current_question_number = 15, current_scenario_id = choice.scenario_id,
       shared_balance = 0.01
     where session_id = sid;
+  assert public.control_group_session(sid, 'next')->>'error' is not null;
+  result := public.control_group_session(sid, 'confirm_scenario:' || choice.scenario_id);
+  assert result->>'roundState' = 'results' and result->>'currentDay' = '15';
+  assert result->'scenarioReceipt'->>'endsRun' = 'true';
+  assert (result->'scenarioReceipt'->>'change')::numeric = 0;
+  assert public.control_group_session(sid, 'confirm_scenario:' || choice.scenario_id)->'scenarioReceipt'
+    = result->'scenarioReceipt';
   result := public.control_group_session(sid, 'next');
   assert result->>'roundState' = 'completed' and result->>'currentDay' = '15';
   assert (result->>'sharedBalance')::numeric = 0;

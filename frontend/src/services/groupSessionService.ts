@@ -4,6 +4,7 @@ import { getSupabaseClient } from './supabase'
 export interface GroupSession {
   popup?: { id: string; description: string } | null
   roundFacts?: GroupRoundFact[]
+  scenarioReceipt?: GroupScenarioReceipt | null
   sessionId: string
   joinCode: string
   status: 'open' | 'closed'
@@ -20,6 +21,7 @@ export interface GroupSession {
   totalQuestionCount: number
   roundDeadline: string | null
   acceptingVotes: boolean
+  emptyRevealedBallot?: boolean
   selectedChoiceId: string | null
   voteCount: number
   question: GroupQuestion | null
@@ -40,6 +42,11 @@ export interface GroupSession {
   sharedHouseholdId: string | null
   sharedHouseholdName: string | null
   sharedBalance: number | string | null
+  cacAssistanceBalance?: number | string | null
+  startingBalance?: number | string | null
+  incomeReceived?: number | string | null
+  expensesCharged?: number | string | null
+  jobIntroPending?: boolean
   employmentStage:
     | 'household'
     | 'preparation'
@@ -54,6 +61,7 @@ export interface GroupSession {
   weeklyIncome: number | string
   lastPayday?: number | null
   lastPaycheckAmount?: number | string | null
+  lastPaycheckMissedDays?: number | string | null
   activeBill?: GroupBillRound | null
   isBillDay?: boolean
   overdueBills?: GroupBill[]
@@ -71,6 +79,17 @@ export interface GroupRoundFact {
   text: string
   sourceUrl: string
   copyKind: 'fact' | 'context'
+  semanticKey?: string
+}
+export interface GroupScenarioReceipt {
+  scenarioId: string
+  day: number
+  choiceId: string
+  choice: string
+  change: number | string
+  balanceAfter: number | string
+  endsRun: boolean
+  outcome: string | null
 }
 export interface GroupBill {
   billId: string
@@ -80,17 +99,20 @@ export interface GroupBill {
   lateFee: number | string
   total: number | string
 }
-export type BillChoice = 'pay' | 'ignore'
+export type BillChoice = 'pay' | 'ignore' | 'cac'
 export interface GroupBillReceipt {
   billId: string
   name: string
   paid: boolean
+  dueDay?: number
+  cacAssistanceUsed?: number | string | null
   total: number | string
 }
 export type BillAction = 'end_voting' | 'confirm' | 'reopen' | 'open_overdue'
 export interface GroupBillRound extends GroupBill {
   round: number
   payVotes: number | null
+  cacVotes?: number | null
   ignoreVotes: number | null
   voteCount: number
   selectedChoice: BillChoice | null
@@ -133,6 +155,9 @@ export interface GroupJob {
   hoursPerWeek: number
   weeklyGrossIncome: number | string
   voteCount: number | null
+  eligible?: boolean
+  needsEnglishSkills?: boolean | null
+  needsComputerSkills?: boolean | null
 }
 export interface GroupParticipant {
   participantId: string
@@ -247,6 +272,7 @@ async function request(
     totalQuestionCount: data.totalQuestionCount ?? 0,
     roundDeadline: data.roundDeadline ?? null,
     acceptingVotes: data.acceptingVotes ?? false,
+    emptyRevealedBallot: data.emptyRevealedBallot === true,
     selectedChoiceId: data.selectedChoiceId ?? null,
     voteCount: data.voteCount ?? 0,
     question: currentQuestion,
@@ -265,6 +291,11 @@ async function request(
     sharedHouseholdId: data.sharedHouseholdId ?? null,
     sharedHouseholdName: data.sharedHouseholdName ?? null,
     sharedBalance: data.sharedBalance ?? null,
+    cacAssistanceBalance: data.cacAssistanceBalance ?? null,
+    startingBalance: data.startingBalance ?? null,
+    incomeReceived: data.incomeReceived ?? null,
+    expensesCharged: data.expensesCharged ?? null,
+    jobIntroPending: data.jobIntroPending === true,
     employmentStage: data.employmentStage ?? 'household',
     employmentAttempt: data.employmentAttempt ?? 1,
     employmentPrepared: data.employmentPrepared ?? false,
@@ -354,7 +385,15 @@ export const groupSessionService = {
     }),
   control: (
     sessionId: string,
-    action: 'start' | 'end_voting' | 'next' | 'close' | `popup:${string}`,
+    action:
+      | 'start'
+      | 'start_job_search'
+      | 'end_voting'
+      | 'reopen'
+      | 'next'
+      | 'close'
+      | `confirm_scenario:${string}`
+      | `popup:${string}`,
   ) =>
     request('control_group_session', {
       p_session_id: sessionId,
