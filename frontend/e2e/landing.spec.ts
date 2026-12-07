@@ -1,4 +1,9 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+
+async function openMainNavigation(page: Page) {
+  const menu = page.getByRole('button', { name: /navigation menu/ })
+  if (await menu.isVisible()) await menu.click()
+}
 
 test('landing renders without overflow, missing images, overlap, or console errors', async ({
   page,
@@ -89,9 +94,12 @@ test('keyboard and Play navigation reach the individual placeholder', async ({
   ).toBeFocused()
 })
 
-test('Learn and Donate navigate to the approved URLs', async ({ page }) => {
-  // Intercept the external pages to verify the actual navigation without
-  // depending on third-party uptime or loading a payment provider in tests.
+test('Learn and Donate open the approved URLs in a new tab', async ({
+  page,
+  context,
+}) => {
+  // Intercept the external pages to verify the destinations without depending
+  // on third-party uptime or loading a payment provider in tests.
   await page.route('https://ourcac.org/**', (route) =>
     route.fulfill({
       contentType: 'text/html',
@@ -103,11 +111,16 @@ test('Learn and Donate navigate to the approved URLs', async ({ page }) => {
     ['Donate', 'https://ourcac.org/donate-online/'],
   ]) {
     await page.goto('/')
+    await openMainNavigation(page)
+    const popupPromise = context.waitForEvent('page')
     await page
       .getByRole('navigation')
       .getByRole('link', { name: label })
       .click()
-    await expect(page).toHaveURL(url)
+    const popup = await popupPromise
+    await expect(popup).toHaveURL(url)
+    await expect(page).toHaveURL(/\/$/)
+    await popup.close()
   }
 })
 
@@ -120,6 +133,7 @@ test('landing group links and reserved data destination are connected', async ({
     ['Explore Data', '/data'],
   ]) {
     await page.goto('/')
+    if (label === 'Explore Data') await openMainNavigation(page)
     await page.getByRole('link', { name: label, exact: true }).click()
     await expect(page).toHaveURL(new RegExp(`${path}$`))
   }
@@ -138,6 +152,7 @@ test('placeholder header matches landing and both logos navigate home', async ({
     .click()
   await expect(page).toHaveURL('http://127.0.0.1:4173/')
   await page.goto('/simulation/results')
+  await openMainNavigation(page)
   await expect(page.getByRole('navigation').getByRole('link')).toHaveText([
     'Learn About CAC',
     'Explore Data',
