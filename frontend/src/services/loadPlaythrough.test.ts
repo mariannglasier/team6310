@@ -25,7 +25,10 @@ let records: Record<string, { data: unknown; error: unknown }>
 let filters: Record<string, unknown[][]>
 beforeEach(() => {
   vi.resetAllMocks()
-  rpc.mockResolvedValue({ data: false, error: null })
+  rpc.mockImplementation(async (name) => ({
+    data: name === 'touch_individual_playthrough',
+    error: null,
+  }))
   records = {
     playthroughs: { data: { ...run }, error: null },
     personas: {
@@ -209,7 +212,10 @@ it('restores an authorized staff run with its existing owner', async () => {
     id: 'run',
     ownerUserId: 'owner',
   })
-  expect(rpc).toHaveBeenCalledExactlyOnceWith('is_cac_staff')
+  expect(rpc).toHaveBeenNthCalledWith(1, 'is_cac_staff')
+  expect(rpc).toHaveBeenNthCalledWith(2, 'touch_individual_playthrough', {
+    p_run_id: 'run',
+  })
 })
 it('denies a revoked staff owner before reading the run', async () => {
   getUser.mockResolvedValue({

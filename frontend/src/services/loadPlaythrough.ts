@@ -91,6 +91,14 @@ export async function loadPlaythrough(
         }
       }
     }
+    if (row.session_id === null && row.status !== null) {
+      const { data: available, error: activityError } = await client.rpc(
+        'touch_individual_playthrough',
+        { p_run_id: id },
+      )
+      if (activityError) throw activityError
+      if (available !== true) return null
+    }
     return {
       id: text(row.playthrough_id),
       personaId,

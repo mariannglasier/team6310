@@ -31,7 +31,10 @@ beforeEach(() => {
   employment = null
   day = 1
   status = 'active'
-  rpc.mockResolvedValue({ data: 'fresh-run', error: null })
+  rpc.mockImplementation(async (name) => ({
+    data: name === 'touch_individual_playthrough' ? true : 'fresh-run',
+    error: null,
+  }))
   const client = {
     rpc,
     auth: {
@@ -114,7 +117,7 @@ it('explains the missing backend marker after successful fresh creation, without
   ).not.toBeInTheDocument()
   expect(run.employmentState).toBeNull()
   expect(run.currentBalance).toBe(35000)
-  expect(rpc).toHaveBeenCalledExactlyOnceWith('start_individual_playthrough', {
+  expect(rpc).toHaveBeenNthCalledWith(1, 'start_individual_playthrough', {
     p_persona_id: 'persona',
   })
   expect(mutate).not.toHaveBeenCalled()
@@ -127,7 +130,7 @@ it('allows the fresh server-stamped document to reach the initialization screen 
     await screen.findByRole('button', { name: "See who's hiring" }),
   ).toBeEnabled()
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-  expect(rpc).toHaveBeenCalledOnce()
+  expect(rpc).toHaveBeenCalledTimes(2)
   expect(mutate).not.toHaveBeenCalled()
 })
 it.each([
@@ -149,7 +152,7 @@ it.each([
     expect(
       screen.queryByRole('button', { name: "See who's hiring" }),
     ).not.toBeInTheDocument()
-    expect(rpc).toHaveBeenCalledOnce()
+    expect(rpc).toHaveBeenCalledTimes(2)
     expect(mutate).not.toHaveBeenCalled()
     expect(onCommit).not.toHaveBeenCalled()
   },
