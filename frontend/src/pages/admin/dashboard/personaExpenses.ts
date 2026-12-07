@@ -1,5 +1,9 @@
 import type { CmsExpenseInput } from '../../../services/cms'
 
+export function billScheduleLabel(day: number | null | undefined) {
+  return day == null ? 'Random draw' : 'Scheduled for Day ' + day
+}
+
 export const expenseKey = (expense: CmsExpenseInput) =>
   expense.expense_id ?? expense.client_key!
 export function chronologicalExpenses(expenses: readonly CmsExpenseInput[]) {

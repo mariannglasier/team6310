@@ -40,15 +40,17 @@ async function fetchAll(
   table: string,
   columns: string,
   orderBy: string,
+  tieBreaker?: string,
 ): Promise<Row[]> {
   const supabase = await getSupabaseClient()
   const rows: Row[] = []
   for (let from = 0; ; from += PAGE_SIZE) {
-    const { data, error } = await supabase
+    const query = supabase
       .from(table)
       .select(columns)
       .order(orderBy, { ascending: true })
-      .range(from, from + PAGE_SIZE - 1)
+    if (tieBreaker) query.order(tieBreaker, { ascending: true })
+    const { data, error } = await query.range(from, from + PAGE_SIZE - 1)
     if (error) throw new Error(`Unable to read ${table}`)
     const page = (data ?? []) as unknown as Row[]
     rows.push(...page)
@@ -156,6 +158,7 @@ const toPersonaExpense = (r: Row): AdminPersonaExpense => ({
   amount: cents(r.amount),
   firstDueDay: integer(r.first_due_day),
   repeatIntervalDays: integer(r.repeat_interval_days),
+  scheduledBillDay: integer(r.scheduled_bill_day),
   lateFee: cents(r.late_fee_amount),
 })
 const toScenario = (r: Row): AdminScenario => ({
@@ -248,6 +251,8 @@ export async function loadAdminContent(): Promise<AdminContent> {
       categories,
       personas,
       personaExpenses,
+      editionBillDays,
+      scenarioBillLinks,
       scenarios,
       choices,
       supportEffects,
@@ -270,7 +275,13 @@ export async function loadAdminContent(): Promise<AdminContent> {
       ),
       fetchAll(
         'persona_expenses',
-        'expense_id, persona_id, version_id, name, amount, first_due_day, repeat_interval_days, late_fee_amount',
+        'expense_id, persona_id, version_id, name, amount, first_due_day, repeat_interval_days, late_fee_amount, scheduled_bill_day',
+        'expense_id',
+      ),
+      fetchAll('edition_bill_days', 'version_id, day', 'version_id', 'day'),
+      fetchAll(
+        'scenario_bill_links',
+        'version_id, scenario_id, expense_id',
         'expense_id',
       ),
       fetchAll(
@@ -315,6 +326,19 @@ export async function loadAdminContent(): Promise<AdminContent> {
       categories: categories.map(toCategory),
       personas: personas.map(toPersona),
       personaExpenses: personaExpenses.map(toPersonaExpense),
+      editionBillDays: editionBillDays.flatMap((r) => {
+        const versionId = text(r.version_id)
+        const day = integer(r.day)
+        return versionId && day != null ? [{ versionId, day }] : []
+      }),
+      scenarioBillLinks: scenarioBillLinks.flatMap((r) => {
+        const versionId = text(r.version_id)
+        const scenarioId = text(r.scenario_id)
+        const expenseId = text(r.expense_id)
+        return versionId && scenarioId && expenseId
+          ? [{ versionId, scenarioId, expenseId }]
+          : []
+      }),
       scenarios: scenarios.map(toScenario),
       choices: choices.map(toChoice),
       supportEffects: supportEffects.map(toSupportEffect),

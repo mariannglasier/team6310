@@ -129,6 +129,8 @@ function Overview({ content }: { content: AdminContent }) {
     return {
       personas: inEdition(content.personas),
       personaExpenses: inEdition(content.personaExpenses),
+      billDays: inEdition(content.editionBillDays ?? []).map((row) => row.day),
+      billLinks: inEdition(content.scenarioBillLinks ?? []),
       scenarios: inEdition(content.scenarios),
       choices: inEdition(content.choices),
       supportEffects: inEdition(content.supportEffects),
@@ -138,6 +140,24 @@ function Overview({ content }: { content: AdminContent }) {
     }
   }, [content, edition?.versionId])
 
+  const recapExpenses = useMemo(() => {
+    const expenses = new Map(
+      scoped.personaExpenses.map((expense) => [expense.id, expense]),
+    )
+    const byScenario = new Map<
+      string,
+      AdminContent['personaExpenses'][number][]
+    >()
+    for (const link of scoped.billLinks) {
+      const expense = expenses.get(link.expenseId)
+      if (expense)
+        byScenario.set(link.scenarioId, [
+          ...(byScenario.get(link.scenarioId) ?? []),
+          expense,
+        ])
+    }
+    return byScenario
+  }, [scoped.billLinks, scoped.personaExpenses])
   const scheduled = scoped.scenarios.filter(
     (scenario) => scenario.scheduleType === 'scheduled',
   ).length
@@ -244,6 +264,8 @@ function Overview({ content }: { content: AdminContent }) {
         {tab === 'scenarios' && (
           <ScenariosPanel
             scenarios={scoped.scenarios}
+            recapExpenses={recapExpenses}
+            hasBillCalendar={scoped.billDays.length > 0}
             categories={content.categories}
             personas={scoped.personas}
             choices={scoped.choices}
@@ -256,6 +278,7 @@ function Overview({ content }: { content: AdminContent }) {
           <PersonasPanel
             personas={scoped.personas}
             expenses={scoped.personaExpenses}
+            billDays={scoped.billDays}
             scenarios={scoped.scenarios}
             jobs={scoped.jobs}
           />

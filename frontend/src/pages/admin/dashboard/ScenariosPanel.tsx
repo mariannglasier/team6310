@@ -1,3 +1,4 @@
+import { billScheduleLabel } from './personaExpenses'
 import { useMemo, useState } from 'react'
 import {
   Badge,
@@ -17,6 +18,7 @@ import type {
   AdminCategory,
   AdminChoice,
   AdminPersona,
+  AdminPersonaExpense,
   AdminScenario,
   AdminScenarioStatistic,
   AdminStatistic,
@@ -25,6 +27,8 @@ import type {
 
 interface Props {
   scenarios: readonly AdminScenario[]
+  recapExpenses: ReadonlyMap<string, readonly AdminPersonaExpense[]>
+  hasBillCalendar: boolean
   categories: readonly AdminCategory[]
   personas: readonly AdminPersona[]
   choices: readonly AdminChoice[]
@@ -35,6 +39,8 @@ interface Props {
 
 export function ScenariosPanel({
   scenarios,
+  recapExpenses,
+  hasBillCalendar,
   categories,
   personas,
   choices,
@@ -60,7 +66,10 @@ export function ScenariosPanel({
       .filter(
         (scenario) =>
           (category === 'all' || scenario.categoryId === category) &&
-          (schedule === 'all' || scenario.scheduleType === schedule) &&
+          (schedule === 'all' ||
+            (recapExpenses.has(scenario.id)
+              ? schedule === 'bill'
+              : scenario.scheduleType === schedule)) &&
           (!needle ||
             scenario.title.toLowerCase().includes(needle) ||
             (scenario.description ?? '').toLowerCase().includes(needle)),
@@ -70,7 +79,7 @@ export function ScenariosPanel({
           (a.defaultDay ?? 999) - (b.defaultDay ?? 999) ||
           a.title.localeCompare(b.title),
       )
-  }, [scenarios, query, category, schedule])
+  }, [scenarios, query, category, schedule, recapExpenses])
 
   const active =
     filtered.find((scenario) => scenario.id === selectedId) ?? filtered[0]
@@ -111,6 +120,7 @@ export function ScenariosPanel({
             options={[
               { value: 'all', label: 'All schedules' },
               { value: 'scheduled', label: 'Scheduled' },
+              { value: 'bill', label: 'Bill recaps' },
               { value: 'non_scheduled', label: 'Non-scheduled' },
             ]}
           />
@@ -141,9 +151,11 @@ export function ScenariosPanel({
                       {categoryName(scenario.categoryId)}
                     </Badge>
                     <span>
-                      {scenario.defaultDay === null
-                        ? 'Any day'
-                        : `Day ${scenario.defaultDay}`}
+                      {recapExpenses.has(scenario.id)
+                        ? 'Bill recap'
+                        : scenario.defaultDay === null
+                          ? 'Any day'
+                          : `Day ${scenario.defaultDay}`}
                     </span>
                   </span>
                 </button>
@@ -156,6 +168,8 @@ export function ScenariosPanel({
         <ScenarioDetail
           key={active.id}
           scenario={active}
+          billExpenses={recapExpenses.get(active.id) ?? []}
+          hasBillCalendar={hasBillCalendar}
           categoryName={categoryName(active.categoryId)}
           tone={categoryTone(categoryIndex.get(active.categoryId ?? '') ?? 0)}
           personaName={
@@ -177,6 +191,8 @@ export function ScenariosPanel({
 
 function ScenarioDetail({
   scenario,
+  billExpenses,
+  hasBillCalendar,
   categoryName,
   tone,
   personaName,
@@ -187,6 +203,8 @@ function ScenarioDetail({
   links,
 }: {
   scenario: AdminScenario
+  billExpenses: readonly AdminPersonaExpense[]
+  hasBillCalendar: boolean
   categoryName: string
   tone: ReturnType<typeof categoryTone>
   personaName: string | null
@@ -205,16 +223,38 @@ function ScenarioDetail({
         <h3>{scenario.title}</h3>
         <div className="admin-badges">
           <Badge tone={tone}>{categoryName}</Badge>
-          <Badge
-            tone={scenario.scheduleType === 'scheduled' ? 'amber' : 'neutral'}
-          >
-            {scheduleLabel(scenario.scheduleType)}
-          </Badge>
-          <Badge>
-            {scenario.defaultDay === null
-              ? 'Any day'
-              : `Day ${scenario.defaultDay}`}
-          </Badge>
+          {billExpenses.length ? (
+            <>
+              <Badge>Bill recap</Badge>
+              {billExpenses.map((expense) => {
+                const schedule = hasBillCalendar
+                  ? billScheduleLabel(expense.scheduledBillDay)
+                  : expense.firstDueDay == null
+                    ? MISSING
+                    : 'Due Day ' + expense.firstDueDay
+                return (
+                  <Badge key={expense.id}>
+                    {expense.name} {'\u00b7'} {schedule}
+                  </Badge>
+                )
+              })}
+            </>
+          ) : (
+            <>
+              <Badge
+                tone={
+                  scenario.scheduleType === 'scheduled' ? 'amber' : 'neutral'
+                }
+              >
+                {scheduleLabel(scenario.scheduleType)}
+              </Badge>
+              <Badge>
+                {scenario.defaultDay === null
+                  ? 'Any day'
+                  : `Day ${scenario.defaultDay}`}
+              </Badge>
+            </>
+          )}
         </div>
       </header>
       <p className="admin-card__lead">

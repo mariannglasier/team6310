@@ -90,6 +90,7 @@ export interface CmsPersonaExpense {
   name: string
   amount: string | number
   first_due_day: number
+  scheduled_bill_day?: number | null
   repeat_interval_days: number | null
   late_fee_amount: string | number
 }
@@ -238,6 +239,7 @@ export interface CmsContent {
   choices?: CmsChoice[]
   scenarios: CmsScenario[]
   personas: CmsPersona[]
+  bill_days?: number[]
   expenses?: CmsPersonaExpense[]
   popup_events?: CmsPopupEvent[]
   cac_facts?: CmsCacFact[]
@@ -421,7 +423,19 @@ async function rpc<T>(
       )
     if (name === 'cms_delete_persona' && error.code === 'P0001')
       throw new Error(`Persona could not be deleted: ${error.message}`)
+    if (name === 'cms_set_bill_calendar' && error.code === 'P0001')
+      throw new Error(error.message)
     if (name === 'cms_save_persona_bundle') {
+      if (
+        error.code === '23505' &&
+        error.message?.includes('expense_household_reserved_day')
+      )
+        throw new Error('Schedule only one bill per day for this household.')
+      if (
+        error.code === '23503' &&
+        error.message?.includes('expense_reserved_day')
+      )
+        throw new Error('Choose a reserved bill day from this edition.')
       if (error.code === '42501')
         throw new Error(
           'Your staff access could not be confirmed. Sign in again before saving. Your edits are still here.',
@@ -632,6 +646,9 @@ export function saveCmsPersona(
       ...(e.expense_id === null ? { client_key: e.client_key } : {}),
       name: e.name,
       amount: money(e.amount, `${e.name} amount`),
+      ...(e.scheduled_bill_day !== undefined && {
+        scheduled_bill_day: e.scheduled_bill_day,
+      }),
       first_due_day: day(e.first_due_day, `${e.name} first due day`),
       repeat_interval_days:
         e.repeat_interval_days === null
@@ -691,6 +708,17 @@ export const deleteCmsJob = (
     p_revision: revision,
     p_request: request,
     p_job: job,
+  })
+
+export const setCmsBillCalendar = (
+  version: string,
+  revision: number,
+  days: number[],
+) =>
+  rpc<number>('cms_set_bill_calendar', {
+    p_version: version,
+    p_revision: revision,
+    p_days: days,
   })
 
 export const preflightCmsPublication = (version: string) =>

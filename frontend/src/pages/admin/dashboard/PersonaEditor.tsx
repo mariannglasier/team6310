@@ -77,8 +77,10 @@ export function PersonaEditor({
   onEdit,
   onSaved,
   numerical,
+  focusExpense,
 }: {
   numerical?: NumericalControls
+  focusExpense?: CmsExpenseInput
   content: CmsContent
   busy: boolean
   navigate: (action: () => void) => void
@@ -95,7 +97,25 @@ export function PersonaEditor({
     revision: number
     expenses: CmsExpenseInput[] | undefined
     initialExpenses: string
-  } | null>(null)
+  } | null>(() => {
+    if (!focusExpense) return null
+    const persona = content.personas.find(
+      (row) => row.persona_id === focusExpense.persona_id,
+    )
+    if (!persona) return null
+    const initial = values(persona)
+    const expenses = content.expenses?.filter(
+      (row) => row.persona_id === persona.persona_id,
+    )
+    return {
+      persona,
+      initial,
+      input: initial,
+      revision: content.workspace.revision,
+      expenses,
+      initialExpenses: JSON.stringify(expenses),
+    }
+  })
   const [request, setRequest] = useState<{
     payload: string
     id: string
@@ -663,6 +683,12 @@ export function PersonaEditor({
                     </p>
                   ) : (
                     <PersonaExpenseCards
+                      billDays={content.bill_days}
+                      focusExpense={
+                        draft.persona?.persona_id === focusExpense?.persona_id
+                          ? (focusExpense?.expense_id ?? undefined)
+                          : undefined
+                      }
                       numerical={
                         numerical && {
                           ...numerical,
@@ -733,7 +759,9 @@ export function PersonaEditor({
                               version_id: content.workspace.version_id,
                               name: '',
                               amount: '',
-                              first_due_day: '',
+                              first_due_day: content.bill_days?.length
+                                ? 31
+                                : '',
                               repeat_interval_days: null,
                               late_fee_amount: '',
                             },

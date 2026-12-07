@@ -67,6 +67,61 @@ async function open() {
   await screen.findByRole('button', { name: /^Rent/ })
   return user
 }
+test('saves the six shared bill days from edition settings', async () => {
+  const user = await open()
+  await user.click(screen.getByRole('tab', { name: 'Edition settings' }))
+  const days = [1, 3, 8, 12, 22, 30]
+  for (const [index, day] of days.entries()) {
+    await user.type(
+      screen.getByRole('spinbutton', {
+        name: new RegExp('Bill day ' + (index + 1)),
+      }),
+      String(day),
+    )
+  }
+  vi.mocked(cms.setCmsBillCalendar).mockResolvedValue(1)
+  vi.mocked(cms.readCmsDraft).mockResolvedValue({
+    ...content,
+    bill_days: days,
+    workspace: { ...content.workspace, revision: 1 },
+  })
+  await user.click(screen.getByRole('button', { name: 'Save bill days' }))
+  await screen.findByText('Bill calendar saved.')
+  expect(cms.setCmsBillCalendar).toHaveBeenCalledWith('draft', 0, days)
+})
+
+test('linked recaps display the expense schedule and open the corresponding expense', async () => {
+  vi.mocked(cms.readCmsDraft).mockResolvedValue({
+    ...content,
+    bill_days: [1, 3, 8, 12, 22, 30],
+    bill_links: [
+      { scenario_id: 'scenario', expense_id: 'expense', version_id: 'draft' },
+    ],
+    expenses: [
+      {
+        expense_id: 'expense',
+        persona_id: 'alex',
+        version_id: 'draft',
+        name: 'Rent bill',
+        amount: 50,
+        late_fee_amount: 5,
+        first_due_day: 4,
+        repeat_interval_days: null,
+        scheduled_bill_day: 12,
+      },
+    ],
+  })
+  const user = await open()
+  await user.click(
+    screen.getByRole('button', { name: /^Rent.*Scheduled for Day 12/ }),
+  )
+  expect(screen.queryByLabelText(/^Schedule type/)).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Edit bill schedule' }))
+  expect(screen.getByRole('combobox', { name: 'Bill schedule' })).toHaveValue(
+    '12',
+  )
+  expect(screen.queryByLabelText(/^First due day/)).toBeNull()
+})
 test('reopens without creating, filters personas, and preserves unsaved edits on cancelled navigation', async () => {
   const user = await open()
   expect(cms.createCmsDraft).not.toHaveBeenCalled()

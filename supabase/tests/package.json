@@ -7,6 +7,7 @@
   },
   "scripts": {
     "test": "node shared-content-copy.test.mjs && node numerical-maintenance.test.mjs",
+    "test:bill-calendar": "node numerical-maintenance.test.mjs --bill-calendar",
     "test:rendered": "TEST_RENDERED=1 node numerical-maintenance.test.mjs"
   },
   "devDependencies": {

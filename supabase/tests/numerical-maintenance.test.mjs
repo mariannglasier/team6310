@@ -2,13 +2,16 @@
 // PGLITE_MODULE=/tmp/cac-refresh-test-deps/node_modules/@electric-sql/pglite/dist/index.js node supabase/tests/shared-content-copy.test.mjs
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { exerciseBillCalendar } from "./fixtures/edition-bill-calendar.mjs";
 import { exerciseRefreshWorker } from "./fixtures/refresh-worker.mjs";
 import { readFileSync, readdirSync } from "node:fs";
 const { PGlite } = await import(
   process.env.PGLITE_MODULE || "@electric-sql/pglite"
 );
 const db = new PGlite();
-const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+const testBillCalendar = process.argv.includes("--bill-calendar");
+const read = (p) =>
+  readFileSync(new URL(p, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 const ref = JSON.parse(
   read("../../docs/sql/cms_hosted_reference_20261125.json"),
 );
@@ -36,11 +39,12 @@ try {
     "PostgreSQL 17 fixture required",
   );
   await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
- CREATE SCHEMA auth; CREATE TABLE auth.users(id uuid PRIMARY KEY);
- CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$ SELECT CASE WHEN current_setting('test.role',true)='service_role' THEN NULL ELSE '${uuid(1)}'::uuid END $$;
- CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql AS $$ SELECT coalesce(current_setting('test.role',true),'authenticated') $$;
- CREATE FUNCTION public.is_cac_staff() RETURNS boolean LANGUAGE sql AS $$ SELECT current_setting('test.staff',true)='true' $$;
- SET test.staff='true'; INSERT INTO auth.users VALUES('${uuid(1)}');`);
+ CREATE SCHEMA auth; CREATE TABLE auth.users(id uuid PRIMARY KEY,is_anonymous boolean,aud text,role text);
+ CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql AS $$ SELECT coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb $$;
+ CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$ SELECT CASE WHEN coalesce(auth.jwt()->>'role',current_setting('test.role',true))='service_role' THEN NULL ELSE coalesce((auth.jwt()->>'sub')::uuid,'${uuid(1)}'::uuid) END $$;
+ CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql AS $$ SELECT coalesce(auth.jwt()->>'role',current_setting('test.role',true),'authenticated') $$;
+ CREATE FUNCTION public.is_cac_staff() RETURNS boolean LANGUAGE sql SECURITY DEFINER AS $$ SELECT current_setting('test.staff',true)='true' AND auth.jwt()->>'is_anonymous' IS DISTINCT FROM 'true' $$;
+ SET test.staff='true'; INSERT INTO auth.users(id) VALUES('${uuid(1)}');`);
   const selected = ["content_versions", "categories", ...tables];
   for (const t of selected) {
     const cols = ref.columns
@@ -184,7 +188,10 @@ try {
     if (selected.includes(t)) continue;
     const cols = ref.columns
       .filter((c) => c.table === t)
-      .map((c) => `${c.name} ${c.type}`);
+      .map(
+        (c) =>
+          `${c.name} ${c.type}${testBillCalendar && c.default ? " DEFAULT " + c.default : ""}`,
+      );
     if (cols.length)
       await db.exec(
         `CREATE TABLE ${t.includes(".") ? t : "public." + t} (${cols.join(",")})`,
@@ -284,6 +291,12 @@ try {
   await db.exec(
     read("../migrations/20261126051857_numerical_maintenance_publication.sql"),
   );
+
+  if (testBillCalendar) {
+    await exerciseBillCalendar(db, read);
+    await db.close();
+    process.exit(0);
+  }
   if (process.env.TEST_RENDERED === "1") {
     // Compile/test only resolved function definitions, not the installer/gate/DDL.
     const definitions = JSON.parse(

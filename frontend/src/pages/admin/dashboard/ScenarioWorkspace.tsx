@@ -3,9 +3,11 @@ import { useEffect, useState } from 'react'
 import { ScenarioFactsEditor } from './ScenarioFactsEditor'
 import { ChoiceEditor } from './ChoiceEditor'
 import { PersonaEditor } from './PersonaEditor'
+import { billScheduleLabel } from './personaExpenses'
 import { CacFactsEditor } from './CacFactsEditor'
 import { PopupEventEditor } from './PopupEventEditor'
 import { JobEditor } from './JobEditor'
+import { EditionBillCalendar } from './EditionBillCalendar'
 import { PublicationReview } from './PublicationReview'
 import { AdminTabs } from '../../../components/admin/AdminTabs'
 import { Button } from '../../../components/ui/Button'
@@ -31,6 +33,7 @@ import {
   saveCmsScenario,
   type CmsContent,
   type CmsDraft,
+  type CmsPersonaExpense,
   type CmsScenario,
   type ScenarioInput,
 } from '../../../services/cms'
@@ -49,6 +52,8 @@ export function ScenarioWorkspace({
   const [published, setPublished] = useState<CmsPublishedEdition[]>([])
   const [publicationHistoryError, setPublicationHistoryError] = useState('')
   const [section, setSection] = useState('scenarios')
+  const [calendarDirty, setCalendarDirty] = useState(false)
+  const [focusExpense, setFocusExpense] = useState<string>()
   const [personaDirty, setPersonaDirty] = useState(false)
   const [jobDirty, setJobDirty] = useState(false)
   const [popupDirty, setPopupDirty] = useState(false)
@@ -92,8 +97,32 @@ export function ScenarioWorkspace({
     payload: string
     request: string
   } | null>(null)
+  function recapExpenses(scenario: CmsScenario | null) {
+    const linkedIds = new Set(
+      content?.bill_links
+        ?.filter((row) => row.scenario_id === scenario?.scenario_id)
+        .map((row) => row.expense_id),
+    )
+    return (
+      content?.expenses?.filter((expense) =>
+        linkedIds.has(expense.expense_id),
+      ) ?? []
+    )
+  }
+  const linkedExpenses = recapExpenses(selected)
+  function recapSchedule(expense: CmsPersonaExpense) {
+    const schedule = content?.bill_days?.length
+      ? billScheduleLabel(expense.scheduled_bill_day)
+      : 'Due Day ' +
+        expense.first_due_day +
+        (expense.repeat_interval_days
+          ? ', every ' + expense.repeat_interval_days + ' days'
+          : '')
+    return ['Bill recap', expense.name, schedule].join(' · ')
+  }
   const dirty =
     (editing && JSON.stringify(input) !== baseline) ||
+    calendarDirty ||
     personaDirty ||
     jobDirty ||
     popupDirty ||
@@ -172,6 +201,7 @@ export function ScenarioWorkspace({
     const loaded = await readCmsDraft(id)
     setContent(loaded)
     setPersonaSession((value) => value + 1)
+    setFocusExpense(undefined)
     setPersonaDirty(false)
     setJobDirty(false)
     setPopupDirty(false)
@@ -541,6 +571,7 @@ export function ScenarioWorkspace({
                     label: 'Popup Events',
                     count: content.popup_events?.length ?? 0,
                   },
+                  { id: 'edition', label: 'Edition settings' },
                   { id: 'cac', label: 'CAC facts' },
                   { id: 'automatic', label: 'Automatic updates' },
                 ]}
@@ -550,6 +581,7 @@ export function ScenarioWorkspace({
                   if (next === section) return
                   navigate(() => {
                     setSection(next)
+                    setFocusExpense(undefined)
                     setEditing(false)
                     setSelected(null)
                     setPersonaDirty(false)
@@ -563,6 +595,23 @@ export function ScenarioWorkspace({
               >
                 {section === 'automatic' && numerical ? (
                   <NumericalUpdates controls={numerical} />
+                ) : section === 'edition' ? (
+                  <EditionBillCalendar
+                    key={[
+                      content.workspace.version_id,
+                      content.workspace.revision,
+                      personaSession,
+                    ].join(':')}
+                    content={content}
+                    busy={busy || publicationPending}
+                    perform={perform}
+                    onDirtyChange={setCalendarDirty}
+                    onSaved={async (loaded) => {
+                      setContent(loaded)
+                      setDrafts(await listCmsDrafts())
+                      setNotice('Bill calendar saved.')
+                    }}
+                  />
                 ) : section === 'cac' ? (
                   <CacFactsEditor
                     key={`${content.workspace.version_id}:${personaSession}`}
@@ -597,6 +646,9 @@ export function ScenarioWorkspace({
                   />
                 ) : section === 'personas' ? (
                   <PersonaEditor
+                    focusExpense={content.expenses?.find(
+                      (expense) => expense.expense_id === focusExpense,
+                    )}
                     key={`${content.workspace.version_id}:${personaSession}`}
                     content={content}
                     numerical={numerical}
@@ -693,9 +745,12 @@ export function ScenarioWorkspace({
                                   (p) => p.persona_id === s.persona_intent,
                                 )?.name ?? 'General / unassigned'}{' '}
                                 ·{' '}
-                                {s.schedule_type === 'scheduled'
-                                  ? 'Scheduled'
-                                  : 'Unscheduled'}
+                                {recapExpenses(s)
+                                  .map(recapSchedule)
+                                  .join(' / ') ||
+                                  (s.schedule_type === 'scheduled'
+                                    ? 'Scheduled'
+                                    : 'Unscheduled')}
                               </span>
                             </button>
                             <DeleteControl
@@ -814,42 +869,93 @@ export function ScenarioWorkspace({
                               }
                             />
                             <div className="cms-inline">
-                              <SelectField
-                                label="Schedule type"
-                                value={input.schedule_type ?? 'non_scheduled'}
-                                onChange={(e) =>
-                                  setInput({
-                                    ...input,
-                                    schedule_type: e.target.value,
-                                    default_day:
-                                      e.target.value === 'scheduled'
-                                        ? (input.default_day ?? 1)
-                                        : null,
-                                  })
-                                }
-                              >
-                                <option value="non_scheduled">
-                                  Unscheduled
-                                </option>
-                                <option value="scheduled">Scheduled</option>
-                              </SelectField>
-                              <TextField
-                                label="Default day"
-                                type="number"
-                                min="1"
-                                max="30"
-                                disabled={input.schedule_type !== 'scheduled'}
-                                required={input.schedule_type === 'scheduled'}
-                                value={input.default_day ?? ''}
-                                onChange={(e) =>
-                                  setInput({
-                                    ...input,
-                                    default_day: e.target.value
-                                      ? Number(e.target.value)
-                                      : null,
-                                  })
-                                }
-                              />
+                              {linkedExpenses.length ? (
+                                linkedExpenses.map((linkedExpense) => (
+                                  <div key={linkedExpense.expense_id}>
+                                    <p>{recapSchedule(linkedExpense)}</p>
+                                    <Button
+                                      type="button"
+                                      variant="secondary"
+                                      onClick={() =>
+                                        navigate(() => {
+                                          setFocusExpense(
+                                            linkedExpense.expense_id,
+                                          )
+                                          setSection('personas')
+                                          setEditing(false)
+                                          setSelected(null)
+                                        })
+                                      }
+                                    >
+                                      {linkedExpenses.length === 1
+                                        ? 'Edit bill schedule'
+                                        : 'Edit bill schedule for ' +
+                                          linkedExpense.name}
+                                    </Button>
+                                  </div>
+                                ))
+                              ) : (
+                                <>
+                                  <SelectField
+                                    label="Schedule type"
+                                    value={
+                                      input.schedule_type ?? 'non_scheduled'
+                                    }
+                                    onChange={(e) =>
+                                      setInput({
+                                        ...input,
+                                        schedule_type: e.target.value,
+                                        default_day:
+                                          e.target.value === 'scheduled'
+                                            ? (input.default_day ?? null)
+                                            : null,
+                                      })
+                                    }
+                                  >
+                                    <option value="non_scheduled">
+                                      Unscheduled
+                                    </option>
+                                    <option value="scheduled">Scheduled</option>
+                                  </SelectField>
+                                  <SelectField
+                                    label="Default day"
+                                    disabled={
+                                      input.schedule_type !== 'scheduled'
+                                    }
+                                    required={
+                                      input.schedule_type === 'scheduled'
+                                    }
+                                    value={input.default_day ?? ''}
+                                    onChange={(e) =>
+                                      setInput({
+                                        ...input,
+                                        default_day: e.target.value
+                                          ? Number(e.target.value)
+                                          : null,
+                                      })
+                                    }
+                                  >
+                                    <option value="">Select a day</option>
+                                    {Array.from(
+                                      { length: 30 },
+                                      (_, index) => index + 1,
+                                    ).map((day) => (
+                                      <option
+                                        key={day}
+                                        value={day}
+                                        disabled={content.bill_days?.includes(
+                                          day,
+                                        )}
+                                      >
+                                        Day {day}
+                                        {content.bill_days?.includes(day)
+                                          ? ' (bill day)'
+                                          : ''}
+                                      </option>
+                                    ))}
+                                  </SelectField>
+                                </>
+                              )}
                               <SelectField
                                 label="Category"
                                 value={input.category_id ?? ''}
