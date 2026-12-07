@@ -79,3 +79,29 @@ export async function loadConsequenceScenario(
   if (error) throw error
   return typeof data === 'string' ? loadScenario(data, versionId) : null
 }
+
+export async function loadInterviewDescription(
+  versionId: string,
+  personaId: string,
+  followUp: boolean,
+): Promise<{ scenarioId: string; description: string | null } | null> {
+  const client = await getSupabaseClient()
+  const { data, error } = await client
+    .from('scenarios')
+    .select(
+      'scenario_id,description,scenario_library_metadata!inner(library_key,version_id,enabled)',
+    )
+    .eq('version_id', versionId)
+    .eq('persona_intent', personaId)
+    .eq('scenario_library_metadata.version_id', versionId)
+    .eq('scenario_library_metadata.library_key', followUp ? 'D004' : 'D002')
+    .eq('scenario_library_metadata.enabled', true)
+    .maybeSingle()
+  if (error) throw error
+  return data
+    ? {
+        scenarioId: data.scenario_id,
+        description: data.description?.trim() || null,
+      }
+    : null
+}

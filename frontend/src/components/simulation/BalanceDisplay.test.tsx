@@ -29,8 +29,12 @@ it('animates a confirmed payday, exposes the exact committed balance, then dismi
   expect(screen.getByText('-2 days')).toBeVisible()
   expect(screen.queryByText('$600.00', { exact: true })).toBeNull()
   act(() => vi.advanceTimersByTime(950))
+  expect(screen.queryByText('$600.00', { exact: true })).toBeNull()
+  act(() => vi.advanceTimersByTime(1250))
   expect(screen.getByText('$600.00', { exact: true })).toBeInTheDocument()
-  act(() => vi.advanceTimersByTime(1500))
+  act(() => vi.advanceTimersByTime(3500))
+  expect(screen.getByRole('status')).toBeVisible()
+  act(() => vi.advanceTimersByTime(300))
   expect(screen.queryByRole('status')).toBeNull()
   rerender(
     <BalanceDisplay

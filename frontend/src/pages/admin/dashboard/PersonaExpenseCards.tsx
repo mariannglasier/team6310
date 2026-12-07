@@ -1,3 +1,4 @@
+import { Button } from '../../../components/ui/Button'
 import { FieldInfo } from '../../../components/ui/FieldInfo'
 import { DeleteControl } from '../../../components/ui/DeleteControl'
 import { TextField, SelectField } from '../../../components/ui/FormFields'
@@ -7,11 +8,18 @@ import {
   NumericalAmountField,
   type NumericalControls,
 } from './NumericalUpdates'
-import { expenseKey, chronologicalExpenses } from './personaExpenses'
+import {
+  billScheduleLabel,
+  expenseKey,
+  chronologicalExpenses,
+} from './personaExpenses'
 
 // Presentation only: all state and persistence belong to the enclosing Persona form.
 export function PersonaExpenseCards({
   expenses,
+  billDays = [],
+  focusExpense,
+  onEditBillRecap,
   onChange,
   onRemove,
   linked,
@@ -19,6 +27,9 @@ export function PersonaExpenseCards({
 }: {
   numerical?: NumericalControls
   expenses: CmsExpenseInput[]
+  billDays?: number[]
+  onEditBillRecap?: (expenseId: string) => void
+  focusExpense?: string
   onChange: (expenses: CmsExpenseInput[]) => void
   onRemove: (expense: CmsExpenseInput) => void
   linked: ReadonlySet<string>
@@ -44,6 +55,7 @@ export function PersonaExpenseCards({
               onClick={() => onRemove(expense)}
             />
             <details
+              open={focusExpense === key || undefined}
               onInvalidCapture={(e) => {
                 e.currentTarget.open = true
               }}
@@ -55,15 +67,19 @@ export function PersonaExpenseCards({
                     ? 'Amount not set'
                     : `$${expense.amount}`}{' '}
                   ·{' '}
-                  {expense.first_due_day === ''
-                    ? 'Day not set'
-                    : `Day ${expense.first_due_day}`}{' '}
-                  ·{' '}
-                  {expense.repeat_interval_days === null
-                    ? 'One time'
-                    : expense.repeat_interval_days === ''
-                      ? 'Repeat interval not set'
-                      : `Every ${expense.repeat_interval_days} days`}
+                  {!billDays.length && (
+                    <>
+                      {expense.first_due_day === ''
+                        ? 'Day not set'
+                        : `Day ${expense.first_due_day}`}{' '}
+                      ·{' '}
+                      {expense.repeat_interval_days === null
+                        ? 'One time'
+                        : expense.repeat_interval_days === ''
+                          ? 'Repeat interval not set'
+                          : `Every ${expense.repeat_interval_days} days`}
+                    </>
+                  )}
                   {expense.late_fee_amount !== ''
                     ? ` · Late fee $${expense.late_fee_amount}`
                     : ' · Late fee not set'}
@@ -117,54 +133,32 @@ export function PersonaExpenseCards({
                       update(key, { late_fee_amount: e.target.value })
                     }
                   />
-                  <TextField
-                    label="First due day"
-                    labelAction={
-                      <FieldInfo
-                        label="First due day"
-                        text="The simulation day of the first occurrence. For a repeating expense, subsequent occurrences are spaced from this day by the repeat interval. Days 1–32767 are accepted; a first day after 30 generates no occurrences in the 30-day run."
-                      />
-                    }
-                    type="number"
-                    min="1"
-                    max="32767"
-                    step="1"
-                    required
-                    value={expense.first_due_day}
-                    onChange={(e) =>
-                      update(key, { first_due_day: e.target.value })
-                    }
-                  />
-                </div>
-                <div className="cms-inline">
-                  <SelectField
-                    label="Expense recurrence"
-                    labelAction={
-                      <FieldInfo
-                        label="Expense recurrence"
-                        text="One time creates a single occurrence on the first due day, stored with a NULL repeat interval. Repeating creates occurrences starting on that day and spaced by the positive repeat interval, through Day 30."
-                      />
-                    }
-                    value={
-                      expense.repeat_interval_days === null ? 'once' : 'repeat'
-                    }
-                    onChange={(e) =>
-                      update(key, {
-                        repeat_interval_days:
-                          e.target.value === 'once' ? null : '',
-                      })
-                    }
-                  >
-                    <option value="once">One time</option>
-                    <option value="repeat">Repeating</option>
-                  </SelectField>
-                  {expense.repeat_interval_days !== null && (
+                  {billDays.length > 0 ? (
+                    <SelectField
+                      label="Bill schedule"
+                      value={expense.scheduled_bill_day ?? ''}
+                      onChange={(event) =>
+                        update(key, {
+                          scheduled_bill_day: event.target.value
+                            ? Number(event.target.value)
+                            : null,
+                        })
+                      }
+                    >
+                      <option value="">Random draw</option>
+                      {billDays.map((day) => (
+                        <option key={day} value={day}>
+                          Scheduled for Day {day}
+                        </option>
+                      ))}
+                    </SelectField>
+                  ) : (
                     <TextField
-                      label="Repeat interval (days)"
+                      label="First due day"
                       labelAction={
                         <FieldInfo
-                          label="Repeat interval (days)"
-                          text="The number of days between successive occurrences, not the first due date. Enter a positive whole number from 1 to 32767. For example, first due day 3 and interval 7 gives days 3, 10, 17 and 24; occurrences after Day 30 are omitted."
+                          label="First due day"
+                          text="The simulation day of the first occurrence. For a repeating expense, subsequent occurrences are spaced from this day by the repeat interval. Days 1–32767 are accepted; a first day after 30 generates no occurrences in the 30-day run."
                         />
                       }
                       type="number"
@@ -172,24 +166,91 @@ export function PersonaExpenseCards({
                       max="32767"
                       step="1"
                       required
-                      value={expense.repeat_interval_days}
+                      value={expense.first_due_day}
                       onChange={(e) =>
-                        update(key, { repeat_interval_days: e.target.value })
+                        update(key, { first_due_day: e.target.value })
                       }
                     />
                   )}
                 </div>
+                {billDays.length > 0 &&
+                  billScheduleLabel(expense.scheduled_bill_day)}
+                {!billDays.length && (
+                  <div className="cms-inline">
+                    <SelectField
+                      label="Expense recurrence"
+                      labelAction={
+                        <FieldInfo
+                          label="Expense recurrence"
+                          text="One time creates a single occurrence on the first due day, stored with a NULL repeat interval. Repeating creates occurrences starting on that day and spaced by the positive repeat interval, through Day 30."
+                        />
+                      }
+                      value={
+                        expense.repeat_interval_days === null
+                          ? 'once'
+                          : 'repeat'
+                      }
+                      onChange={(e) =>
+                        update(key, {
+                          repeat_interval_days:
+                            e.target.value === 'once' ? null : '',
+                        })
+                      }
+                    >
+                      <option value="once">One time</option>
+                      <option value="repeat">Repeating</option>
+                    </SelectField>
+                    {expense.repeat_interval_days !== null && (
+                      <TextField
+                        label="Repeat interval (days)"
+                        labelAction={
+                          <FieldInfo
+                            label="Repeat interval (days)"
+                            text="The number of days between successive occurrences, not the first due date. Enter a positive whole number from 1 to 32767. For example, first due day 3 and interval 7 gives days 3, 10, 17 and 24; occurrences after Day 30 are omitted."
+                          />
+                        }
+                        type="number"
+                        min="1"
+                        max="32767"
+                        step="1"
+                        required
+                        value={expense.repeat_interval_days}
+                        onChange={(e) =>
+                          update(key, { repeat_interval_days: e.target.value })
+                        }
+                      />
+                    )}
+                  </div>
+                )}
+                {billDays.length > 0 &&
+                  expense.repeat_interval_days !== null && (
+                    <p className="admin-muted">
+                      Previously repeated every {expense.repeat_interval_days}{' '}
+                      days. Add separate expenses for any additional
+                      installments.
+                    </p>
+                  )}
 
-                {Number(expense.first_due_day) > 30 && (
+                {!billDays.length && Number(expense.first_due_day) > 30 && (
                   <p className="admin-muted">
                     No occurrences within Days 1–30.
                   </p>
                 )}
                 {expense.expense_id && linked.has(expense.expense_id) && (
-                  <p className="admin-muted">
-                    Linked to a bill recap. The reference is preserved; this
-                    expense cannot be removed while linked.
-                  </p>
+                  <>
+                    {onEditBillRecap && (
+                      <Button
+                        variant="secondary"
+                        onClick={() => onEditBillRecap(key)}
+                      >
+                        Edit linked bill recap
+                      </Button>
+                    )}
+                    <p className="admin-muted">
+                      Linked to a bill recap. The reference is preserved; this
+                      expense cannot be removed while linked.
+                    </p>
+                  </>
                 )}
               </div>
             </details>

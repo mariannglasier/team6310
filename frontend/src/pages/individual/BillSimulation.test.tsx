@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router'
@@ -147,13 +147,14 @@ it('reports Day 30 unpaid obligations while preserving remaining cash', async ()
     items: [{ ...fresh.items[0], ignoredAt: '2026-11-08' }],
   })
   show()
+  const outcome = within(
+    await screen.findByRole('region', { name: 'Your outcome' }),
+  )
+  expect(outcome.getByText('Ending balance')).toBeVisible()
+  expect(outcome.getByText('Unpaid obligations')).toBeVisible()
+  expect(outcome.getByText('$12.00', { exact: true })).toBeVisible()
   expect(
-    await screen.findByRole('region', {
-      name: 'Unpaid obligations at completion',
-    }),
-  ).toHaveTextContent('$12.00, including late fees.')
-  expect(
-    screen.getByText(/Further consequences could occur/),
+    screen.getByText(/may have consequences beyond this month/),
   ).toBeInTheDocument()
   expect(
     screen.getByRole('button', { name: 'Pay Fixture bill' }),

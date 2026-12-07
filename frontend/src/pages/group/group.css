@@ -14,7 +14,12 @@
   gap: clamp(1.5rem, 4vw, 3rem);
 }
 
-.group-entry-grid,
+.group-entry-grid {
+  grid-template-columns: minmax(0, 2.3fr) minmax(13rem, 1fr);
+  max-width: 64rem;
+  margin-inline: auto;
+}
+
 .group-confirmation-grid {
   grid-template-columns: minmax(10rem, 0.8fr) minmax(25rem, 2.3fr) minmax(
       13rem,
@@ -411,11 +416,8 @@
   margin: 2rem auto;
 }
 
-.group-scenario-content {
-  animation: scenario-enter 260ms ease-out both;
-}
-
-.group-scenario-content > h1 {
+.group-scenario-content > h1,
+.group-bill-prompt h1 {
   max-width: 22ch;
   margin: 0.5rem 0 1rem;
   font-size: clamp(1.75rem, 3.5vw, 2.5rem);
@@ -474,12 +476,6 @@
   gap: 0.75rem;
   padding-top: 1.25rem;
   border-top: 1px solid var(--finance-rule);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .group-scenario-content {
-    animation: none;
-  }
 }
 
 .group-card--household {
@@ -595,20 +591,26 @@
 .group-ending h2 {
   margin-top: 2rem;
 }
+.group-ending-summary {
+  --result-finance-surface: var(--group-green);
+  padding-block-end: 1.25rem;
+  border-block-end: 1px solid var(--divider);
+}
+
 .group-ending-totals {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1rem;
-  margin-block: 2rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 2rem;
+  margin: 0;
 }
-.group-ending-totals > div {
-  background: var(--group-green);
-  border-radius: 1rem;
-  padding: 1.25rem;
+
+.group-ending-totals dt {
+  color: var(--text-muted);
+  font-size: 0.875rem;
 }
+
 .group-ending-totals dd {
-  margin: 0.5rem 0 0;
-  font-size: 1.4rem;
+  margin: 0.2rem 0 0;
   font-weight: 700;
 }
 .group-ending-decision {
@@ -651,11 +653,75 @@
   margin-block: 2rem;
 }
 @media (max-width: 40rem) {
-  .group-ending-totals {
-    grid-template-columns: 1fr;
-  }
   .group-ending .group-actions {
     align-items: stretch;
     flex-direction: column;
   }
+}
+
+.group-vote-fill {
+  background-clip: padding-box;
+}
+
+.group-everyone-voted {
+  color: #176437;
+  font-weight: 700;
+}
+
+.group-weekly-pay {
+  display: block;
+}
+
+.group-overdue-icon {
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #dbeeff;
+  color: #154d85;
+  width: 2rem;
+  height: 2rem;
+  vertical-align: middle;
+}
+
+@media (min-width: 56rem) {
+  .group-card--household {
+    width: min(1100px, 100%);
+    margin-block: 0;
+    padding: clamp(1rem, 2vh, 1.5rem);
+  }
+
+  .group-card--household h1 {
+    max-width: none;
+    margin-block: 0.4rem;
+    font-size: clamp(1.8rem, 4vh, 2.5rem);
+  }
+
+  .group-card--household .group-lead {
+    max-width: none;
+    margin-block: 0 0.5rem;
+  }
+}
+
+@media (min-width: 56rem) {
+  .group-card--household .group-actions {
+    margin-top: 0.5rem;
+  }
+}
+
+.group-bill-prompt,
+.group-bill-prompt__story {
+  display: contents;
+}
+
+.group-bill-prompt:has(> .scenario-picture) {
+  display: grid;
+}
+
+.group-bill-prompt:has(> .scenario-picture) .group-bill-prompt__story {
+  display: block;
+  text-align: center;
+}
+
+.group-bill-prompt:has(> .scenario-picture) h1 {
+  max-width: none;
 }

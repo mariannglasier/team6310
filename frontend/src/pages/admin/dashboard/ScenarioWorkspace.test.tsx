@@ -1,9 +1,14 @@
+import { uploadScenarioImage } from '../../../services/scenarioImages'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { ScenarioWorkspace } from './ScenarioWorkspace'
 import * as cms from '../../../services/cms'
 vi.mock('../../../services/cms')
+vi.mock('../../../services/scenarioImages', () => ({
+  uploadScenarioImage: vi.fn(),
+  scenarioImageUrl: vi.fn(async () => 'https://example.test/scenario.png'),
+}))
 const edition = {
   versionId: 'source',
   versionNumber: 3,
@@ -67,6 +72,65 @@ async function open() {
   await screen.findByRole('button', { name: /^Rent/ })
   return user
 }
+test('saves the six shared bill days from edition settings', async () => {
+  const user = await open()
+  await user.click(screen.getByRole('tab', { name: 'Edition settings' }))
+  const days = [1, 3, 8, 12, 22, 30]
+  for (const [index, day] of days.entries()) {
+    await user.type(
+      screen.getByRole('spinbutton', {
+        name: new RegExp('Bill day ' + (index + 1)),
+      }),
+      String(day),
+    )
+  }
+  vi.mocked(cms.setCmsBillCalendar).mockResolvedValue(1)
+  vi.mocked(cms.readCmsDraft).mockResolvedValue({
+    ...content,
+    bill_days: days,
+    workspace: { ...content.workspace, revision: 1 },
+  })
+  await user.click(screen.getByRole('button', { name: 'Save bill days' }))
+  await screen.findByText('Bill calendar saved.')
+  expect(cms.setCmsBillCalendar).toHaveBeenCalledWith('draft', 0, days)
+})
+
+test('linked recaps display the expense schedule and open the corresponding expense', async () => {
+  vi.mocked(cms.readCmsDraft).mockResolvedValue({
+    ...content,
+    bill_days: [1, 3, 8, 12, 22, 30],
+    bill_links: [
+      { scenario_id: 'scenario', expense_id: 'expense', version_id: 'draft' },
+    ],
+    expenses: [
+      {
+        expense_id: 'expense',
+        persona_id: 'alex',
+        version_id: 'draft',
+        name: 'Rent bill',
+        amount: 50,
+        late_fee_amount: 5,
+        first_due_day: 4,
+        repeat_interval_days: null,
+        scheduled_bill_day: 12,
+      },
+    ],
+  })
+  const user = await open()
+  await user.click(
+    screen.getByRole('button', { name: /^Rent.*Scheduled for Day 12/ }),
+  )
+  expect(screen.queryByLabelText(/^Schedule type/)).toBeNull()
+  expect(screen.getByLabelText(/^Scenario description/)).toBeDisabled()
+  await user.click(
+    screen.getByRole('button', { name: 'Edit bill in persona expenses' }),
+  )
+  expect(screen.getByRole('combobox', { name: 'Bill schedule' })).toHaveValue(
+    '12',
+  )
+  expect(screen.queryByLabelText(/^First due day/)).toBeNull()
+  expect(screen.getByLabelText(/^Scenario description/)).toBeEnabled()
+})
 test('reopens without creating, filters personas, and preserves unsaved edits on cancelled navigation', async () => {
   const user = await open()
   expect(cms.createCmsDraft).not.toHaveBeenCalled()
@@ -288,4 +352,66 @@ test('CAC facts live in the draft workspace, guard unsaved entries and save thro
     2025,
     [{ service_key: 'thrift', fact_key: 'credits', value: '1100' }],
   )
+})
+
+test('saves an optional scenario upload and can clear it from the draft', async () => {
+  const create = vi
+    .spyOn(URL, 'createObjectURL')
+    .mockReturnValue('blob:scenario-preview')
+  const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+  try {
+    const user = await open()
+    await user.click(screen.getByRole('button', { name: /^Rent/ }))
+    const file = new File(['image'], 'photo.png', { type: 'image/png' })
+    const path = '29c06747-2ceb-4f38-a351-f00d83adf871.png'
+    vi.mocked(uploadScenarioImage).mockResolvedValue(path)
+    await user.upload(screen.getByLabelText(/Scenario image/), file)
+    expect(
+      await screen.findByAltText('Scenario image preview'),
+    ).toHaveAttribute('src', 'blob:scenario-preview')
+    const loaded = {
+      ...content,
+      workspace: { ...content.workspace, revision: 1 },
+      scenarios: [{ ...content.scenarios[0], image_path: path }],
+    }
+    vi.mocked(cms.saveCmsScenario).mockResolvedValue({
+      scenario_id: 'scenario',
+      revision: 1,
+    })
+    vi.mocked(cms.readCmsDraft).mockResolvedValue(loaded)
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+    await screen.findByText('Saved and reloaded from the database.')
+    expect(uploadScenarioImage).toHaveBeenCalledWith(file)
+    expect(cms.saveCmsScenario).toHaveBeenLastCalledWith(
+      'draft',
+      0,
+      expect.any(String),
+      'scenario',
+      expect.objectContaining({ image_path: path }),
+    )
+    await user.click(
+      screen.getByRole('button', { name: 'Remove scenario image' }),
+    )
+    vi.mocked(cms.saveCmsScenario).mockResolvedValue({
+      scenario_id: 'scenario',
+      revision: 2,
+    })
+    vi.mocked(cms.readCmsDraft).mockResolvedValue({
+      ...loaded,
+      workspace: { ...loaded.workspace, revision: 2 },
+      scenarios: [{ ...content.scenarios[0], image_path: null }],
+    })
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+    await screen.findByText('Saved and reloaded from the database.')
+    expect(cms.saveCmsScenario).toHaveBeenLastCalledWith(
+      'draft',
+      1,
+      expect.any(String),
+      'scenario',
+      expect.objectContaining({ image_path: null }),
+    )
+  } finally {
+    create.mockRestore()
+    revoke.mockRestore()
+  }
 })

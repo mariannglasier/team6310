@@ -8,6 +8,7 @@ export interface Bill {
   id: string
   name: string
   description?: string | null
+  imagePath?: string | null
   principal: UsdCents
   fee: UsdCents
   dueDay: number
@@ -118,6 +119,7 @@ export async function loadBillSnapshot(
     return {
       id,
       name: text(b.name_snapshot),
+      imagePath: typeof b.image_path === 'string' ? b.image_path : undefined,
       description: b.description == null ? null : text(b.description),
       principal: money(b.amount_due),
       fee: money(b.late_fee_amount),

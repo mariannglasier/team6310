@@ -1,0 +1,252 @@
+{
+  "popups": [
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "055c6554-0b81-4fe3-ba69-a9fe4fe421e3"
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "07069e7c-59f7-4abc-af9e-8d4b67cd1644",
+      "copy_description": true,
+      "expected_description": "Maya’s follow-up care and medication costs for her ear infection cost $190.00 that has immediately come out of your balance.",
+      "proposed_description": "Maya's follow-up care and medication costsfor her ear infection has immediately come out of your balance."
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "08d61fef-1c0c-4d9c-ad72-b665cc9c4088",
+      "copy_description": true,
+      "expected_description": "While you were driving on your far worn-out tires, you experienced a sudden tire blowout and had to pay $150 immediately for a new tire.",
+      "proposed_description": "While you were driving on your far worn-out tires, you experienced a sudden tire blowout and had to pay immediately for a new tire."
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "0bc6f460-1a06-4f07-95ab-58b01c542275"
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "103c2892-09bd-4b3f-94da-281b9f38aa48",
+      "copy_description": true,
+      "expected_description": "While you were driving on your far worn-out tires, you experienced a sudden tire blowout and had to pay $150 immediately for a new tire.",
+      "proposed_description": "While you were driving on your far worn-out tires, you experienced a sudden tire blowout and had to pay immediately for a new tire."
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "1c2a1287-f2e4-4486-9140-9a4e7cf4db1c",
+      "copy_description": true,
+      "expected_description": "Your friend Rosa who helped you with a ride to your appointment is running a race for charity and let you know that pledging a small amount would be a great return favor. You feel like you can’t say no after you promised, so you give $15 for her race.",
+      "proposed_description": "Your friend Rosa who helped you with a ride to your appointment is running a race for charity and let you know that pledging a small amount would be a great return favor. You feel like you can’t say no after you promised, so you give her money for her race."
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "1e54713a-3a7d-4d73-a25f-f1609e2d6ea0",
+      "copy_description": true,
+      "expected_description": "After choosing to buy smaller packs of hygiene supplies earlier in the month, they have already run out, and you had to go to the store to buy more, spending $14 of your balance.",
+      "proposed_description": "After choosing to buy smaller packs of hygiene supplies earlier in the month, they have already run out, and you had to go to the store to buy more, spending more out of your balance."
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "21c1276a-f509-4b71-8f58-48602c887f04",
+      "copy_description": true,
+      "expected_description": "Your friend Rosa who helped you with a ride to your appointment is running a race for charity and let you know that pledging a small amount would be a great return favor. You feel like you can’t say no after you promised, so you give $15 for her race.",
+      "proposed_description": "Your friend Rosa who helped you with a ride to your appointment is running a race for charity and let you know that pledging a small amount would be a great return favor. You feel like you can’t say no after you promised, so you give her money for her race."
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "22f38f53-96d2-4a90-9cad-e074396e74d1"
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "2fbe1bff-aa81-41cd-8c39-9b6fa2e23971",
+      "copy_description": true,
+      "expected_description": "Your friend Rosa who helped you with a ride to your appointment is running a race for charity and let you know that pledging a small amount would be a great return favor. You feel like you can’t say no after you promised, so you give $15 for her race.",
+      "proposed_description": "Your friend Rosa who helped you with a ride to your appointment is running a race for charity and let you know that pledging a small amount would be a great return favor. You feel like you can’t say no after you promised, so you give her money for her race."
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "340c6b0c-df1c-461e-bc4f-4b9817dcd431"
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "350f747f-3743-4eca-94e7-7371a06ffb10"
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "358762c9-f9bc-4800-ae26-4b344db9f664"
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "3aac540a-84c0-4b14-ac02-c0cd7adf2cee"
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "3ac4649f-c5c7-4942-988f-248217c74260"
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "45867350-42ac-4b52-85b0-c918878b33b5"
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "4d5ddd78-a6e7-4b5c-adf2-30e9b5838f6c",
+      "copy_description": true,
+      "expected_description": "While you were driving on your far worn-out tires, you experienced a sudden tire blowout and had to pay $150 immediately for a new tire.",
+      "proposed_description": "While you were driving on your far worn-out tires, you experienced a sudden tire blowout and had to pay immediately for a new tire."
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "51db4e3b-839d-4b2b-9c81-9273bb6de6e4"
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "59b6c24f-e076-4c67-99cf-49dace21bb5b",
+      "copy_description": true,
+      "expected_description": "After choosing to buy smaller packs of hygiene supplies earlier in the month, they have already run out, and you had to go to the store to buy more, spending $14 of your balance.",
+      "proposed_description": "After choosing to buy smaller packs of hygiene supplies earlier in the month, they have already run out, and you had to go to the store to buy more, spending more out of your balance."
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "5a587e75-a7c1-4cee-bf19-717fcc097035"
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "61b653c6-5e66-48d7-b062-09b01fd54514"
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "6bae4006-83a8-4680-bf50-a16cb97f53d1"
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "70d898f5-87e3-4494-a897-36704a4d76e7"
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "79ebe530-822d-4341-9a46-cab9fc9b0755"
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "80759a52-3eed-4891-b7fb-a3fe34578505"
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "819493c5-d27e-46b7-810c-a22d7fc46607"
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "861ea2ea-0b86-49ed-b04f-bcded1da5a66",
+      "copy_description": true,
+      "expected_description": "While you were driving on your far worn-out tires, you experienced a sudden tire blowout and had to pay $150 immediately for a new tire.",
+      "proposed_description": "While you were driving on your far worn-out tires, you experienced a sudden tire blowout and had to pay immediately for a new tire."
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "8bc054e5-05e1-4204-a9af-dc92160c5839",
+      "copy_description": true,
+      "expected_description": "After choosing to buy smaller packs of hygiene supplies earlier in the month, they have already run out, and you had to go to the store to buy more, spending $14 of your balance.",
+      "proposed_description": "After choosing to buy smaller packs of hygiene supplies earlier in the month, they have already run out, and you had to go to the store to buy more, spending more out of your balance."
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "8e832c07-ef12-4c21-a4fc-0e5aab680996",
+      "copy_description": true,
+      "expected_description": "Your friend Rosa who helped you with a ride to your appointment is running a race for charity and let you know that pledging a small amount would be a great return favor. You feel like you can’t say no after you promised, so you give $15 for her race.",
+      "proposed_description": "Your friend Rosa who helped you with a ride to your appointment is running a race for charity and let you know that pledging a small amount would be a great return favor. You feel like you can’t say no after you promised, so you give her money for her race."
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "928340ec-1d65-4831-ac2c-ccec0fec0921",
+      "copy_description": true,
+      "expected_description": "After choosing to buy smaller packs of hygiene supplies earlier in the month, they have already run out, and you had to go to the store to buy more, spending $14 of your balance.",
+      "proposed_description": "After choosing to buy smaller packs of hygiene supplies earlier in the month, they have already run out, and you had to go to the store to buy more, spending more out of your balance."
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "a774a7cb-bcc8-42c5-aae7-f3ce99e4bc6c"
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "ae805f27-44f2-450f-a936-b955c1a97586"
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "b7fed24c-304f-43f0-8722-85bb7f6b99d1"
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "ba93a9bf-16d3-42cb-8f37-60b13728020d"
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "c484292f-d0a1-419e-b7a4-9e1be04053a3"
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "c795678e-4434-4613-b43e-29ce87f5b961"
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "d08868b4-1056-4c8d-948c-f7c2a6edc9e1"
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "dd50a0c5-35d6-44e9-8280-bf1e8b03dad6",
+      "copy_description": true,
+      "expected_description": "Your tooth pain seemed manageable enough, but it got worse, and you had to get an emergency extraction costing you $430 immediately.",
+      "proposed_description": "Your tooth pain seemed manageable enough, but it got worse, and you had to get an emergency extraction costing you money from your balance immediately."
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "e1316687-14e0-413a-918e-9ac5dafed374"
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "e27acf86-ee35-4224-b612-736ebc57c231"
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "e50e3ded-9c33-4039-a221-7ad5f0dd47b4",
+      "copy_description": true,
+      "expected_description": "Maya grew to have a bad ear infection, triggering an urgent call from her childcare program and causing you to leave work, pick her up, and go to urgent care. It cost $290.00 that has been charged immediately.",
+      "proposed_description": "Maya grew to have a bad ear infection, triggering an urgent call from her childcare program and causing you to leave work, pick her up, and go to urgent care. The cost has been charged immediately."
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "e53eb448-4750-401f-bc41-147121e9e9c2"
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "ec49e662-d7b1-4c64-a295-c500c0c15ec4"
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "eee62b46-76ba-4ac1-8d91-9790beaf9141"
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "f180c492-c477-4c65-a4cb-2fd442ba26bc",
+      "copy_description": true,
+      "expected_description": "Your tooth pain seemed manageable enough, but it got worse, and you had to get an emergency extraction costing you $430 immediately.",
+      "proposed_description": "Your tooth pain seemed manageable enough, but it got worse, and you had to get an emergency extraction costing you money from your balance immediately."
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "f57bc29b-c24b-4e09-af7b-63772bb57028",
+      "copy_description": true,
+      "expected_description": "Your tooth pain seemed manageable enough, but it got worse, and you had to get an emergency extraction costing you $430 immediately.",
+      "proposed_description": "Your tooth pain seemed manageable enough, but it got worse, and you had to get an emergency extraction costing you money from your balance immediately."
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "f7fdaf35-8511-44f7-a557-734fc0462c52"
+    },
+    {
+      "calculation": "general-cpi",
+      "popup_event_id": "fff67aeb-b284-4458-8623-cedd1ca4557e",
+      "copy_description": true,
+      "expected_description": "Your tooth pain seemed manageable enough, but it got worse, and you had to get an emergency extraction costing you $430 immediately.",
+      "proposed_description": "Your tooth pain seemed manageable enough, but it got worse, and you had to get an emergency extraction costing you money from your balance immediately."
+    }
+  ],
+  "source_draft": "e5da1fab-f779-4e03-a2a4-a43e78b18bd8",
+  "target_edition": "b8bcc226-ac62-4bcb-ad6e-7f691ab89ff4"
+}

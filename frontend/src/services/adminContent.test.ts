@@ -11,8 +11,9 @@ function fakeClient(tables: Rows, failing?: string, rejectedColumn?: string) {
   return {
     from(table: string) {
       return {
-        select: (columns: string) => ({
-          order: () => ({
+        select: (columns: string) => {
+          const query = {
+            order: () => query,
             range: async (from: number, to: number) => {
               requested.push({ table, from, to })
               if (rejectedColumn && columns.includes(rejectedColumn))
@@ -24,8 +25,9 @@ function fakeClient(tables: Rows, failing?: string, rejectedColumn?: string) {
                 error: null,
               }
             },
-          }),
-        }),
+          }
+          return query
+        },
       }
     },
   }

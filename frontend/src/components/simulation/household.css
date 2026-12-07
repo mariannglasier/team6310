@@ -359,3 +359,22 @@ button.household-card {
   color: inherit;
   text-align: left;
 }
+
+@media (min-width: 56rem) {
+  .household-page h1 {
+    font-size: clamp(1.8rem, 4vh, 2.5rem);
+  }
+
+  .household-carousel__viewport {
+    padding-block: 0.75rem;
+  }
+
+  .household-card__content {
+    gap: 0.25em;
+    padding: 0.85em 1em;
+  }
+
+  .household-bio {
+    line-height: 1.4;
+  }
+}

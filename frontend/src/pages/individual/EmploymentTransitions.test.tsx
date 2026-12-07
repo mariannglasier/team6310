@@ -98,7 +98,7 @@ it('shows consecutive consequences over the day and advances one saved revision 
     ...base,
     stage: 'popup',
     day: 9,
-    popup: { id: 'first', description: 'Your work schedule changed.' },
+    popup: { id: 'first', description: '  Your work schedule changed  ' },
   }
   const second = {
     ...first,
@@ -117,9 +117,10 @@ it('shows consecutive consequences over the day and advances one saved revision 
     .mockResolvedValueOnce(snapshot(second, 2))
     .mockResolvedValueOnce(snapshot({ ...base, day: 9, stage: 'day' }, 3))
   show(first)
-  expect(
-    await screen.findByRole('dialog', { name: 'Consequence' }),
-  ).toHaveTextContent(first.popup!.description)
+  const firstPopup = await screen.findByRole('dialog', { name: 'Consequence' })
+  expect(firstPopup.querySelector('p')?.textContent).toBe(
+    first.popup!.description,
+  )
   expect(
     await screen.findByRole('heading', { name: 'A choice for today' }),
   ).toBeInTheDocument()

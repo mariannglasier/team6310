@@ -237,10 +237,7 @@ it('keeps the terminal run selected on cleanup failure and allows retry with eit
   await userEvent.click(
     screen.getByRole('link', { name: 'CAC Poverty Simulation' }),
   )
-  expect(await screen.findByRole('alert')).toHaveTextContent(
-    'Try the CAC logo again',
-  )
-  expect(screen.getByLabelText('Current path')).toHaveTextContent('/simulation')
+  expect(await screen.findByRole('heading', { name: 'Home' })).toBeVisible()
   expect(screen.getByLabelText('Selected run')).toHaveTextContent('run')
   expect(localStorage.getItem(locator)).toBe('run')
   removal.mockRestore()
@@ -381,17 +378,14 @@ it('waits for a pending locator save before removing the old selection', async (
   expect(await screen.findByRole('heading', { name: 'Home' })).toBeVisible()
   expect(localStorage.getItem(locator)).toBeNull()
 })
-it('preserves navigation and selection when the saved status cannot be verified', async () => {
+it('returns home and preserves selection when the saved status cannot be verified', async () => {
   vi.mocked(loadPlaythroughStatus).mockRejectedValue(new Error('offline'))
   show()
   await screen.findByRole('button', { name: 'Replay from household selection' })
   await userEvent.click(
     screen.getByRole('link', { name: 'CAC Poverty Simulation' }),
   )
-  expect(await screen.findByRole('alert')).toHaveTextContent(
-    'Unable to return home',
-  )
-  expect(screen.getByLabelText('Current path')).toHaveTextContent('/simulation')
+  expect(await screen.findByRole('heading', { name: 'Home' })).toBeVisible()
   expect(screen.getByLabelText('Selected run')).toHaveTextContent('run')
   expect(localStorage.getItem(locator)).toBe('run')
   expectPreservedRecords()

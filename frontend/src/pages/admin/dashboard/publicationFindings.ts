@@ -157,10 +157,22 @@ export function publicationFindingView(
   finding: CmsPublicationFinding,
   content: CmsContent,
 ) {
-  const [title, explanation] = copy[finding.code] ?? [
-    'Saved content needs review',
-    'Review the affected content. If the issue is unclear, ask the project maintainer to inspect the publication diagnostics.',
-  ]
+  const calendarMessages: Record<string, string> = {
+    'EXP-CALENDAR-SIZE': 'Choose six bill days',
+    'EXP-CALENDAR-POOL': 'Add bills to the random draw',
+    'EXP-CALENDAR-GROUP-COVERAGE': 'Add group scenarios',
+  }
+  const calendarTitle =
+    calendarMessages[finding.code] ??
+    (content.bill_days?.length && finding.code === 'EXP-SCENARIO-COLLISION'
+      ? 'Scenario overlaps a bill day'
+      : undefined)
+  const [title, explanation] = calendarTitle
+    ? [calendarTitle, finding.message]
+    : (copy[finding.code] ?? [
+        'Saved content needs review',
+        'Review the affected content. If the issue is unclear, ask the project maintainer to inspect the publication diagnostics.',
+      ])
   const records = finding.affected.length
     ? finding.affected.flatMap((record) =>
         record.a_id && record.b_id

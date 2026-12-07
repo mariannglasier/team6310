@@ -4,6 +4,7 @@ export const numericalDestinations = Object.freeze({
   scenario_edition_prices: ["clothing_cost"],
   persona_expenses: ["amount", "late_fee_amount"],
   choices: ["balance_change", "upfront_cost"],
+  popup_events: ["balance_change"],
 });
 
 // Identity and ownership come from the authorized association inventory, never

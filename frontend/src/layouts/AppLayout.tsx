@@ -11,7 +11,7 @@ export function AppLayout() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const { prepareHomeNavigation } = useSetup()
-  const [homeError, setHomeError] = useState('')
+  const [menuOpen, setMenuOpen] = useState(false)
   const [homePending, setHomePending] = useState(false)
   const homeBusy = useRef(false)
   async function goHome(event: MouseEvent<HTMLAnchorElement>) {
@@ -28,15 +28,12 @@ export function AppLayout() {
     if (homeBusy.current) return
     homeBusy.current = true
     setHomePending(true)
-    setHomeError('')
     try {
       await prepareHomeNavigation()
-      navigate(paths.home)
     } catch {
-      setHomeError(
-        'Unable to return home while checking saved progress. Try the CAC logo again.',
-      )
+      // Preserve the selected run when its status cannot be verified.
     } finally {
+      navigate(paths.home)
       homeBusy.current = false
       setHomePending(false)
     }
@@ -85,25 +82,43 @@ export function AppLayout() {
               alt="Community Assistance Center"
             />
           </Link>
-          <Navigation
-            label="Main navigation"
-            items={[
-              {
-                to: externalLinks.learn,
-                label: 'Learn About CAC',
-                external: true,
-              },
-              { to: paths.data, label: 'Explore Data' },
-              { to: externalLinks.donate, label: 'Donate', external: true },
-            ]}
-          />
+          <button
+            className="site-menu-toggle"
+            type="button"
+            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+            aria-expanded={menuOpen}
+            aria-controls="site-menu"
+            onClick={() => setMenuOpen(!menuOpen)}
+          >
+            ☰
+          </button>
+          <div
+            id="site-menu"
+            className={menuOpen ? 'site-menu is-open' : 'site-menu'}
+            onClick={(event) => {
+              if (event.target instanceof Element && event.target.closest('a'))
+                setMenuOpen(false)
+            }}
+          >
+            <Navigation
+              label="Main navigation"
+              items={[
+                {
+                  to: externalLinks.learn,
+                  label: 'Learn About CAC',
+                  external: true,
+                },
+                { to: paths.data, label: 'Explore Data' },
+                { to: externalLinks.donate, label: 'Donate', external: true },
+              ]}
+            />
+          </div>
         </header>
         <main
           id="main-content"
           tabIndex={-1}
           className={isStage ? 'stage' : undefined}
         >
-          {homeError && <p role="alert">{homeError}</p>}
           {isStage && !isGameplay ? (
             <div className="stage__panel">
               <Outlet />
@@ -142,6 +157,11 @@ export function AppLayout() {
           <div className="landing-footer__resources">
             <Link to={paths.privacy}>Privacy</Link>
             <Link to={paths.sources}>Sources</Link>
+            {isLanding && (
+              <small>
+                <Link to={paths.adminLogin}>Admin login</Link>
+              </small>
+            )}
           </div>
         </section>
         <p className="landing-footer__tax">Tax ID #: 58-1825565</p>

@@ -2,10 +2,8 @@
 export const landingContent = {
   eyebrow: 'The CAC Poverty Simulation',
   headline: 'Financial hardship can happen to anyone. How would you respond?',
-  introduction:
-    'Explore the decisions households face in Sandy Springs and Dunwoody. Learn the Community Assistance Center’s role in helping neighbors thrive.',
   context:
-    'Accept the challenge to step into a fictional household’s shoes. Balance competing needs for 30 days and reflect on choices shaped by limited resources.',
+    'Explore the decisions households face in Sandy Springs and Dunwoody. Learn the Community Assistance Center’s role in helping neighbors thrive.',
   steps: [
     {
       icon: 'house',

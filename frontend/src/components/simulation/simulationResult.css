@@ -61,9 +61,40 @@
   padding-block-end: 1.25rem;
 }
 
-.simulation-result__outcome strong {
-  display: block;
-  font-size: 1.75rem;
+.simulation-result__finances {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 1rem;
+  margin: 0 0 1.25rem;
+}
+
+.simulation-result__finances > div {
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border: 1px solid var(--divider);
+  border-radius: 0.875rem;
+  background: var(--result-finance-surface, var(--accent-surface));
+}
+
+.simulation-result__finances dt {
+  font-size: clamp(1.15rem, 2.2vw, 1.45rem);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.simulation-result__amount {
+  margin: 0.4rem 0 0;
+  font-size: clamp(1.85rem, 4vw, 2.6rem);
+  font-weight: 700;
+  line-height: 1.12;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.simulation-result__finance-note {
+  margin: 0.65rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  line-height: 1.45;
 }
 
 .simulation-result__note,

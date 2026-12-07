@@ -32,3 +32,34 @@ export async function loadResultComparisons(
     })),
   }))
 }
+
+export async function loadResultHistory(
+  id: string,
+  group: boolean,
+): Promise<{ averageBalance: number | null; comparisons: ResultComparison[] }> {
+  const client = await getSupabaseClient()
+  const { data, error } = await client.rpc('get_result_history', {
+    p_id: id,
+    p_group: group,
+  })
+  if (error) throw error
+  const averageBalance =
+    data.averageBalance == null ? null : Number(data.averageBalance)
+  if (
+    (averageBalance !== null && !Number.isFinite(averageBalance)) ||
+    !Array.isArray(data.comparisons)
+  )
+    throw new Error('Invalid result history')
+  return {
+    averageBalance,
+    comparisons: (data.comparisons as ResultComparison[]).map((row) => ({
+      ...row,
+      question: gameplayText(row.question),
+      answer: gameplayText(row.answer),
+      options: row.options.map((option) => ({
+        ...option,
+        label: gameplayText(option.label),
+      })),
+    })),
+  }
+}

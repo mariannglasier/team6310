@@ -3,6 +3,7 @@ import {
   DetailList,
   EmptyState,
 } from '../../../components/admin/AdminBits'
+import { billScheduleLabel } from './personaExpenses'
 import { MISSING, money, plural, yesNo } from '../../../components/admin/format'
 import type {
   AdminJob,
@@ -14,11 +15,13 @@ import type {
 export function PersonasPanel({
   personas,
   expenses,
+  billDays,
   scenarios,
   jobs,
 }: {
   personas: readonly AdminPersona[]
   expenses: readonly AdminPersonaExpense[]
+  billDays: readonly number[]
   scenarios: readonly AdminScenario[]
   jobs: readonly AdminJob[]
 }) {
@@ -92,7 +95,8 @@ export function PersonasPanel({
                 },
               ]}
             />
-            <h4>Scheduled expenses</h4>
+            <h4>{billDays.length ? 'Expenses' : 'Scheduled expenses'}</h4>
+            {billDays.length > 0 && <p>Bill days {billDays.join(', ')}</p>}
             {own.length === 0 ? (
               <p className="admin-muted">
                 No scheduled expenses are stored for this persona.
@@ -104,8 +108,14 @@ export function PersonasPanel({
                     <tr>
                       <th scope="col">Expense</th>
                       <th scope="col">Amount</th>
-                      <th scope="col">First due</th>
-                      <th scope="col">Repeats</th>
+                      {billDays.length ? (
+                        <th scope="col">Schedule</th>
+                      ) : (
+                        <>
+                          <th scope="col">First due</th>
+                          <th scope="col">Repeats</th>
+                        </>
+                      )}
                       <th scope="col">Late fee</th>
                     </tr>
                   </thead>
@@ -114,16 +124,22 @@ export function PersonasPanel({
                       <tr key={expense.id}>
                         <th scope="row">{expense.name}</th>
                         <td>{money(expense.amount)}</td>
-                        <td>
-                          {expense.firstDueDay === null
-                            ? MISSING
-                            : `Day ${expense.firstDueDay}`}
-                        </td>
-                        <td>
-                          {expense.repeatIntervalDays
-                            ? `Every ${plural(expense.repeatIntervalDays, 'day')}`
-                            : 'One time'}
-                        </td>
+                        {billDays.length ? (
+                          <td>{billScheduleLabel(expense.scheduledBillDay)}</td>
+                        ) : (
+                          <>
+                            <td>
+                              {expense.firstDueDay === null
+                                ? MISSING
+                                : `Day ${expense.firstDueDay}`}
+                            </td>
+                            <td>
+                              {expense.repeatIntervalDays
+                                ? `Every ${plural(expense.repeatIntervalDays, 'day')}`
+                                : 'One time'}
+                            </td>
+                          </>
+                        )}
                         <td>{money(expense.lateFee)}</td>
                       </tr>
                     ))}

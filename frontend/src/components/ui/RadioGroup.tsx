@@ -1,10 +1,12 @@
-import { useId, type ReactNode } from 'react'
+import { useId, type CSSProperties, type ReactNode } from 'react'
 import './ui.css'
 
 interface Option {
   value: string
   label: string
   description?: ReactNode
+  className?: string
+  style?: CSSProperties
   disabled?: boolean
   ariaLabel?: string
 }
@@ -50,7 +52,8 @@ export function RadioGroup({
             aria-invalid={error ? true : undefined}
             onClick={() => onChange(option.value)}
             key={option.value}
-            className={`ui-radio-card${value === option.value ? ' is-selected' : ''}`}
+            style={option.style}
+            className={`ui-radio-card${value === option.value ? ' is-selected' : ''} ${option.className ?? ''}`}
           >
             <span>
               <strong>{option.label}</strong>

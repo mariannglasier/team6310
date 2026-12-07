@@ -16,6 +16,10 @@ import {
   type CmsPopupEvent,
   type CmsPopupFields,
 } from '../../../services/cms'
+import {
+  NumericalAmountField,
+  type NumericalControls,
+} from './NumericalUpdates'
 
 const defaults: CmsPopupFields = {
   cause_choice_id: null,
@@ -36,6 +40,7 @@ export function PopupEventEditor({
   perform,
   onDirtyChange,
   onSaved,
+  numerical,
 }: {
   content: CmsContent
   busy: boolean
@@ -43,6 +48,7 @@ export function PopupEventEditor({
   perform: (action: () => Promise<void>) => Promise<void>
   onDirtyChange: (dirty: boolean) => void
   onSaved: (content: CmsContent) => Promise<void>
+  numerical?: NumericalControls
 }) {
   const [eventId, setEventId] = useState<string | null>(null)
   const [fields, setFields] = useState<CmsPopupFields | null>(null)
@@ -336,7 +342,14 @@ export function PopupEventEditor({
                   }
                 />
               )}
-              <TextField
+              <NumericalAmountField
+                key={eventId ?? 'new-popup'}
+                controls={numerical}
+                row={eventId}
+                destination={{
+                  table: 'popup_events',
+                  column: 'balance_change',
+                }}
                 label="Balance change (USD)"
                 type="number"
                 step="0.01"

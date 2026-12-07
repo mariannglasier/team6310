@@ -15,7 +15,7 @@ const migration = readFileSync(
     "../../supabase/migrations/20261126204049_numerical_staff_management.sql",
   ),
   "utf8",
-);
+).replaceAll("\r\n", "\n");
 
 test("every generated staff calculation maps to the worker and an independent destination", () => {
   const block = migration

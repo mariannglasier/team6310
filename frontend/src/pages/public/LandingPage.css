@@ -46,7 +46,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 0.75rem;
-  margin-block: 1.75rem 1rem;
+  margin-block: 1.75rem 0;
 }
 .landing-actions .ui-button {
   min-height: 52px;
@@ -171,5 +171,6 @@
   font-size: 0.9375rem;
   text-underline-offset: 0.25em;
 }
-@media (max-width: 37.5rem) {
+.landing-host-action {
+  margin-top: 0.25rem;
 }

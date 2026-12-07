@@ -10,7 +10,37 @@ Individual cash is stored in `playthroughs.current_balance` and group cash in `g
 
 The hosted schema changes are recorded in [CAC financial assistance](../supabase/migrations/20261206131345_cac_financial_assistance.sql) and [group CAC setup](../supabase/migrations/20261206131528_initialize_group_cac_assistance_at_setup.sql). The [group payment regression](../supabase/tests/group-cac-financial-assistance.sql) runs against published test content and rolls back its fixtures.
 
-## Configured schedule for new individual runs
+## Edition bill calendars
+
+In a new CMS draft, open **Edition settings** and save six distinct days from
+Day 1 through Day 30. All households in the edition share those dates. In
+**Personas**, assign each expense to one of the reserved dates or leave it as
+**Random draw**. Each bill definition can appear once. Review copied recurring
+expenses and author separate definitions for additional installments that
+should be eligible for a slot. **Scenarios** displays the schedule from the
+expense linked to each bill recap.
+
+Publication Review shows each household’s scheduled bills, open slots and
+random pool. The server blocks publication for insufficient bills, ordinary
+scenarios on reserved days, or missing group questions on non-bill days. To
+remove a date with scheduled bills, reassign those expenses before changing
+the date.
+
+Individual run creation and group household setup use the same draw and save
+the result in their existing occurrence records. Group setup places ordinary
+scheduled scenarios on their authored days and fills the remaining days from
+its scenario deck. This also applies to editions that use recurring bill due dates.
+The scheduled tax card uses its authored day in either calendar format. Cloning
+and automatic numerical refresh carry the calendar
+and assignments forward. The feature takes effect for new games when staff
+publish the configured draft.
+
+The [migration](../supabase/migrations/20261207100000_edition_bill_calendar.sql)
+adds the edition calendar and composite foreign key. Run `npm run test:bill-calendar`
+from `supabase/tests` for isolated PostgreSQL checks of staff publication, edition
+copying, automatic refresh and saved setup schedules.
+
+## Configured schedule for editions without a bill calendar
 
 New individual runs receive every configured bill occurrence through Day 30.
 This supersedes the November 17 six-bill cap. CMS Review uses the same schedule
