@@ -17,7 +17,7 @@ from render_numerical_maintenance import fold, COPY_FILE, MAINTENANCE_FILE
 ROOT = Path(__file__).resolve().parents[1]
 TARGET = ROOT / 'docs/sql/install_cms_on_existing_database.sql'
 REFERENCE = ROOT / 'docs/sql/cms_hosted_reference_20261125.json'
-MIGRATIONS = sorted((ROOT / 'supabase/migrations').glob('*cms*.sql'))
+MIGRATION_DIR = ROOT / 'supabase/migrations'
 ROUTING_FIX = ROOT / 'docs/sql/fix_individual_cms_publication_routing.sql'
 HOSTED_PUBLISHER = ROOT / 'docs/sql/hosted_publisher_reference_20261125.json'
 
@@ -49,19 +49,26 @@ def reference_json(reference):
 
 
 def build():
-    if len(MIGRATIONS) != 13:
-        raise ValueError('Review the source inventory: expected exactly 13 original CMS files')
     reference = json.loads(REFERENCE.read_text())
+    reviewed_sources = reference['cms_source_sha256']
+    if len(reviewed_sources) != 13:
+        raise ValueError('Review the source inventory: expected exactly 13 original CMS files')
+    # This artifact folds a fixed set of reviewed migrations. Later CMS
+    # migrations are installed separately and do not change its inputs.
+    migrations = [MIGRATION_DIR / name for name in sorted(reviewed_sources)]
+    missing_sources = [path.name for path in migrations if not path.is_file()]
+    if missing_sources:
+        raise ValueError('Reviewed CMS reference migrations are missing: ' + ', '.join(missing_sources))
     hosted_publisher = json.loads(HOSTED_PUBLISHER.read_text())
     if hashlib.md5(hosted_publisher['definition'].encode()).hexdigest() != hosted_publisher['definition_hash']:
         raise ValueError('Captured hosted publisher evidence changed')
-    actual_sources = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in MIGRATIONS}
-    if actual_sources != reference['cms_source_sha256']:
+    actual_sources = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in migrations}
+    if actual_sources != reviewed_sources:
         raise ValueError('Original CMS reference migrations changed; review before rendering')
     functions = {}
     tables = []
     origins = {}
-    for path in MIGRATIONS:
+    for path in migrations:
         for statement in sqlparse.split(path.read_text()):
             statement = strip_leading_comments(statement)
             match = re.match(r'CREATE (?:OR REPLACE )?FUNCTION ([\w.]+)', statement, re.I)
@@ -195,7 +202,7 @@ END $$;'''
     canonical_new=hosted_publisher['definition'][:old_body.start(1)]+body(replacement)+hosted_publisher['definition'][old_body.end(1):]
     publisher_hash=hashlib.md5(canonical_new.encode()).hexdigest()
 
-    inventory = '\n'.join('-- '+name+' SHA256 '+hashlib.sha256((ROOT/'supabase/migrations'/name).read_bytes()).hexdigest() for name in (COPY_FILE,MAINTENANCE_FILE))+'\n'+'-- Routing correction SHA256 ' + hashlib.sha256(ROUTING_FIX.read_bytes()).hexdigest() + '\n' + '\n'.join('-- ' + p.name + ' SHA256 ' + hashlib.sha256(p.read_bytes()).hexdigest() for p in MIGRATIONS)
+    inventory = '\n'.join('-- '+name+' SHA256 '+hashlib.sha256((ROOT/'supabase/migrations'/name).read_bytes()).hexdigest() for name in (COPY_FILE,MAINTENANCE_FILE))+'\n'+'-- Routing correction SHA256 ' + hashlib.sha256(ROUTING_FIX.read_bytes()).hexdigest() + '\n' + '\n'.join('-- ' + p.name + ' SHA256 ' + actual_sources[p.name] for p in migrations)
     header = '''-- CAC CMS forward-installation candidate, revision cms-hosted-install-v1.
 -- STATUS: BLOCKED. The publisher compatibility gate below intentionally raises
 -- before ANY installation DDL. Do not delete/bypass it to install this candidate.
