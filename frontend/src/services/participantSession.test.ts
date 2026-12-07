@@ -5,6 +5,7 @@ const { auth, getSupabaseClient } = vi.hoisted(() => ({
   auth: {
     getSession: vi.fn(),
     getUser: vi.fn(),
+    signOut: vi.fn(),
     signInAnonymously: vi.fn(),
   },
   getSupabaseClient: vi.fn(),
@@ -66,6 +67,21 @@ it('allows retry after an anonymous sign-in failure without exposing raw errors'
   })
   await expect(ensureParticipantSession()).rejects.toThrow('Unable to prepare')
   await expect(ensureParticipantSession()).resolves.toBeUndefined()
+})
+
+it('replaces a deleted anonymous session after local sign-out', async () => {
+  auth.getSession.mockResolvedValue({
+    data: { session: { user: { is_anonymous: true } } },
+    error: null,
+  })
+  auth.getUser.mockResolvedValue({
+    data: { user: null },
+    error: { code: 'user_not_found' },
+  })
+  auth.signOut.mockResolvedValue({ error: null })
+  await ensureParticipantSession()
+  expect(auth.signOut).toHaveBeenCalledExactlyOnceWith({ scope: 'local' })
+  expect(auth.signInAnonymously).toHaveBeenCalledOnce()
 })
 
 it('rejects a missing session or unexpected non-anonymous sign-in response', async () => {
