@@ -1,5 +1,7 @@
+import { ScenarioImageField } from './ScenarioImageField'
+import { uploadScenarioImage } from '../../../services/scenarioImages'
 import { NumericalUpdates, type NumericalControls } from './NumericalUpdates'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ScenarioFactsEditor } from './ScenarioFactsEditor'
 import { ChoiceEditor } from './ChoiceEditor'
 import { PersonaEditor } from './PersonaEditor'
@@ -51,6 +53,8 @@ export function ScenarioWorkspace({
   const [publicationPending, setPublicationPending] = useState(false)
   const [published, setPublished] = useState<CmsPublishedEdition[]>([])
   const [publicationHistoryError, setPublicationHistoryError] = useState('')
+  const [imageFile, setImageFile] = useState<File>()
+  const uploadedImage = useRef<{ file: File; path: string }>(undefined)
   const [section, setSection] = useState('scenarios')
   const [calendarDirty, setCalendarDirty] = useState(false)
   const [focusExpense, setFocusExpense] = useState<string>()
@@ -122,7 +126,8 @@ export function ScenarioWorkspace({
     return ['Bill recap', expense.name, schedule].join(' · ')
   }
   const dirty =
-    (editing && JSON.stringify(input) !== baseline) ||
+    (editing &&
+      (imageFile !== undefined || JSON.stringify(input) !== baseline)) ||
     calendarDirty ||
     personaDirty ||
     jobDirty ||
@@ -231,6 +236,8 @@ export function ScenarioWorkspace({
       persona_intent: scenario?.persona_intent ?? null,
     }
     setSelected(scenario)
+    setImageFile(undefined)
+    uploadedImage.current = undefined
     setInput(next)
     setBaseline(JSON.stringify(next))
     setEditing(true)
@@ -359,11 +366,24 @@ export function ScenarioWorkspace({
             if (readOnlyBill || (linkedExpenses.length > 0 && personaDirty))
               return
             void perform(async () => {
+              let savedInput = input
+              if (imageFile) {
+                if (uploadedImage.current?.file !== imageFile) {
+                  uploadedImage.current = {
+                    file: imageFile,
+                    path: await uploadScenarioImage(imageFile),
+                  }
+                }
+                savedInput = {
+                  ...input,
+                  image_path: uploadedImage.current.path,
+                }
+              }
               const payload = JSON.stringify([
                 content.workspace.version_id,
                 content.workspace.revision,
                 selected?.scenario_id,
-                input,
+                savedInput,
               ])
               const request =
                 saveRequest?.payload === payload
@@ -375,7 +395,7 @@ export function ScenarioWorkspace({
                 content.workspace.revision,
                 request,
                 selected?.scenario_id ?? null,
-                input,
+                savedInput,
               )
               const loaded = await readCmsDraft(
                 content.workspace.version_id,
@@ -559,6 +579,24 @@ export function ScenarioWorkspace({
                   description: e.target.value,
                 })
               }
+            />
+            <ScenarioImageField
+              key={selected?.scenario_id ?? 'new-scenario'}
+              path={
+                input.image_path === undefined
+                  ? selected?.image_path
+                  : input.image_path
+              }
+              file={imageFile}
+              onChange={setImageFile}
+              onRemove={() => {
+                setImageFile(undefined)
+                uploadedImage.current = undefined
+                setInput({
+                  ...input,
+                  image_path: selected?.image_path ? null : undefined,
+                })
+              }}
             />
             <ScenarioFactsEditor
               version={content.workspace.version_id}
@@ -941,7 +979,11 @@ export function ScenarioWorkspace({
                         )
                         if (recap) {
                           setFocusExpense(expenseId)
-                          if (editing && JSON.stringify(input) !== baseline)
+                          if (
+                            editing &&
+                            (imageFile !== undefined ||
+                              JSON.stringify(input) !== baseline)
+                          )
                             setLeave(() => () => edit(recap))
                           else edit(recap)
                         }

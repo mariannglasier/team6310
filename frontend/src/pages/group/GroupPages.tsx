@@ -343,7 +343,7 @@ function GroupEmploymentRound({
   onJobVote?: (jobId: string) => void
   onEmploymentVote?: (optionId: string) => void
 }) {
-  const interviewDescription = useInterviewDescription(
+  const interview = useInterviewDescription(
     session.roundType === 'clothing' &&
       session.employmentStage !== 'interview-result'
       ? session.versionId
@@ -395,8 +395,9 @@ function GroupEmploymentRound({
         <DecisionRecap
           headingId="page-heading"
           title="What will the household wear?"
+          imageSource={interview.imageSource}
           description={
-            interviewDescription ??
+            interview.description ??
             (job
               ? `Your household has an interview for the ${job} job today. Vote for an outfit.`
               : 'Your household has an interview today. Vote for an outfit.')
@@ -497,6 +498,10 @@ function GroupScenarioRound({
       <DecisionRecap
         headingId="page-heading"
         title={question.title}
+        imageSource={{
+          scenarioId: question.scenarioId,
+          versionId: session.versionId,
+        }}
         description={scenarioDescription(
           question.description,
           session.cacSupportEnabled === true,
@@ -679,7 +684,25 @@ function GroupScenarioShell({
           </section>
         </aside>
         <div className="finance-main stage__panel">
-          <div className="finance-content">{children}</div>
+          <div className="finance-content">
+            <div
+              className="scenario-enter"
+              key={[
+                session.currentDay,
+                session.currentScenarioId,
+                session.roundType,
+                session.roundState,
+                session.employmentStage,
+                session.employmentAttempt,
+                session.billVoteRound,
+                session.activeBill?.billId,
+                session.scenarioReceipt?.choiceId,
+                session.popup?.id,
+              ].join(':')}
+            >
+              {children}
+            </div>
+          </div>
         </div>
         <aside className="finance-right" aria-label="Group session details">
           <section>

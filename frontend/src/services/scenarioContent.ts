@@ -84,12 +84,12 @@ export async function loadInterviewDescription(
   versionId: string,
   personaId: string,
   followUp: boolean,
-): Promise<string | null> {
+): Promise<{ scenarioId: string; description: string | null } | null> {
   const client = await getSupabaseClient()
   const { data, error } = await client
     .from('scenarios')
     .select(
-      'description,scenario_library_metadata!inner(library_key,version_id,enabled)',
+      'scenario_id,description,scenario_library_metadata!inner(library_key,version_id,enabled)',
     )
     .eq('version_id', versionId)
     .eq('persona_intent', personaId)
@@ -98,7 +98,10 @@ export async function loadInterviewDescription(
     .eq('scenario_library_metadata.enabled', true)
     .maybeSingle()
   if (error) throw error
-  return typeof data?.description === 'string'
-    ? data.description.trim() || null
+  return data
+    ? {
+        scenarioId: data.scenario_id,
+        description: data.description?.trim() || null,
+      }
     : null
 }

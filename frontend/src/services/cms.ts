@@ -48,6 +48,7 @@ export interface CmsChoice {
   next_scenario_id: string | null
 }
 export interface CmsScenario {
+  image_path?: string | null
   default_day?: number | null
   scenario_id: string
   title: string
@@ -252,6 +253,7 @@ export type ScenarioInput = Pick<
   CmsScenario,
   'title' | 'description' | 'category_id' | 'persona_intent'
 > & {
+  image_path?: string | null
   schedule_type?: string
   default_day?: number | null
   facts?: CmsFact[]
@@ -549,8 +551,13 @@ export const saveCmsScenario = (
       'Scenario facts are missing. Reload the draft before saving; no changes were sent.',
     )
   return rpc<{ scenario_id: string; revision: number }>(
-    'cms_save_scenario_content',
+    input.image_path === undefined
+      ? 'cms_save_scenario_content'
+      : 'cms_save_scenario_with_image',
     {
+      ...(input.image_path === undefined
+        ? {}
+        : { p_image_path: input.image_path }),
       p_schedule: input.schedule_type ?? 'non_scheduled',
       p_day: input.default_day ?? null,
       p_choices: input.choices ?? [],

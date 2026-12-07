@@ -17,10 +17,12 @@ import hostedDocument from '../../services/fixtures/hostedEmploymentDocument.jso
 
 vi.mock('../../services/scenarioContent', () => ({
   loadInterviewDescription: vi.fn(
-    async (_version, _persona, followUp: boolean) =>
-      followUp
+    async (_version, _persona, followUp: boolean) => ({
+      scenarioId: followUp ? 'follow-up' : 'first',
+      description: followUp
         ? 'Published follow-up interview description.'
         : 'Published first interview description.',
+    }),
   ),
 }))
 

@@ -105,6 +105,8 @@ In individual and group play, an unaffordable scenario choice or professional cl
 
 ## 7. Simulation decision screen
 
+Scenarios can have an optional CMS image. Staff can upload, replace, or clear a PNG, JPEG, or WebP image up to 5 MB when editing a draft. The published edition controls which image players see. On choice screens with an image, the left third contains a rounded 4:3 frame with a centered crop, and the title and description are centered in the right two thirds. Choice screens without an image use the existing layout.
+
 Between scenario, recap and day screens, use a brief 260 ms fade-in with an 8 px upward entrance. Animate only the main scenario content; keep the timeline and financial sidebars stable. Honor reduced-motion preferences. Omit the visible “Saving your decision” message; keep controls disabled and expose `aria-busy` while protected submissions are pending. Animate the next screen only when its committed state is available, without adding a delay to financial operations.
 
 Keep unchanged scenario and bill panels mounted while same-day financial snapshots synchronize. Show the scenario description before a choice is committed. On the recap, show the outcome in regular-weight text while the decision facts load independently. Resolve a new day's mutually exclusive scenario or scheduled-bill content from saved progress and bill occurrences; show loading feedback while unresolved, including during automatic income acknowledgement, rather than briefly displaying a generic scenario placeholder. Financial synchronization and existing submission, payment, and advancement protections still govern when controls become available.

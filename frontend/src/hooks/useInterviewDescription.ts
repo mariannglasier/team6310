@@ -12,17 +12,17 @@ export function useInterviewDescription(
     versionId && personaId ? [versionId, personaId, followUp].join(':') : null
   const [saved, setSaved] = useState<{
     key: string
-    description: string | null
+    content: Awaited<ReturnType<typeof loadInterviewDescription>>
   }>()
   useEffect(() => {
     if (!key || !versionId || !personaId) return
     let active = true
     void loadInterviewDescription(versionId, personaId, followUp).then(
-      (description) => {
-        if (active) setSaved({ key, description })
+      (content) => {
+        if (active) setSaved({ key, content })
       },
       () => {
-        if (active) setSaved({ key, description: null })
+        if (active) setSaved({ key, content: null })
       },
     )
     return () => {
@@ -30,7 +30,14 @@ export function useInterviewDescription(
     }
   }, [key, versionId, personaId, followUp])
 
-  return saved?.key === key && saved.description
-    ? scenarioProse(scenarioDescription(saved.description, supportEnabled))
-    : undefined
+  const content = saved?.key === key ? saved?.content : null
+  return {
+    description: content?.description
+      ? scenarioProse(scenarioDescription(content.description, supportEnabled))
+      : undefined,
+    imageSource:
+      content && versionId
+        ? { scenarioId: content.scenarioId, versionId }
+        : undefined,
+  }
 }

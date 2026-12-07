@@ -1,3 +1,4 @@
+import { ScenarioLoading } from './ScenarioLoading'
 import { useEffect, useRef, useState } from 'react'
 import { loadScenario } from '../../services/scenarioContent'
 import {
@@ -111,22 +112,25 @@ export function ScenarioPanel({
     }
   }
   return (
-    <section className="employment-game" aria-label="Ordinary scenario">
+    <section className="scenario-panel" aria-label="Ordinary scenario">
       {error && <p role="alert">{error}</p>}
       {uncertain && (
         <Button disabled={pending} onClick={() => void reconcile()}>
           Reload saved decision
         </Button>
       )}
-      {!scenario && !error && (
-        <p className="scenario-loading" role="status">
-          Loading…
-        </p>
-      )}
+      {!scenario && !error && <ScenarioLoading />}
       {scenario && (
-        <>
+        <div
+          className="scenario-enter"
+          key={saved?.decision ? 'recap' : 'choice'}
+        >
           <DecisionRecap
             title={scenario.title}
+            imageSource={{
+              scenarioId: scenario.id,
+              versionId: scenario.versionId,
+            }}
             description={scenarioDescription(
               scenario.description,
               run.supportEnabled === true,
@@ -204,7 +208,7 @@ export function ScenarioPanel({
               </div>
             </>
           )}
-        </>
+        </div>
       )}
     </section>
   )

@@ -1,3 +1,4 @@
+import { ScenarioLoading } from '../../components/simulation/ScenarioLoading'
 import { ConsequenceDialog } from '../../components/simulation/ConsequenceDialog'
 import { ConsequenceScenario } from '../../components/simulation/ConsequenceScenario'
 import { JobSearchIntro } from '../../components/simulation/JobSearchIntro'
@@ -221,19 +222,10 @@ export function EmploymentPanel({
       >
         {popup && snapshot ? (
           <ConsequenceScenario run={snapshot.run} popupId={popup.id} />
-        ) : state?.stage === 'income' ? (
-          <p className="scenario-loading" role="status">
-            Loading…
-          </p>
-        ) : state?.stage === 'day' &&
-          (!dayContentReady || (dueToday && !onBillAction)) ? (
-          <p className="scenario-loading" role="status">
-            Loading…
-          </p>
-        ) : skipInterviewDay ? (
-          <p className="sr-only" role="status">
-            Opening Day {state.day + 1}…
-          </p>
+        ) : automatic ||
+          (state?.stage === 'day' &&
+            (!dayContentReady || (dueToday && !onBillAction))) ? (
+          <ScenarioLoading />
         ) : state?.stage === 'day' && bills && dueToday && onBillAction ? (
           <DueBillsPanel
             snapshot={bills}

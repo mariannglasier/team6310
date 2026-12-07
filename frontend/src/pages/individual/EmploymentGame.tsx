@@ -1,3 +1,5 @@
+import { ScenarioPicture } from '../../components/simulation/ScenarioPicture'
+import { ScenarioLoading } from '../../components/simulation/ScenarioLoading'
 import { useInterviewDescription } from '../../hooks/useInterviewDescription'
 import { EmploymentLetter } from '../../components/simulation/EmploymentLetter'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -51,7 +53,7 @@ export function EmploymentGame({
   runId?: string
   loading?: boolean
 }) {
-  const interviewDescription = useInterviewDescription(
+  const interview = useInterviewDescription(
     state.stage === 'interview' ? state.persona.versionId : null,
     state.persona.id,
     state.day === 3,
@@ -156,12 +158,15 @@ export function EmploymentGame({
           {state.stage === 'interview' && (
             <>
               <div className="decision-summary">
+                {interview.imageSource && (
+                  <ScenarioPicture {...interview.imageSource} />
+                )}
                 <div className="decision-summary__story">
                   <h2 id="page-heading" ref={heading} tabIndex={-1}>
                     {headings.interview}
                   </h2>
                   <p>
-                    {interviewDescription ??
+                    {interview.description ??
                       (target
                         ? `You have ${state.day === 3 ? 'a follow-up' : 'an'} interview for the ${target.title} job today. Choose what to wear.`
                         : 'Your interview is today. Choose what to wear.')}
@@ -230,9 +235,7 @@ export function EmploymentGame({
           )}
           {(state.stage === 'day' || state.stage === 'income') &&
             (loading || state.stage === 'income' || !allowPlaceholder ? (
-              <p className="scenario-loading" role="status">
-                Loading…
-              </p>
+              <ScenarioLoading />
             ) : (
               <div>
                 <p className="scenario-loading">No more decisions today.</p>

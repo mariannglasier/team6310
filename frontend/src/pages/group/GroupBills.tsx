@@ -1,3 +1,4 @@
+import { ScenarioPicture } from '../../components/simulation/ScenarioPicture'
 import {
   cacBillDescription,
   cacBillLabel,
@@ -97,14 +98,19 @@ export function GroupBillBallot({
   const exhausted = assistance != null && Number(assistance) === 0
   return (
     <>
-      <h1 id="page-heading">{bill.name}</h1>
-      {bill.description && (
-        <p>
-          {scenarioProse(
-            scenarioDescription(bill.description, assistance != null),
+      <div className="group-bill-prompt">
+        {bill.imagePath && <ScenarioPicture imagePath={bill.imagePath} />}
+        <div className="group-bill-prompt__story">
+          <h1 id="page-heading">{bill.name}</h1>
+          {bill.description && (
+            <p>
+              {scenarioProse(
+                scenarioDescription(bill.description, assistance != null),
+              )}
+            </p>
           )}
-        </p>
-      )}
+        </div>
+      </div>
       <p>
         Due Day {bill.dueDay} · {money(bill.total)} to pay in full
       </p>

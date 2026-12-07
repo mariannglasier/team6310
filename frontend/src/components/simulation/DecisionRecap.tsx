@@ -1,3 +1,4 @@
+import { ScenarioPicture } from './ScenarioPicture'
 import { scenarioProse } from '../../lib/gameplayText'
 import { formatUsd } from '../../lib/money'
 import { usdCents, type UsdCents } from '../../types/domain'
@@ -10,6 +11,8 @@ export function DecisionRecap({
   focusReceipt = true,
   group = false,
   description,
+  imageSource,
+  imagePath,
   day,
   receipt,
   outcome,
@@ -19,6 +22,8 @@ export function DecisionRecap({
   focusReceipt?: boolean
   group?: boolean
   description?: string
+  imagePath?: string | null
+  imageSource?: { scenarioId: string; versionId: string }
   day: number
   receipt?: {
     choice: string
@@ -48,6 +53,9 @@ export function DecisionRecap({
     <div
       className={`decision-summary${receipt ? ' decision-summary--saved' : ''}`}
     >
+      {!receipt && (imageSource || imagePath) && (
+        <ScenarioPicture {...imageSource} imagePath={imagePath} />
+      )}
       <div className="decision-summary__story">
         {receipt && (
           <p className="decision-summary__eyebrow">

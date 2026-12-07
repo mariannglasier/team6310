@@ -1115,9 +1115,10 @@ test.each(['voting', 'results', 'empty results'] as const)(
   async (stage) => {
     const voting = stage === 'voting'
     const hasVotes = stage === 'results'
-    vi.mocked(loadInterviewDescription).mockResolvedValue(
-      'Published group interview description.',
-    )
+    vi.mocked(loadInterviewDescription).mockResolvedValue({
+      scenarioId: 'interview',
+      description: 'Published group interview description.',
+    })
     vi.mocked(groupSessionService.restore).mockResolvedValue({
       ...session,
       participantCount: 4,

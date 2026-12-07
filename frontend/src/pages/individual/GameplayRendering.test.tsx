@@ -315,6 +315,8 @@ it('replaces the description with the result while committed finances and facts 
   show()
   const description = await screen.findByText(localScenario.description)
   const panel = screen.getByRole('region', { name: 'Ordinary scenario' })
+  const choices = description.closest('.scenario-enter')
+  expect(choices).not.toBeNull()
   expect(loadScenarioFacts).not.toHaveBeenCalled()
   await userEvent.click(
     screen.getByRole('button', { name: /Receive assistance/ }),
@@ -337,7 +339,9 @@ it('replaces the description with the result while committed finances and facts 
   )
   await waitFor(() => expect(loadScenarioFacts).toHaveBeenCalledOnce())
   expect(description).not.toBeInTheDocument()
-  expect(screen.getByText('Committed result.')).toBeVisible()
+  const result = screen.getByText('Committed result.')
+  expect(result).toBeVisible()
+  expect(result.closest('.scenario-enter')).not.toBe(choices)
   expect(screen.getByRole('region', { name: 'Ordinary scenario' })).toBe(panel)
   expect(screen.queryByText('Loading…')).toBeNull()
   expect(

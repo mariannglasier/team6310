@@ -93,6 +93,7 @@ export interface GroupScenarioReceipt {
   outcome: string | null
 }
 export interface GroupBill {
+  imagePath?: string | null
   description?: string | null
   billId: string
   name: string

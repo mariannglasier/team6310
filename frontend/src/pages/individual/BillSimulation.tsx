@@ -1,3 +1,4 @@
+import { ScenarioLoading } from '../../components/simulation/ScenarioLoading'
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import type { LoadedPlaythrough } from '../../types/playthrough'
@@ -292,11 +293,14 @@ export function BillSimulation({
           </Button>
         )}
         {!saved ? (
-          <p role="status">
-            {loading
-              ? 'Loading your bills and progress…'
-              : 'Your saved bills could not be loaded. Use Reload saved bills to retry.'}
-          </p>
+          loading ? (
+            <ScenarioLoading message="Loading your bills and progress…" />
+          ) : (
+            <p role="status">
+              Your saved bills could not be loaded. Use Reload saved bills to
+              retry.
+            </p>
+          )
         ) : saved.employment.beforeEmploymentEnded ? (
           <section className="employment-game" aria-label="Simulation results">
             <h2 tabIndex={-1} ref={focusResult}>
