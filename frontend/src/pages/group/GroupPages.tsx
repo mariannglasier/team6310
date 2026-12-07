@@ -1,3 +1,4 @@
+import { useInterviewDescription } from '../../hooks/useInterviewDescription'
 import { SignedInParticipantError } from '../../services/participantSession'
 import { EmploymentLetter } from '../../components/simulation/EmploymentLetter'
 import { ConsequenceDialog } from '../../components/simulation/ConsequenceDialog'
@@ -342,6 +343,15 @@ function GroupEmploymentRound({
   onJobVote?: (jobId: string) => void
   onEmploymentVote?: (optionId: string) => void
 }) {
+  const interviewDescription = useInterviewDescription(
+    session.roundType === 'clothing' &&
+      session.employmentStage !== 'interview-result'
+      ? session.versionId
+      : null,
+    session.sharedHouseholdId,
+    session.employmentAttempt === 2,
+    session.cacSupportEnabled,
+  )
   const winningJob = session.jobs?.find(
     (job) => job.jobId === session.winningJobId,
   )
@@ -386,9 +396,10 @@ function GroupEmploymentRound({
           headingId="page-heading"
           title="What will the household wear?"
           description={
-            job
+            interviewDescription ??
+            (job
               ? `Your household has an interview for the ${job} job today. Vote for an outfit.`
-              : 'Your household has an interview today. Vote for an outfit.'
+              : 'Your household has an interview today. Vote for an outfit.')
           }
           day={session.currentDay}
         />

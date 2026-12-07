@@ -1,3 +1,4 @@
+import { useInterviewDescription } from '../../hooks/useInterviewDescription'
 import { EmploymentLetter } from '../../components/simulation/EmploymentLetter'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { RadioGroup } from '../../components/ui/RadioGroup'
@@ -50,6 +51,12 @@ export function EmploymentGame({
   runId?: string
   loading?: boolean
 }) {
+  const interviewDescription = useInterviewDescription(
+    state.stage === 'interview' ? state.persona.versionId : null,
+    state.persona.id,
+    state.day === 3,
+    state.support,
+  )
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     heading.current?.focus({ preventScroll: true })
@@ -154,9 +161,10 @@ export function EmploymentGame({
                     {headings.interview}
                   </h2>
                   <p>
-                    {target
-                      ? `You have ${state.day === 3 ? 'a follow-up' : 'an'} interview for the ${target.title} job today. Choose what to wear.`
-                      : 'Your interview is today. Choose what to wear.'}
+                    {interviewDescription ??
+                      (target
+                        ? `You have ${state.day === 3 ? 'a follow-up' : 'an'} interview for the ${target.title} job today. Choose what to wear.`
+                        : 'Your interview is today. Choose what to wear.')}
                   </p>
                 </div>
               </div>

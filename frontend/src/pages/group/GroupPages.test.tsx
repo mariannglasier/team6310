@@ -1,3 +1,4 @@
+import { loadInterviewDescription } from '../../services/scenarioContent'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
@@ -12,6 +13,9 @@ import { SignedInParticipantError } from '../../services/participantSession'
 import { loadScenarioFacts } from '../../services/scenarioFacts'
 vi.mock('../../services/resultComparisons', () => ({
   loadResultHistory: vi.fn(),
+}))
+vi.mock('../../services/scenarioContent', () => ({
+  loadInterviewDescription: vi.fn(),
 }))
 vi.mock('../../services/scenarioFacts', () => ({ loadScenarioFacts: vi.fn() }))
 vi.mock('../../services/groupSessionService', () => ({
@@ -1111,11 +1115,16 @@ test.each(['voting', 'results', 'empty results'] as const)(
   async (stage) => {
     const voting = stage === 'voting'
     const hasVotes = stage === 'results'
+    vi.mocked(loadInterviewDescription).mockResolvedValue(
+      'Published group interview description.',
+    )
     vi.mocked(groupSessionService.restore).mockResolvedValue({
       ...session,
       participantCount: 4,
       voteCount: hasVotes ? 3 : 0,
       sharedHouseholdName: 'Patricia',
+      sharedHouseholdId: 'patricia',
+      employmentAttempt: hasVotes ? 2 : 1,
       sharedBalance: 1200,
       cacSupportEnabled: true,
       roundState: voting ? 'voting' : 'results',
@@ -1150,6 +1159,14 @@ test.each(['voting', 'results', 'empty results'] as const)(
         name: 'What will the household wear?',
       }),
     ).toBeInTheDocument()
+    expect(
+      await screen.findByText('Published group interview description.'),
+    ).toBeVisible()
+    expect(loadInterviewDescription).toHaveBeenCalledWith(
+      'edition',
+      'patricia',
+      hasVotes,
+    )
     expect(screen.getByText('Buy professional clothes')).toBeInTheDocument()
     expect(
       screen.getByText("Find interview clothes at CAC's Canopy Thrift"),

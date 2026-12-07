@@ -1,3 +1,4 @@
+import { loadInterviewDescription } from '../../services/scenarioContent'
 import { useReducer } from 'react'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -13,6 +14,15 @@ import { usdCents, type Persona } from '../../types/domain'
 import { employmentSnapshot } from '../../services/employmentGameplay'
 import { contentService } from '../../services/contentService'
 import hostedDocument from '../../services/fixtures/hostedEmploymentDocument.json'
+
+vi.mock('../../services/scenarioContent', () => ({
+  loadInterviewDescription: vi.fn(
+    async (_version, _persona, followUp: boolean) =>
+      followUp
+        ? 'Published follow-up interview description.'
+        : 'Published first interview description.',
+  ),
+}))
 
 const persona: Persona = {
   id: 'p1',
@@ -132,6 +142,10 @@ it('commits choices on activation, reapplies the same day and reaches Day 30', a
   ).toHaveTextContent('jobs@firstjob.com')
   await user.click(screen.getByRole('button', { name: 'Start Day 1' }))
   await user.click(screen.getByRole('button', { name: 'Next' }))
+  expect(
+    await screen.findByText('Published first interview description.'),
+  ).toBeVisible()
+  expect(loadInterviewDescription).toHaveBeenCalledWith('v1', 'p1', false)
   await user.click(
     screen.getByRole('button', { name: /Make my current clothes work/ }),
   )
@@ -143,6 +157,10 @@ it('commits choices on activation, reapplies the same day and reaches Day 30', a
   await user.click(screen.getByRole('button', { name: 'Choose Fallback job' }))
   await user.click(screen.getByRole('button', { name: 'Continue to Day 3' }))
   await user.click(screen.getByRole('button', { name: 'Next' }))
+  expect(
+    await screen.findByText('Published follow-up interview description.'),
+  ).toBeVisible()
+  expect(loadInterviewDescription).toHaveBeenCalledWith('v1', 'p1', true)
   await user.click(
     screen.getByRole('button', { name: /Make my current clothes work/ }),
   )
