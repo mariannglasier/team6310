@@ -192,7 +192,7 @@ export function CategoryScene({
 
   return (
     <div className="scene-panel">
-      <header className="scene-intro">
+      <div className="scene-intro">
         <div className="scene-intro__copy">
           <h2 className="scene-headline" id="explorer-heading">
             {category.heading}
@@ -223,7 +223,7 @@ export function CategoryScene({
             </span>
           </p>
         </div>
-      </header>
+      </div>
       {live.status === 'error' && (
         <div className="scene-alert" role="alert">
           <p>Live statistics could not be loaded right now.</p>
