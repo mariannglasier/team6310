@@ -1,72 +1,69 @@
 import { describe, expect, test } from 'vitest'
+import { cacOutcomes, type CacOutcome } from '../../../data/cacOutcomes'
 import {
   CAC_FACT_SPECS,
   buildCacFacts,
   cacFactsFor,
   cacFigure,
-  formatCacValue,
 } from './cacFacts'
-import { cacFact, publishedCacFacts } from './cacFactsFixture'
-import { categories, sources, type CategoryId } from './dataExplorerContent'
+import { categories, type CategoryId } from './dataExplorerContent'
 
 const ids = Object.keys(CAC_FACT_SPECS) as CategoryId[]
-const allKeys = ids.flatMap((id) => CAC_FACT_SPECS[id].map((spec) => spec.key))
 
 describe('CAC fact definitions', () => {
-  test('every topic has facts and every referenced statistic is published', () => {
-    const published = new Set(
-      publishedCacFacts.map((fact) => `${fact.serviceKey}/${fact.factKey}`),
-    )
-    expect([...ids].sort()).toEqual(categories.map((c) => c.id).sort())
+  test('every topic has facts and every referenced row exists in the CSV', () => {
+    const keys = new Set(cacOutcomes.map((outcome) => outcome.key))
+    expect(ids.sort()).toEqual(categories.map((c) => c.id).sort())
     for (const id of ids) {
       expect(CAC_FACT_SPECS[id].length).toBeGreaterThan(0)
       for (const spec of CAC_FACT_SPECS[id]) {
-        expect(published.has(spec.key), `${id}: ${spec.key}`).toBe(true)
+        expect(keys.has(spec.key), `${id}: ${spec.key}`).toBe(true)
         expect(spec.label.length).toBeGreaterThan(0)
       }
     }
   })
 
-  test('no statistic is shown twice on the page', () => {
-    expect(new Set(allKeys).size).toBe(allKeys.length)
+  test('no row is shown twice on the page', () => {
+    const all = ids.flatMap((id) => CAC_FACT_SPECS[id].map((spec) => spec.key))
+    expect(new Set(all).size).toBe(all.length)
   })
 
-  test('statistics whose meaning is unclear in the workbook are not used', () => {
-    expect(allKeys).not.toContain(
-      'canopy_thrift/money_from_cac_canopy_thrift_sales_including_taxes',
-    )
-    expect(allKeys).not.toContain('vita/tax_returns_through_the_vita_program')
-    expect(allKeys.some((key) => key.startsWith('coats_for_kids/'))).toBe(false)
-    expect(allKeys.some((key) => key.startsWith('volunteering/'))).toBe(false)
-    expect(allKeys.some((key) => key.includes('volunteer'))).toBe(false)
+  test('rows whose meaning is unclear in the workbook are not used', () => {
+    const all = ids.flatMap((id) => CAC_FACT_SPECS[id].map((spec) => spec.key))
+    for (const key of ['clothing.sales_taxes', 'vita.returns']) {
+      expect(all).not.toContain(key)
+    }
+    expect(all.some((key) => key.startsWith('coats_for_kids.'))).toBe(false)
+    expect(all.some((key) => key.startsWith('volunteers.'))).toBe(false)
   })
 })
 
 describe('buildCacFacts', () => {
+  const outcome = (key: string, value: number, year: number): CacOutcome => ({
+    key,
+    program: 'P',
+    group: 'G',
+    metric: 'M',
+    year,
+    value,
+    unit: 'Number',
+  })
   const specs = [
-    {
-      key: 'mini_market/households_served_by_the_cac_mini_market',
-      label: 'households were served.',
-    },
-    { key: 'mini_market/absent', label: 'never shown.' },
+    { key: 'food.households', label: 'households were served.' },
+    { key: 'food.absent', label: 'never shown.' },
   ]
 
-  test('uses the newest year and leaves out a statistic that is not published', () => {
+  test('uses the newest year and leaves out a row the data does not have', () => {
     const facts = buildCacFacts(
       [
-        cacFact('mini_market/households_served_by_the_cac_mini_market', 2995),
-        cacFact(
-          'mini_market/households_served_by_the_cac_mini_market',
-          3100,
-          'Number',
-          2026,
-        ),
+        outcome('food.households', 2995, 2025),
+        outcome('food.households', 3100, 2026),
       ],
       specs,
     )
     expect(facts).toEqual([
       {
-        id: 'cac-mini-market-households-served-by-the-cac-mini-market',
+        id: 'cac-food-households',
         value: '3,100',
         label: 'households were served.',
         geography: 'CAC clients',
@@ -76,40 +73,29 @@ describe('buildCacFacts', () => {
     ])
   })
 
-  test('shows nothing when nothing is published', () => {
+  test('shows nothing when the data is empty', () => {
     expect(buildCacFacts([], specs)).toEqual([])
   })
 })
 
-describe('the published facts', () => {
-  test('carry the published values, formatted, with unique ids and a CAC source', () => {
-    expect(
-      cacFactsFor(publishedCacFacts, 'housing').map((fact) => fact.value),
-    ).toEqual(['1,108', '2,345', '$796,417'])
-    const all = ids.flatMap((id) => cacFactsFor(publishedCacFacts, id))
-    expect(all).toHaveLength(allKeys.length)
+describe('the committed facts', () => {
+  test('carry the workbook values, formatted, with unique ids', () => {
+    const housing = cacFactsFor('housing')
+    expect(housing.map((fact) => fact.value)).toEqual([
+      '1,108',
+      '2,345',
+      '$796,417',
+    ])
+    const all = ids.flatMap((id) => cacFactsFor(id))
     expect(new Set(all.map((fact) => fact.id)).size).toBe(all.length)
-    for (const fact of all) {
-      expect(fact.period).toBe('2025')
-      expect(sources[fact.sourceId].url).toMatch(/^https:\/\//)
-    }
+    expect(all.every((fact) => fact.period === '2025')).toBe(true)
   })
 
-  test('cacFigure returns a published figure and nothing otherwise', () => {
-    expect(
-      cacFigure(
-        publishedCacFacts,
-        'meals_for_kids/children_served_by_meals_for_kids',
-      ),
-    ).toEqual({ value: '1,097', year: 2025 })
-    expect(cacFigure(publishedCacFacts, 'meals_for_kids/nothing')).toBe(
-      undefined,
-    )
-  })
-
-  test('values are whole numbers with their unit', () => {
-    expect(formatCacValue(1096486.4, 'Pounds')).toBe('1,096,486 pounds')
-    expect(formatCacValue(206768.67, 'Dollars')).toBe('$206,769')
-    expect(formatCacValue(913738.666667, 'Number')).toBe('913,739')
+  test('cacFigure returns a figure for a CSV row and nothing otherwise', () => {
+    expect(cacFigure('meals_for_kids.children')).toEqual({
+      value: '1,097',
+      year: 2025,
+    })
+    expect(cacFigure('meals_for_kids.nothing')).toBeUndefined()
   })
 })

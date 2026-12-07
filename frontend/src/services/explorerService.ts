@@ -4,9 +4,6 @@ import { getSupabaseClient } from './supabase'
 // exposes them only through two RPCs that return published rows and omit staged
 // values and source bindings; this module still validates what it receives and
 // never writes. These tables are separate from gameplay content.
-//
-// CAC's own totals come from a third RPC that reads the newest published
-// content edition, the same CAC facts the simulation is published with.
 
 export type StatisticUnit =
   'percent' | 'percent_change' | 'usd' | 'cents_per_kwh' | 'index' | 'count'
@@ -220,52 +217,6 @@ export function loadExplorerCategories(): Promise<
     const rows = await rpcRows('get_explorer_categories')
     try {
       return rows.map(parseCategory)
-    } catch (cause) {
-      throw new ExplorerUnavailableError({ cause })
-    }
-  })
-}
-
-export type CacUnit = 'Number' | 'Dollars' | 'Pounds'
-
-/** A CAC-reported total from the newest published content edition. */
-export interface CacFact {
-  readonly serviceKey: string
-  readonly factKey: string
-  readonly title: string
-  readonly year: number
-  readonly value: number
-  readonly unit: CacUnit
-}
-
-const CAC_UNITS: readonly CacUnit[] = ['Number', 'Dollars', 'Pounds']
-const CAC_KEY = /^[a-z][a-z0-9_]*$/
-
-export function parseCacFact(row: Row): CacFact {
-  const serviceKey = text(row, 'service_key')
-  const factKey = text(row, 'fact_key')
-  if (!CAC_KEY.test(serviceKey) || !CAC_KEY.test(factKey))
-    throw new Error('a CAC fact key is invalid')
-  const unit = text(row, 'unit') as CacUnit
-  if (!CAC_UNITS.includes(unit))
-    throw new Error(`CAC unit "${unit}" is not supported`)
-  const value = numeric(row, 'value')
-  if (value < 0) throw new Error('a CAC value is negative')
-  return {
-    serviceKey,
-    factKey,
-    title: text(row, 'fact_title'),
-    year: integer(row, 'reporting_year'),
-    value,
-    unit,
-  }
-}
-
-export function loadPublishedCacFacts(): Promise<readonly CacFact[]> {
-  return cached('cacFacts', async () => {
-    const rows = await rpcRows('get_published_cac_facts')
-    try {
-      return rows.map(parseCacFact)
     } catch (cause) {
       throw new ExplorerUnavailableError({ cause })
     }

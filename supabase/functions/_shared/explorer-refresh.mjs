@@ -1,7 +1,6 @@
 // Database-facing runner for the Explore Data refresh. It accepts any
 // supabase-js compatible client created with the SERVICE ROLE, so the Edge
 // Function and local verification share the same code path.
-import { refreshBlsStatistics } from './explorer-bls.mjs'
 import { refreshCensusStatistics } from './explorer-census.mjs'
 import { refreshEiaStatistics } from './explorer-eia.mjs'
 import { refreshFredStatistics } from './explorer-fred.mjs'
@@ -9,8 +8,6 @@ import { refreshSocrataStatistics } from './explorer-socrata.mjs'
 
 const PROVIDERS = [
   { id: 'fred', keyName: 'fred', refresh: refreshFredStatistics },
-  // BLS works without a key at lower daily limits; the key is optional.
-  { id: 'bls', keyName: 'bls', refresh: refreshBlsStatistics },
   { id: 'eia', keyName: 'eia', refresh: refreshEiaStatistics },
   { id: 'census', keyName: 'census', refresh: refreshCensusStatistics },
   // Fulton County open data needs no API key.
@@ -20,7 +17,7 @@ const PROVIDERS = [
 /**
  * @param {object} options
  * @param {object} options.client       supabase-js client (service role)
- * @param {{fred?: string, eia?: string, census?: string, bls?: string}} options.apiKeys
+ * @param {{fred?: string, eia?: string, census?: string}} options.apiKeys
  *        Provider keys (never logged or returned). A provider with no key
  *        reports an error for its own statistics and does not stop the others.
  * @param {typeof fetch} options.fetchImpl

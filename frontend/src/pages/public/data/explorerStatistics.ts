@@ -86,18 +86,6 @@ export function formatStatisticValue(statistic: ExplorerStatistic): string {
   return `${low}–${high}`
 }
 
-/**
- * The period a popup shows under the value, so the figure says which year or
- * months it covers. Margin-of-error, interval and "estimate" wording stays out.
- */
-export function popupPeriod(periodLabel: string): string {
-  return periodLabel
-    .replace(/,\s*margin of error.*$/i, '')
-    .replace(/,\s*90% interval.*$/i, '')
-    .replace(/\s+estimate$/i, '')
-    .trim()
-}
-
 /** Plain-language reading of the value for assistive technology. */
 export function describeStatistic(statistic: ExplorerStatistic): string {
   return `${statistic.title}: ${formatStatisticValue(statistic)}. ${statistic.geography}, ${statistic.periodLabel}.`

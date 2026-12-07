@@ -1,19 +1,46 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { PageSection } from '../../../components/ui/PageSection'
-import { CategoryScene } from './CategoryScene'
-import type { CategoryId } from './dataExplorerContent'
-import { useCacFacts } from './useCacFacts'
+import type { CategoryId, Mode } from './dataExplorerContent'
 import { useExplorerCategories } from './useExplorerCategories'
 import { useExplorerStatistics } from './useExplorerStatistics'
-import { ExplorerIcon } from './ExplorerIcon'
+import { useZoomOutStatistics } from './useZoomOutStatistics'
+import { ClothingViz } from './ClothingViz'
+import { EmploymentViz } from './EmploymentViz'
+import { ExplorerIcon, type VizProps } from './ExplorerParts'
+import { FinanceViz } from './FinanceViz'
+import { FoodViz } from './FoodViz'
+import { HousingViz } from './HousingViz'
+import { StatisticPager } from './StatisticVisuals'
+import { YouthViz } from './YouthViz'
 import './DataExplorer.css'
+
+function renderVisualization(id: CategoryId, props: VizProps) {
+  switch (id) {
+    case 'housing':
+      return <HousingViz {...props} />
+    case 'food':
+      return <FoodViz {...props} />
+    case 'employment':
+      return <EmploymentViz {...props} />
+    case 'clothing':
+      return <ClothingViz {...props} />
+    case 'youth':
+      return <YouthViz {...props} />
+    case 'finances':
+      return <FinanceViz {...props} />
+  }
+}
 
 export function DataExplorerPage() {
   const categories = useExplorerCategories()
+  const zoomOut = useZoomOutStatistics()
   const [activeId, setActiveId] = useState<CategoryId>('housing')
-  const [reviewed, setReviewed] = useState<ReadonlySet<string>>(() => new Set())
+  // Topics the visitor has opened, shown as a small check on the path.
+  const [visited, setVisited] = useState<ReadonlySet<CategoryId>>(
+    () => new Set<CategoryId>(['housing']),
+  )
   const { state: live, retry: retryLive } = useExplorerStatistics(activeId)
-  const { state: cac, retry: retryCac } = useCacFacts()
+  const [mode, setMode] = useState<Mode>('challenge')
   const tabRefs = useRef<Partial<Record<CategoryId, HTMLButtonElement | null>>>(
     {},
   )
@@ -24,6 +51,13 @@ export function DataExplorerPage() {
   const active = categories[activeIndex]
   const next = categories[activeIndex + 1] ?? categories[0]
   const lastTopic = activeIndex === categories.length - 1
+
+  function selectTopic(id: CategoryId) {
+    setActiveId(id)
+    setVisited((previous) =>
+      previous.has(id) ? previous : new Set(previous).add(id),
+    )
+  }
 
   function onTabKeyDown(
     event: KeyboardEvent<HTMLButtonElement>,
@@ -43,12 +77,12 @@ export function DataExplorerPage() {
     if (target === null) return
     event.preventDefault()
     const nextId = categories[target].id
-    setActiveId(nextId)
+    selectTopic(nextId)
     tabRefs.current[nextId]?.focus()
   }
 
   function goToNext() {
-    setActiveId(next.id)
+    selectTopic(next.id)
     tabRefs.current[next.id]?.focus()
   }
 
@@ -61,7 +95,13 @@ export function DataExplorerPage() {
         aria-label="Topics"
         aria-orientation="horizontal"
       >
-        <div className="topic-path__track" aria-hidden="true" />
+        <div className="topic-path__track" aria-hidden="true">
+          <span
+            style={{
+              width: `${(activeIndex / Math.max(1, categories.length - 1)) * 100}%`,
+            }}
+          />
+        </div>
         {categories.map((category, index) => (
           <button
             key={category.id}
@@ -72,14 +112,20 @@ export function DataExplorerPage() {
             role="tab"
             id={`explorer-tab-${category.id}`}
             className="topic-stop"
+            data-visited={
+              visited.has(category.id) && category.id !== activeId
+                ? 'true'
+                : undefined
+            }
             aria-selected={category.id === activeId}
             aria-controls="explorer-panel"
             tabIndex={category.id === activeId ? 0 : -1}
-            onClick={() => setActiveId(category.id)}
+            onClick={() => selectTopic(category.id)}
             onKeyDown={(event) => onTabKeyDown(event, index)}
           >
             <span className="topic-stop__medallion">
               <ExplorerIcon kind={category.id} size={26} />
+              <span className="topic-stop__check" aria-hidden="true" />
             </span>
             <span className="topic-stop__label">{category.label}</span>
           </button>
@@ -92,19 +138,13 @@ export function DataExplorerPage() {
         aria-labelledby={`explorer-tab-${activeId}`}
         aria-describedby="explorer-description"
       >
-        <CategoryScene
-          category={active}
-          live={live}
-          onRetryLive={retryLive}
-          cac={cac}
-          onRetryCac={retryCac}
-          reviewed={reviewed}
-          onReview={(id) =>
-            setReviewed((current) =>
-              current.has(id) ? current : new Set(current).add(id),
-            )
-          }
-        />
+        {renderVisualization(activeId, {
+          category: active,
+          mode,
+          onModeChange: setMode,
+          live,
+          onRetryLive: retryLive,
+        })}
       </div>
       <button
         type="button"
@@ -114,6 +154,18 @@ export function DataExplorerPage() {
         {lastTopic ? `Back to ${next.label}` : `Next: ${next.label}`}
         <ExplorerIcon kind="arrow" size={18} />
       </button>
+      {zoomOut.length > 0 && (
+        <details className="zoom-out">
+          <summary>
+            <h2>Zoom out: poverty at different scales</h2>
+          </summary>
+          <p>
+            Each figure describes a different group. Read them side by side, not
+            as one scale.
+          </p>
+          <StatisticPager statistics={zoomOut} pageSize={zoomOut.length} />
+        </details>
+      )}
     </div>
   )
 }

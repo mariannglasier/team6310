@@ -2,9 +2,6 @@
   "plugins": {
     "supabase": {
       "enabled": true
-    },
-    "cloudflare": {
-      "enabled": true
     }
   }
 }
