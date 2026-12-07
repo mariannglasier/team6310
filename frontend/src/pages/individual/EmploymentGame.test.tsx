@@ -62,6 +62,23 @@ function Game({ replay }: { replay: (support: boolean) => void }) {
     </>
   )
 }
+it('shows a saved popup and waits for Continue before opening the day', async () => {
+  const dispatch = vi.fn()
+  const state = {
+    ...createWalkthrough(persona, jobs, false, usdCents(6000)),
+    stage: 'popup' as const,
+    day: 9,
+    popup: { id: 'saved-popup', description: 'Your work schedule changed.' },
+  }
+  render(
+    <EmploymentGame state={state} dispatch={dispatch} onReplay={vi.fn()} />,
+  )
+  expect(screen.getByText('Your work schedule changed.')).toBeVisible()
+  expect(dispatch).not.toHaveBeenCalled()
+  await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
+  expect(dispatch).toHaveBeenCalledExactlyOnceWith({ type: 'continue' })
+})
+
 it('uses the current day instead of a slogan in the browser tab', () => {
   const state = {
     ...createWalkthrough(persona, jobs, false, usdCents(6000)),

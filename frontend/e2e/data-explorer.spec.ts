@@ -42,7 +42,13 @@ function statisticRow(
 
 // Published statistics, so the scenes are checked in their data-backed state.
 const published: Record<string, unknown[]> = {
-  housing: [statisticRow('sandy_springs_renter_cost_burden', 44.7)],
+  housing: [
+    statisticRow('sandy_springs_renter_cost_burden', 44.7),
+    statisticRow('dunwoody_renter_cost_burden', 51.8, {
+      geography: 'Dunwoody, GA (city)',
+    }),
+    statisticRow('us_renter_cost_burden', 51.8, { geography: 'United States' }),
+  ],
   food: [
     statisticRow('us_food_at_home_price_change', 1.8, {
       unit: 'percent_change',
@@ -52,6 +58,9 @@ const published: Record<string, unknown[]> = {
   ],
   employment: [
     statisticRow('sandy_springs_poverty_rate', 8.5),
+    statisticRow('dunwoody_poverty_rate', 6.1, {
+      geography: 'Dunwoody, GA (city)',
+    }),
     statisticRow('us_unemployment_less_than_high_school', 5.8, {
       geography: 'United States',
       period_label: 'October 2026',
@@ -86,11 +95,54 @@ const published: Record<string, unknown[]> = {
   ],
   youth: [
     statisticRow('sandy_springs_child_poverty_rate', 10.1),
+    statisticRow('dunwoody_child_poverty_rate', 6.4, {
+      geography: 'Dunwoody, GA (city)',
+    }),
     statisticRow('fulton_child_poverty_rate', 12.8, {
       geography: 'Fulton County, GA',
     }),
+    statisticRow('dekalb_child_poverty_rate', 16.6, {
+      geography: 'DeKalb County, GA',
+    }),
+    statisticRow('us_child_poverty_rate', 14.8, { geography: 'United States' }),
   ],
 }
+
+// Published CAC statistics, so the scoreboard and CAC scene lines are laid out.
+const cacFacts = [
+  ['eviction_prevention', 'evictions_prevented', 1108, 'Number'],
+  [
+    'financial_assistance',
+    'amount_paid_through_financial_assistance',
+    796416.64,
+    'Dollars',
+  ],
+  ['mini_market', 'households_served_by_the_cac_mini_market', 2995, 'Number'],
+  [
+    'mini_market',
+    'pounds_of_food_provided_to_clients_by_the_cac_mini_market',
+    1096486.4,
+    'Pounds',
+  ],
+  ['esol', 'students_enrolled_in_esol_classes', 521, 'Number'],
+  ['computer_classes', 'students_in_computer_classes', 42, 'Number'],
+  [
+    'canopy_thrift',
+    'dollar_amount_of_client_credits_used_at_cac_canopy_thrift',
+    206768.67,
+    'Dollars',
+  ],
+  ['meals_for_kids', 'children_served_by_meals_for_kids', 1097, 'Number'],
+  ['vita', 'federal_returns_prepared_through_the_vita_program', 590, 'Number'],
+  ['vita', 'federal_refunds_through_the_vita_program', 582083, 'Dollars'],
+].map(([service_key, fact_key, value, unit]) => ({
+  service_key,
+  fact_key,
+  fact_title: fact_key,
+  reporting_year: 2025,
+  value,
+  unit,
+}))
 
 async function mockExplorerApi(page: Page) {
   await page.route(`${api}/**`, async (route) => {
@@ -106,6 +158,8 @@ async function mockExplorerApi(page: Page) {
     if (url.includes('/rpc/get_explorer_category_statistics')) {
       const args = route.request().postDataJSON() as { p_category_key: string }
       body = published[args.p_category_key] ?? []
+    } else if (url.includes('/rpc/get_published_cac_facts')) {
+      body = cacFacts
     } else if (url.includes('/auth/v1/signup')) {
       const payload = Buffer.from(
         JSON.stringify({
@@ -135,7 +189,7 @@ async function mockExplorerApi(page: Page) {
   })
 }
 
-test('Explore Data topics fit the viewport in both modes without console errors', async ({
+test('Explore Data topics fit the viewport without console errors', async ({
   page,
 }) => {
   await mockExplorerApi(page)
@@ -151,32 +205,28 @@ test('Explore Data topics fit the viewport in both modes without console errors'
   )
   for (const topic of topics) {
     await page.getByRole('tab', { name: topic }).click()
-    for (const mode of ['Explore challenges', 'See CAC impact']) {
-      await page.getByRole('button', { name: mode }).click()
-      const layout = await page.evaluate(() => {
-        const panel = document.querySelector<HTMLElement>('.stage__panel')!
-        const bounds = panel.getBoundingClientRect()
-        return {
-          pageOverflow:
-            document.documentElement.scrollWidth > window.innerWidth,
-          panelOverflow: panel.scrollWidth > panel.clientWidth,
-          escaping: [...panel.querySelectorAll('*')]
-            .filter((element) => !element.closest('.belt'))
-            .filter((element) => {
-              const box = element.getBoundingClientRect()
-              return (
-                box.width > 0 &&
-                (box.right > bounds.right + 1 || box.left < bounds.left - 1)
-              )
-            }).length,
-        }
-      })
-      expect(layout, `${topic} / ${mode}`).toEqual({
-        pageOverflow: false,
-        panelOverflow: false,
-        escaping: 0,
-      })
-    }
+    const layout = await page.evaluate(() => {
+      const panel = document.querySelector<HTMLElement>('.stage__panel')!
+      const bounds = panel.getBoundingClientRect()
+      return {
+        pageOverflow: document.documentElement.scrollWidth > window.innerWidth,
+        panelOverflow: panel.scrollWidth > panel.clientWidth,
+        escaping: [...panel.querySelectorAll('*')]
+          .filter((element) => !element.closest('[role="dialog"]'))
+          .filter((element) => {
+            const box = element.getBoundingClientRect()
+            return (
+              box.width > 0 &&
+              (box.right > bounds.right + 1 || box.left < bounds.left - 1)
+            )
+          }).length,
+      }
+    })
+    expect(layout, topic).toEqual({
+      pageOverflow: false,
+      panelOverflow: false,
+      escaping: 0,
+    })
   }
   expect(errors).toEqual([])
 })
@@ -188,6 +238,13 @@ test('Explore Data tabs work from the keyboard', async ({ page }) => {
   await page.keyboard.press('ArrowRight')
   await expect(page.getByRole('tab', { name: 'Food' })).toBeFocused()
   await expect(
-    page.getByRole('heading', { level: 2, name: 'Stretch a grocery budget' }),
+    page.getByRole('heading', { level: 2, name: /Grocery Day/ }),
   ).toBeVisible()
+  await page.getByRole('button', { name: /Banana/ }).click()
+  await expect(page.getByRole('dialog')).toContainText('+1.8%')
+  await page.getByRole('button', { name: 'Add to cart' }).click()
+  await expect(page.getByRole('button', { name: /Banana/ })).toHaveAttribute(
+    'data-reviewed',
+    'true',
+  )
 })
