@@ -6,7 +6,7 @@ export function PageSection({
   leading,
   children,
 }: {
-  title: string
+  title: ReactNode
   eyebrow?: string
   /** Content rendered inside the section before the eyebrow and heading. */
   leading?: ReactNode
