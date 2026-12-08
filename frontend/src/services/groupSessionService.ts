@@ -22,6 +22,7 @@ export interface GroupSession {
   roundDeadline: string | null
   acceptingVotes: boolean
   emptyRevealedBallot?: boolean
+  ballotRevision?: number
   selectedChoiceId: string | null
   voteCount: number
   question: GroupQuestion | null
@@ -195,6 +196,7 @@ async function request(
     | 'submit_group_job_vote'
     | 'submit_group_employment_vote'
     | 'vote_group_bill'
+    | 'submit_group_ballot'
     | 'control_group_bill'
     | 'update_group_participant_setup',
   args: Record<string, unknown>,
@@ -277,6 +279,8 @@ async function request(
     roundDeadline: data.roundDeadline ?? null,
     acceptingVotes: data.acceptingVotes ?? false,
     emptyRevealedBallot: data.emptyRevealedBallot === true,
+    ballotRevision:
+      typeof data.ballotRevision === 'number' ? data.ballotRevision : undefined,
     selectedChoiceId: data.selectedChoiceId ?? null,
     voteCount: data.voteCount ?? 0,
     question: currentQuestion,
@@ -328,6 +332,22 @@ async function configure(
     ? request('get_group_session_state', { p_session_id: session.sessionId })
     : null
 }
+function submitBallot(
+  sessionId: string,
+  revision: number,
+  ballot: 'scenario' | 'job' | 'employment' | 'household',
+  option: string | null,
+  ready = false,
+) {
+  return request('submit_group_ballot', {
+    p_session_id: sessionId,
+    p_revision: revision,
+    p_ballot: ballot,
+    p_option: option,
+    p_ready: ready,
+  })
+}
+
 export const groupSessionService = {
   review: async (sessionId: string): Promise<GroupDecisionReview[]> => {
     await ensureParticipantSession()
@@ -428,7 +448,9 @@ export const groupSessionService = {
       p_round: round,
       p_choice: choice,
     }),
-  vote: async (sessionId: string, choiceId: string) => {
+  vote: async (sessionId: string, choiceId: string, revision?: number) => {
+    if (revision !== undefined)
+      return submitBallot(sessionId, revision, 'scenario', choiceId)
     const session = await request('submit_group_vote', {
       p_session_id: sessionId,
       p_choice_id: choiceId,
@@ -437,7 +459,9 @@ export const groupSessionService = {
       ? request('get_group_session_state', { p_session_id: sessionId })
       : null
   },
-  voteJob: async (sessionId: string, jobId: string) => {
+  voteJob: async (sessionId: string, jobId: string, revision?: number) => {
+    if (revision !== undefined)
+      return submitBallot(sessionId, revision, 'job', jobId)
     const session = await request('submit_group_job_vote', {
       p_session_id: sessionId,
       p_job_id: jobId,
@@ -446,7 +470,13 @@ export const groupSessionService = {
       ? request('get_group_session_state', { p_session_id: sessionId })
       : null
   },
-  voteEmployment: async (sessionId: string, optionId: string) => {
+  voteEmployment: async (
+    sessionId: string,
+    optionId: string,
+    revision?: number,
+  ) => {
+    if (revision !== undefined)
+      return submitBallot(sessionId, revision, 'employment', optionId)
     const session = await request('submit_group_employment_vote', {
       p_session_id: sessionId,
       p_option_id: optionId,
@@ -459,10 +489,13 @@ export const groupSessionService = {
     sessionId: string,
     householdId: string | null,
     ready: boolean,
+    revision?: number,
   ) =>
-    request('update_group_participant_setup', {
-      p_session_id: sessionId,
-      p_persona_id: householdId,
-      p_ready: ready,
-    }),
+    revision !== undefined
+      ? submitBallot(sessionId, revision, 'household', householdId, ready)
+      : request('update_group_participant_setup', {
+          p_session_id: sessionId,
+          p_persona_id: householdId,
+          p_ready: ready,
+        }),
 }

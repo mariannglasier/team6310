@@ -180,24 +180,6 @@ export function GroupBillBallot({
   )
 }
 
-export function GroupBillResults({
-  bills,
-  session,
-}: {
-  bills: readonly GroupBillReceipt[]
-  session: Pick<
-    GroupSession,
-    'sessionId' | 'currentDay' | 'versionId' | 'cacSupportEnabled'
-  >
-}) {
-  return (
-    <>
-      <h1 id="page-heading">Today’s bills are resolved.</h1>
-      <GroupBillReceipts bills={bills} session={session} />
-    </>
-  )
-}
-
 export function GroupBillReceipts({
   bills,
   session,
@@ -208,16 +190,17 @@ export function GroupBillReceipts({
     'sessionId' | 'currentDay' | 'versionId' | 'cacSupportEnabled'
   >
 }) {
+  const uniqueBills = new Map(bills.map((bill) => [bill.billId, bill]))
   return (
     <>
-      {bills.map((bill) => {
+      {Array.from(uniqueBills.values(), (bill) => {
         const total = parseUsdCents(bill.total, 'Bill total')
         const assistance =
           bill.cacAssistanceUsed == null
             ? undefined
             : parseUsdCents(bill.cacAssistanceUsed, 'CAC assistance used')
         return (
-          <div key={bill.billId}>
+          <div className="group-bill-recap" key={bill.billId}>
             <DecisionRecap
               title={bill.name}
               day={bill.dueDay ?? session.currentDay}
@@ -268,20 +251,9 @@ export function GroupOverdueBills({
   return (
     <section aria-label="Overdue bills">
       <h2>Overdue bills</h2>
-      <ul>
+      <ul className="group-overdue-list" role="list">
         {bills.map((bill) => (
           <li key={bill.billId}>
-            <span>
-              {bill.name} · Day {bill.dueDay} · {money(bill.total)}{' '}
-            </span>
-            <Button
-              variant="text"
-              disabled={busy}
-              aria-label={`Open vote for ${bill.name}, due Day ${bill.dueDay}`}
-              onClick={() => onOpen(bill.billId)}
-            >
-              Open vote
-            </Button>
             <span className="group-overdue-icon" aria-hidden="true">
               <svg
                 viewBox="0 0 24 24"
@@ -294,6 +266,17 @@ export function GroupOverdueBills({
                 <path d="M5 3h14v18l-3-2-4 2-4-2-3 2Z M12 6v12m3-9h-4a1.5 1.5 0 0 0 0 3h2a1.5 1.5 0 0 1 0 3H9" />
               </svg>
             </span>
+            <span>
+              {bill.name} · Day {bill.dueDay} · {money(bill.total)}{' '}
+            </span>
+            <Button
+              variant="text"
+              disabled={busy}
+              aria-label={`Open vote for ${bill.name}, due Day ${bill.dueDay}`}
+              onClick={() => onOpen(bill.billId)}
+            >
+              Open vote
+            </Button>
           </li>
         ))}
       </ul>
