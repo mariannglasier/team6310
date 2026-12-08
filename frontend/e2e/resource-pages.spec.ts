@@ -27,17 +27,15 @@ test('footer links open the public Sources and Privacy pages', async ({
   await expect(
     main.getByRole('link', { name: 'Explore Data' }),
   ).toHaveAttribute('href', '/data')
-  await expect(
-    main.getByRole('link', { name: 'RentCast' }),
-  ).toHaveAttribute('href', 'https://www.rentcast.io/')
+  await expect(main.getByRole('link', { name: 'RentCast' })).toHaveAttribute(
+    'href',
+    'https://www.rentcast.io/',
+  )
   await expect(
     main.getByRole('link', {
       name: 'Small Area Income and Poverty Estimates',
     }),
-  ).toHaveAttribute(
-    'href',
-    'https://www.census.gov/programs-surveys/saipe/',
-  )
+  ).toHaveAttribute('href', 'https://www.census.gov/programs-surveys/saipe/')
   await expect(
     main.getByRole('heading', {
       name: 'Additional catalog sources',

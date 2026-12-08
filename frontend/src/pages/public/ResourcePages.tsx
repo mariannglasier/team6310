@@ -96,8 +96,7 @@ export function SourcesPage() {
           <a href="https://www.huduser.gov/portal/datasets/il.html">
             HUD Income Limits
           </a>{' '}
-          for regional rent benchmarks and housing-assistance income
-          thresholds.
+          for regional rent benchmarks and housing-assistance income thresholds.
         </li>
         <li>
           <a href="https://www.fns.usda.gov/research/cnpp/usda-food-plans/cost-food-monthly-reports">
