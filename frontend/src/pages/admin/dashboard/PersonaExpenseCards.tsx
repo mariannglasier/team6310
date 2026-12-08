@@ -9,11 +9,9 @@ import {
   NumericalAmountField,
   type NumericalControls,
 } from './NumericalUpdates'
-import {
-  billScheduleLabel,
-  expenseKey,
-  chronologicalExpenses,
-} from './personaExpenses'
+import { expenseKey, chronologicalExpenses } from './personaExpenses'
+import { useContext } from 'react'
+import { FieldInspection } from '../../../components/ui/fieldInspection'
 
 // Presentation only: all state and persistence belong to the enclosing Persona form.
 export function PersonaExpenseCards({
@@ -39,6 +37,7 @@ export function PersonaExpenseCards({
   onRemove: (expense: CmsExpenseInput) => void
   linked: ReadonlySet<string>
 }) {
+  const readOnly = useContext(FieldInspection)
   const update = (key: string, patch: Partial<CmsExpenseInput>) =>
     onChange(
       expenses.map((e) => (expenseKey(e) === key ? { ...e, ...patch } : e)),
@@ -48,6 +47,7 @@ export function PersonaExpenseCards({
       {chronologicalExpenses(expenses).map((expense) => {
         const key = expenseKey(expense)
         const label = expense.name || 'New expense'
+        const hasRecap = !!expense.expense_id && linked.has(expense.expense_id)
         return (
           <article
             className="admin-card cms-expense"
@@ -70,10 +70,10 @@ export function PersonaExpenseCards({
                 <span className="admin-muted">
                   {expense.amount === ''
                     ? 'Amount not set'
-                    : `$${expense.amount}`}{' '}
-                  ·{' '}
+                    : `$${expense.amount}`}
                   {!billDays.length && (
                     <>
+                      {' · '}
                       {expense.first_due_day === ''
                         ? 'Day not set'
                         : `Day ${expense.first_due_day}`}{' '}
@@ -178,8 +178,6 @@ export function PersonaExpenseCards({
                     />
                   )}
                 </div>
-                {billDays.length > 0 &&
-                  billScheduleLabel(expense.scheduled_bill_day)}
                 {!billDays.length && (
                   <div className="cms-inline">
                     <SelectField
@@ -241,21 +239,11 @@ export function PersonaExpenseCards({
                     No occurrences within Days 1–30.
                   </p>
                 )}
-                {expense.expense_id && linked.has(expense.expense_id) && (
-                  <>
-                    {onEditBillRecap && (
-                      <Button
-                        variant="secondary"
-                        onClick={() => onEditBillRecap(key)}
-                      >
-                        Edit linked bill recap
-                      </Button>
-                    )}
-                    <p className="admin-muted">
-                      Linked to a bill recap. The reference is preserved; this
-                      expense cannot be removed while linked.
-                    </p>
-                  </>
+                {hasRecap && !readOnly && (
+                  <p className="admin-muted">
+                    This expense cannot be removed while it is linked to a bill
+                    recap.
+                  </p>
                 )}
               </div>
             </details>
@@ -266,6 +254,16 @@ export function PersonaExpenseCards({
                 )}
                 onOpen={onOpenPopup}
               />
+            )}
+            {hasRecap && onEditBillRecap && (
+              <Button
+                className="cms-expense-recap"
+                variant="text"
+                inspection
+                onClick={() => onEditBillRecap(key)}
+              >
+                {readOnly ? 'View linked bill recap' : 'Edit linked bill recap'}
+              </Button>
             )}
           </article>
         )

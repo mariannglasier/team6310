@@ -752,11 +752,14 @@ button.admin-stat:hover {
 .cms-draft-list {
   list-style: none;
   padding: 0;
-  display: grid;
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.75rem;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 240px));
 }
 .cms-draft-list li {
+  flex: 1 1 12rem;
+  min-inline-size: min(100%, 12rem);
+  max-inline-size: 15rem;
   display: grid;
   gap: 0.4rem;
   padding: 1rem;
@@ -1046,6 +1049,11 @@ button.admin-stat:hover {
 }
 .cms-expense .cms-editor-fields {
   margin-top: 1rem;
+}
+
+.cms-expense-recap {
+  grid-column: 1 / -1;
+  justify-self: start;
 }
 
 .cms-save-status {

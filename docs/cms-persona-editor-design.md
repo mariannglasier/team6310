@@ -680,6 +680,12 @@ reassigning/authoring bill recap links is not added by this milestone. Job editi
 statistics, CAC service facts, publication, timeline and gameplay changes remain
 out of scope. No hosted migration, deployment, commit or push occurred.
 
+The current expense cards expose existing recap links directly on the card.
+Drafts open the recap editor and published editions open the read-only recap.
+Popup links in either mode depend on popup records attached to the selected
+edition's choice or expense. A local edition with no bill recap links or popup
+records has no linked content to open.
+
 ## Editor UI refinement — November 18, 2026
 
 Superseding the earlier presentation records, Persona Technical details is removed

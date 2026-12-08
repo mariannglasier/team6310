@@ -61,6 +61,8 @@ export function ScenarioWorkspace({
   const [section, setSection] = useState('scenarios')
   const [calendarDirty, setCalendarDirty] = useState(false)
   const [focusExpense, setFocusExpense] = useState<string>()
+  const recapHeading = useRef<HTMLHeadingElement>(null)
+  const focusRecapHeading = useRef(false)
   const [personaDirty, setPersonaDirty] = useState(false)
   const [jobDirty, setJobDirty] = useState(false)
   const [popupDirty, setPopupDirty] = useState(false)
@@ -92,6 +94,12 @@ export function ScenarioWorkspace({
   const [popupFocus, setPopupFocus] = useState<string>()
   const [selected, setSelected] = useState<CmsScenario | null>(null)
   const [editing, setEditing] = useState(false)
+  useEffect(() => {
+    if (focusRecapHeading.current && recapHeading.current) {
+      focusRecapHeading.current = false
+      recapHeading.current.focus()
+    }
+  }, [editing, focusExpense, selected])
   const [input, setInput] = useState<ScenarioInput>({
     title: '',
     description: '',
@@ -387,7 +395,9 @@ export function ScenarioWorkspace({
                 })
               }
             >
-              Edit bill in persona expenses
+              {isPublished
+                ? 'View bill in persona expenses'
+                : 'Edit bill in persona expenses'}
             </Button>
           </div>
         )}
@@ -483,7 +493,7 @@ export function ScenarioWorkspace({
               </div>
             </div>
           )}
-          <h3>
+          <h3 ref={recapHeading} tabIndex={-1}>
             {selected
               ? linkedExpenses.length
                 ? 'Bill recap'
@@ -1143,14 +1153,26 @@ export function ScenarioWorkspace({
                       (item) => item.scenario_id === link?.scenario_id,
                     )
                     if (recap) {
-                      setFocusExpense(expenseId)
+                      if (
+                        editing &&
+                        selected === recap &&
+                        focusExpense === expenseId
+                      ) {
+                        recapHeading.current?.focus()
+                        return
+                      }
+                      const openRecap = () => {
+                        focusRecapHeading.current = true
+                        setFocusExpense(expenseId)
+                        edit(recap)
+                      }
                       if (
                         editing &&
                         (imageFile !== undefined ||
                           JSON.stringify(input) !== baseline)
                       )
-                        setLeave(() => () => edit(recap))
-                      else edit(recap)
+                        setLeave(() => openRecap)
+                      else openRecap()
                     }
                   }}
                   focusExpense={content.expenses?.find(
