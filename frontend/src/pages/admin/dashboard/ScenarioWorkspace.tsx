@@ -61,6 +61,9 @@ export function ScenarioWorkspace({
   const [section, setSection] = useState('scenarios')
   const [calendarDirty, setCalendarDirty] = useState(false)
   const [focusExpense, setFocusExpense] = useState<string>()
+  const [newRecapExpenseId, setNewRecapExpenseId] = useState<string>()
+  const recapHeading = useRef<HTMLHeadingElement>(null)
+  const focusRecapHeading = useRef(false)
   const [personaDirty, setPersonaDirty] = useState(false)
   const [jobDirty, setJobDirty] = useState(false)
   const [popupDirty, setPopupDirty] = useState(false)
@@ -92,6 +95,12 @@ export function ScenarioWorkspace({
   const [popupFocus, setPopupFocus] = useState<string>()
   const [selected, setSelected] = useState<CmsScenario | null>(null)
   const [editing, setEditing] = useState(false)
+  useEffect(() => {
+    if (focusRecapHeading.current && recapHeading.current) {
+      focusRecapHeading.current = false
+      recapHeading.current.focus()
+    }
+  }, [editing, newRecapExpenseId, section, selected])
   const [input, setInput] = useState<ScenarioInput>({
     title: '',
     description: '',
@@ -125,7 +134,14 @@ export function ScenarioWorkspace({
       ) ?? []
     )
   }
-  const linkedExpenses = recapExpenses(selected)
+  const newRecapExpense = editing
+    ? content?.expenses?.find(
+        (expense) => expense.expense_id === newRecapExpenseId,
+      )
+    : undefined
+  const linkedExpenses = newRecapExpense
+    ? [newRecapExpense]
+    : recapExpenses(selected)
   function recapSchedule(expense: CmsPersonaExpense) {
     const schedule = content?.bill_days?.length
       ? billScheduleLabel(expense.scheduled_bill_day)
@@ -138,7 +154,9 @@ export function ScenarioWorkspace({
   }
   const dirty =
     (editing &&
-      (imageFile !== undefined || JSON.stringify(input) !== baseline)) ||
+      (newRecapExpense !== undefined ||
+        imageFile !== undefined ||
+        JSON.stringify(input) !== baseline)) ||
     calendarDirty ||
     personaDirty ||
     jobDirty ||
@@ -240,7 +258,12 @@ export function ScenarioWorkspace({
     setPersona('all')
     setQuery('')
   }
-  function edit(scenario: CmsScenario | null, loaded = content) {
+  function edit(
+    scenario: CmsScenario | null,
+    loaded = content,
+    expense?: CmsPersonaExpense,
+  ) {
+    setNewRecapExpenseId(expense?.expense_id)
     const next = {
       facts:
         loaded?.facts
@@ -252,10 +275,10 @@ export function ScenarioWorkspace({
         loaded?.choices?.filter(
           (c) => c.scenario_id === scenario?.scenario_id,
         ) ?? [],
-      title: scenario?.title ?? '',
+      title: scenario?.title ?? expense?.name ?? '',
       description: scenario?.description ?? '',
       category_id: scenario?.category_id ?? null,
-      persona_intent: scenario?.persona_intent ?? null,
+      persona_intent: scenario?.persona_intent ?? expense?.persona_id ?? null,
     }
     setSelected(scenario)
     setImageFile(undefined)
@@ -350,7 +373,6 @@ export function ScenarioWorkspace({
             ? !s.persona_intent
             : s.persona_intent === persona)),
     ) ?? []
-  const readOnlyBill = section === 'scenarios' && linkedExpenses.length > 0
   const billExpense =
     linkedExpenses.find(
       (expense) => expense.expense_id === targetBillExpense,
@@ -358,7 +380,7 @@ export function ScenarioWorkspace({
   const scenarioEditor =
     content && editing ? (
       <>
-        {readOnlyBill && billExpense && (
+        {billExpense && !newRecapExpense && (
           <div>
             {linkedExpenses.length > 1 && (
               <SelectField
@@ -384,10 +406,14 @@ export function ScenarioWorkspace({
                 navigate(() => {
                   setFocusExpense(billExpense.expense_id)
                   setSection('personas')
+                  setEditing(false)
+                  setSelected(null)
                 })
               }
             >
-              Edit bill in persona expenses
+              {isPublished
+                ? 'View bill in persona expenses'
+                : 'Edit bill in persona expenses'}
             </Button>
           </div>
         )}
@@ -396,12 +422,7 @@ export function ScenarioWorkspace({
           requiredIndicator="asterisk"
           onSubmit={(event) => {
             event.preventDefault()
-            if (
-              isPublished ||
-              readOnlyBill ||
-              (linkedExpenses.length > 0 && personaDirty)
-            )
-              return
+            if (isPublished) return
             void perform(async () => {
               let savedInput = input
               if (imageFile) {
@@ -421,6 +442,7 @@ export function ScenarioWorkspace({
                 content.workspace.revision,
                 selected?.scenario_id,
                 savedInput,
+                newRecapExpense?.expense_id,
               ])
               const request =
                 saveRequest?.payload === payload
@@ -433,6 +455,9 @@ export function ScenarioWorkspace({
                 request,
                 selected?.scenario_id ?? null,
                 savedInput,
+                ...(newRecapExpense
+                  ? ([newRecapExpense.expense_id] as const)
+                  : []),
               )
               const loaded = await readCmsDraft(
                 content.workspace.version_id,
@@ -450,29 +475,17 @@ export function ScenarioWorkspace({
                   'Saved scenario could not be reloaded. Reload the draft to recover.',
                 )
               edit(saved, loaded)
-              if (section === 'personas')
-                setPersonaSession((value) => value + 1)
               setDrafts(await listCmsDrafts())
               setNotice('Saved and reloaded from the database.')
             })
           }}
         >
-          {!isPublished && !readOnlyBill && (
+          {!isPublished && (
             <div className="cms-save-controls">
-              <Button
-                type="submit"
-                loading={busy}
-                disabled={linkedExpenses.length > 0 && personaDirty}
-              >
+              <Button type="submit" loading={busy}>
                 {linkedExpenses.length ? 'Save bill recap' : 'Save Changes'}
               </Button>
               <div className="cms-save-status">
-                {linkedExpenses.length > 0 && personaDirty && (
-                  <p>
-                    Save your persona expense changes before saving the bill
-                    recap.
-                  </p>
-                )}{' '}
                 <span
                   aria-live="polite"
                   className={dirty ? 'cms-unsaved' : 'admin-muted'}
@@ -483,16 +496,16 @@ export function ScenarioWorkspace({
               </div>
             </div>
           )}
-          <h3>
-            {selected
-              ? linkedExpenses.length
-                ? 'Bill recap'
-                : isPublished
+          <h3 ref={recapHeading} tabIndex={-1}>
+            {linkedExpenses.length
+              ? 'Bill recap'
+              : selected
+                ? isPublished
                   ? 'Scenario'
                   : 'Edit scenario'
-              : 'New ordinary scenario'}
+                : 'New ordinary scenario'}
           </h3>
-          <FieldInspection value={isPublished || readOnlyBill}>
+          <FieldInspection value={isPublished}>
             <fieldset
               disabled={busy || publicationPending}
               className="cms-editor-fields"
@@ -586,6 +599,7 @@ export function ScenarioWorkspace({
               </div>
               <SelectField
                 label="Persona applicability"
+                disabled={!!newRecapExpense}
                 value={input.persona_intent ?? ''}
                 onChange={(e) =>
                   setInput({
@@ -628,7 +642,7 @@ export function ScenarioWorkspace({
                     : input.image_path
                 }
                 file={imageFile}
-                readOnly={isPublished || readOnlyBill}
+                readOnly={isPublished}
                 onChange={setImageFile}
                 onRemove={() => {
                   setImageFile(undefined)
@@ -1135,23 +1149,33 @@ export function ScenarioWorkspace({
             ) : section === 'personas' ? (
               <>
                 <PersonaEditor
-                  onEditBillRecap={(expenseId) => {
+                  onOpenBillRecap={(expenseId) => {
                     const link = content.bill_links?.find(
                       (item) => item.expense_id === expenseId,
                     )
                     const recap = content.scenarios.find(
                       (item) => item.scenario_id === link?.scenario_id,
                     )
-                    if (recap) {
-                      setFocusExpense(expenseId)
-                      if (
-                        editing &&
-                        (imageFile !== undefined ||
-                          JSON.stringify(input) !== baseline)
-                      )
-                        setLeave(() => () => edit(recap))
-                      else edit(recap)
-                    }
+                    if (!recap) return
+                    navigate(() => {
+                      focusRecapHeading.current = true
+                      setTargetBillExpense(expenseId)
+                      setPersonaDirty(false)
+                      setSection('scenarios')
+                      edit(recap)
+                    })
+                  }}
+                  onCreateBillRecap={(expenseId) => {
+                    const expense = content.expenses?.find(
+                      (item) => item.expense_id === expenseId,
+                    )
+                    if (!expense) return
+                    navigate(() => {
+                      focusRecapHeading.current = true
+                      setPersonaDirty(false)
+                      setSection('scenarios')
+                      edit(null, content, expense)
+                    })
                   }}
                   focusExpense={content.expenses?.find(
                     (expense) => expense.expense_id === focusExpense,
@@ -1177,7 +1201,6 @@ export function ScenarioWorkspace({
                     )
                   }}
                 />
-                {linkedExpenses.length > 0 && scenarioEditor}
               </>
             ) : section === 'jobs' ? (
               <JobEditor

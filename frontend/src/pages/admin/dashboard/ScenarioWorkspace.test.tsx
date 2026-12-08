@@ -121,7 +121,7 @@ test('linked recaps display the expense schedule and open the corresponding expe
     screen.getByRole('button', { name: /^Rent.*Scheduled for Day 12/ }),
   )
   expect(screen.queryByLabelText(/^Schedule type/)).toBeNull()
-  expect(screen.getByLabelText(/^Scenario description/)).toBeDisabled()
+  expect(screen.getByLabelText(/^Scenario description/)).toBeEnabled()
   await user.click(
     screen.getByRole('button', { name: 'Edit bill in persona expenses' }),
   )
@@ -129,8 +129,90 @@ test('linked recaps display the expense schedule and open the corresponding expe
     '12',
   )
   expect(screen.queryByLabelText(/^First due day/)).toBeNull()
-  expect(screen.getByLabelText(/^Scenario description/)).toBeEnabled()
+  expect(screen.queryByLabelText(/^Scenario description/)).toBeNull()
+  expect(
+    screen.getAllByText('Scheduled for Day 12', { exact: true }),
+  ).toHaveLength(1)
+  await user.click(
+    screen.getByRole('button', { name: 'Go to linked scenario' }),
+  )
+  expect(screen.getByRole('heading', { name: 'Bill recap' })).toHaveFocus()
 })
+test('starts a recap from a saved expense and links it only when saved', async () => {
+  const expense = {
+    expense_id: 'expense',
+    persona_id: 'alex',
+    version_id: 'draft',
+    name: 'Rent bill',
+    amount: 50,
+    late_fee_amount: 5,
+    first_due_day: 4,
+    repeat_interval_days: null,
+  }
+  vi.mocked(cms.readCmsDraft).mockResolvedValue({
+    ...content,
+    expenses: [expense],
+    bill_links: [],
+  })
+  const user = await open()
+  await user.click(screen.getByRole('tab', { name: /Personas/ }))
+  await user.click(screen.getByRole('button', { name: /^Alex Starting/ }))
+  const billName = screen.getByText('Rent bill', { exact: true })
+  expect(billName.closest('details')).not.toHaveAttribute('open')
+  await user.click(billName)
+  const create = screen.getByRole('button', { name: 'Create linked scenario' })
+  expect(create.closest('details')).toHaveAttribute('open')
+  const expenseName = screen.getByLabelText(/^Expense name/)
+  await user.type(expenseName, ' changed')
+  expect(create).toBeDisabled()
+  expect(create).toHaveAccessibleDescription(
+    'Save pending persona changes before creating a linked scenario.',
+  )
+  await user.clear(expenseName)
+  await user.type(expenseName, 'Rent bill')
+  expect(create).toBeEnabled()
+  await user.click(
+    screen.getByRole('button', { name: 'About Create linked scenario' }),
+  )
+  expect(screen.getByRole('note')).toHaveTextContent(
+    'Saving creates a bill recap',
+  )
+  await user.click(
+    screen.getByRole('button', { name: 'Create linked scenario' }),
+  )
+  expect(screen.getByRole('heading', { name: 'Bill recap' })).toHaveFocus()
+  expect(screen.queryByLabelText(/^Schedule type/)).toBeNull()
+  expect(cms.saveCmsScenario).not.toHaveBeenCalled()
+
+  await user.selectOptions(screen.getByLabelText(/^Category/), 'housing')
+  await user.type(screen.getByLabelText(/^Scenario description/), 'Rent recap')
+  vi.mocked(cms.saveCmsScenario).mockResolvedValue({
+    scenario_id: 'recap',
+    revision: 1,
+  })
+  vi.mocked(cms.readCmsDraft).mockResolvedValue({
+    ...content,
+    workspace: { ...content.workspace, revision: 1 },
+    scenarios: [
+      { ...content.scenarios[0], scenario_id: 'recap', title: 'Rent bill' },
+    ],
+    expenses: [expense],
+    bill_links: [
+      { scenario_id: 'recap', expense_id: 'expense', version_id: 'draft' },
+    ],
+  })
+  await user.click(screen.getByRole('button', { name: 'Save bill recap' }))
+  await screen.findByText('Saved and reloaded from the database.')
+  expect(cms.saveCmsScenario).toHaveBeenCalledWith(
+    'draft',
+    0,
+    expect.any(String),
+    null,
+    expect.objectContaining({ title: 'Rent bill', description: 'Rent recap' }),
+    'expense',
+  )
+})
+
 test('reopens without creating, filters personas, and preserves unsaved edits on cancelled navigation', async () => {
   const user = await open()
   expect(cms.createCmsDraft).not.toHaveBeenCalled()
@@ -508,6 +590,63 @@ test('published choices allow help, calculation inspection and selecting a linke
   expect(
     screen.getByRole('note', { name: 'About Cause choice' }),
   ).toHaveTextContent('Ignore the bill for now')
+})
+
+test('opens a published expense popup and linked recap from the expense card', async () => {
+  vi.mocked(cms.readCmsDraft).mockResolvedValue({
+    ...content,
+    edition: {
+      ...edition,
+      version_id: 'draft',
+      status: 'published',
+      version_number: 3,
+      published_at: '2026-12-06',
+    },
+    expenses: [
+      {
+        expense_id: 'expense',
+        persona_id: 'alex',
+        version_id: 'draft',
+        name: 'Rent bill',
+        amount: 50,
+        late_fee_amount: 5,
+        first_due_day: 4,
+        repeat_interval_days: null,
+      },
+    ],
+    bill_links: [
+      { scenario_id: 'scenario', expense_id: 'expense', version_id: 'draft' },
+    ],
+    popup_events: [
+      {
+        popup_event_id: 'rent-popup',
+        cause_choice_id: null,
+        cause_bill_expense_id: 'expense',
+        visible: true,
+        description: 'Rent popup',
+        delay_in_days: 2,
+        missed_work_days: 0,
+        weekly_pay_effect: 'unchanged',
+        weekly_pay_change: 0,
+        balance_change: 0,
+      },
+    ],
+  })
+  const user = await open()
+  await user.click(screen.getByRole('button', { name: /^Rent.*Due Day/ }))
+  await user.click(
+    screen.getByRole('button', { name: 'View bill in persona expenses' }),
+  )
+  await user.click(
+    screen.getByRole('button', { name: 'Go to linked scenario' }),
+  )
+  expect(screen.getByRole('heading', { name: 'Bill recap' })).toHaveFocus()
+  expect(screen.getByLabelText(/^Scenario title/)).toBeDisabled()
+  await user.click(
+    screen.getByRole('button', { name: 'View bill in persona expenses' }),
+  )
+  await user.click(screen.getByRole('button', { name: /Open popup event/ }))
+  expect(screen.getByLabelText(/^Description/)).toHaveValue('Rent popup')
 })
 
 test('creates a draft without a source edition and keeps Cancel beside Create draft', async () => {

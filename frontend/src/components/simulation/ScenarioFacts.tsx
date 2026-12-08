@@ -138,11 +138,9 @@ export function ScenarioFacts({
 export function ScenarioFactCards({
   facts,
   supportEnabled,
-  showSources = false,
 }: {
   facts: readonly ScenarioFact[]
   supportEnabled: boolean
-  showSources?: boolean
 }) {
   return (
     <aside className="scenario-facts" aria-label="Scenario facts">
@@ -162,11 +160,6 @@ export function ScenarioFactCards({
                   : factTitle(fact.semanticKey, fact.text)}
             </h3>
             <p>{factSentence(fact)}</p>
-            {showSources && fact.sourceUrl.startsWith('https://') && (
-              <a href={fact.sourceUrl} target="_blank" rel="noreferrer">
-                View source
-              </a>
-            )}
           </section>
         ))}
     </aside>

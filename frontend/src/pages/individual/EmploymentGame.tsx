@@ -201,7 +201,11 @@ export function EmploymentGame({
                   kind={state.hiredDay === null ? 'rejection' : 'offer'}
                   job={target?.title}
                   persona={state.persona.name}
-                  weeklyPay={formatUsd(state.weeklyIncome)}
+                  weeklyPay={
+                    target && target.weeklyGrossIncome > 0
+                      ? formatUsd(target.weeklyGrossIncome)
+                      : undefined
+                  }
                 />
               </div>
               {recapFacts}

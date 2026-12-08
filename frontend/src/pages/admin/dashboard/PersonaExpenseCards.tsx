@@ -9,18 +9,18 @@ import {
   NumericalAmountField,
   type NumericalControls,
 } from './NumericalUpdates'
-import {
-  billScheduleLabel,
-  expenseKey,
-  chronologicalExpenses,
-} from './personaExpenses'
+import { expenseKey, chronologicalExpenses } from './personaExpenses'
+import { useContext, useId } from 'react'
+import { FieldInspection } from '../../../components/ui/fieldInspection'
 
 // Presentation only: all state and persistence belong to the enclosing Persona form.
 export function PersonaExpenseCards({
   expenses,
   billDays = [],
   focusExpense,
-  onEditBillRecap,
+  onOpenBillRecap,
+  onCreateBillRecap,
+  personaDirty = false,
   onChange,
   onRemove,
   linked,
@@ -33,12 +33,16 @@ export function PersonaExpenseCards({
   numerical?: NumericalControls
   expenses: CmsExpenseInput[]
   billDays?: number[]
-  onEditBillRecap?: (expenseId: string) => void
+  onOpenBillRecap?: (expenseId: string) => void
+  onCreateBillRecap?: (expenseId: string) => void
+  personaDirty?: boolean
   focusExpense?: string
   onChange: (expenses: CmsExpenseInput[]) => void
   onRemove: (expense: CmsExpenseInput) => void
   linked: ReadonlySet<string>
 }) {
+  const readOnly = useContext(FieldInspection)
+  const saveHintPrefix = useId()
   const update = (key: string, patch: Partial<CmsExpenseInput>) =>
     onChange(
       expenses.map((e) => (expenseKey(e) === key ? { ...e, ...patch } : e)),
@@ -48,6 +52,9 @@ export function PersonaExpenseCards({
       {chronologicalExpenses(expenses).map((expense) => {
         const key = expenseKey(expense)
         const label = expense.name || 'New expense'
+        const hasRecap = !!expense.expense_id && linked.has(expense.expense_id)
+        const requiresSave = personaDirty || !expense.expense_id
+        const saveHintId = `${saveHintPrefix}-${key}`
         return (
           <article
             className="admin-card cms-expense"
@@ -70,10 +77,10 @@ export function PersonaExpenseCards({
                 <span className="admin-muted">
                   {expense.amount === ''
                     ? 'Amount not set'
-                    : `$${expense.amount}`}{' '}
-                  ·{' '}
+                    : `$${expense.amount}`}
                   {!billDays.length && (
                     <>
+                      {' · '}
                       {expense.first_due_day === ''
                         ? 'Day not set'
                         : `Day ${expense.first_due_day}`}{' '}
@@ -178,8 +185,6 @@ export function PersonaExpenseCards({
                     />
                   )}
                 </div>
-                {billDays.length > 0 &&
-                  billScheduleLabel(expense.scheduled_bill_day)}
                 {!billDays.length && (
                   <div className="cms-inline">
                     <SelectField
@@ -241,21 +246,42 @@ export function PersonaExpenseCards({
                     No occurrences within Days 1–30.
                   </p>
                 )}
-                {expense.expense_id && linked.has(expense.expense_id) && (
-                  <>
-                    {onEditBillRecap && (
-                      <Button
-                        variant="secondary"
-                        onClick={() => onEditBillRecap(key)}
-                      >
-                        Edit linked bill recap
-                      </Button>
+                {hasRecap && !readOnly && (
+                  <p className="admin-muted">
+                    This expense cannot be removed while it is linked to a bill
+                    recap.
+                  </p>
+                )}
+                {hasRecap && onOpenBillRecap && (
+                  <Button
+                    variant="text"
+                    inspection
+                    onClick={() => onOpenBillRecap(key)}
+                  >
+                    Go to linked scenario
+                  </Button>
+                )}
+                {!readOnly && !hasRecap && onCreateBillRecap && (
+                  <div>
+                    <Button
+                      variant="text"
+                      disabled={requiresSave}
+                      aria-describedby={requiresSave ? saveHintId : undefined}
+                      onClick={() => onCreateBillRecap(key)}
+                    >
+                      Create linked scenario
+                    </Button>
+                    <FieldInfo
+                      label="Create linked scenario"
+                      text="Opens the scenario editor. Saving creates a bill recap for this expense and links them. The bill keeps its existing schedule and amounts."
+                    />
+                    {requiresSave && (
+                      <p id={saveHintId} className="admin-muted">
+                        Save pending persona changes before creating a linked
+                        scenario.
+                      </p>
                     )}
-                    <p className="admin-muted">
-                      Linked to a bill recap. The reference is preserved; this
-                      expense cannot be removed while linked.
-                    </p>
-                  </>
+                  </div>
                 )}
               </div>
             </details>

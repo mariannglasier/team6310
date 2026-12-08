@@ -1,4 +1,5 @@
 import type { CmsPopupEvent } from '../../../services/cms'
+import { Button } from '../../../components/ui/Button'
 
 export function PopupLinks({
   events,
@@ -50,8 +51,9 @@ export function PopupLinks({
   const days = popup.delay_in_days
   const hint = `${popup.visible ? 'Popup appears' : 'Hidden popup triggers'} after ${days} ${days === 1 ? 'day' : 'days'}`
   return (
-    <button
-      type="button"
+    <Button
+      variant="text"
+      inspection
       className="cms-choice-popup"
       title={hint}
       aria-label={`${hint}. Open popup event`}
@@ -69,6 +71,6 @@ export function PopupLinks({
       >
         <path d="M5.5 4h13A2.5 2.5 0 0 1 21 6.5v8a2.5 2.5 0 0 1-2.5 2.5H12l-5 4v-4H5.5A2.5 2.5 0 0 1 3 14.5v-8A2.5 2.5 0 0 1 5.5 4Z" />
       </svg>
-    </button>
+    </Button>
   )
 }

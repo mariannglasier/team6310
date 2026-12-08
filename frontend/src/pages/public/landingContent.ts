@@ -1,7 +1,8 @@
 // Team-supplied landing copy. This is presentation content, not scenario data.
 export const landingContent = {
   eyebrow: 'The CAC Poverty Simulation',
-  headline: 'Financial hardship can happen to anyone. How would you respond?',
+  headline: 'Financial hardship can happen to anyone.',
+  headlineQuestion: 'How would you respond?',
   context:
     'Explore the decisions households face in Sandy Springs and Dunwoody. Learn the Community Assistance Center’s role in helping neighbors thrive.',
   steps: [

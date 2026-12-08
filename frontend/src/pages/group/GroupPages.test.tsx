@@ -1,3 +1,5 @@
+import { contentService } from '../../services/contentService'
+import { usdCents } from '../../types/domain'
 import { loadInterviewDescription } from '../../services/scenarioContent'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -5,7 +7,6 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { HostPage, JoinPage } from './GroupPages'
 import { GroupUpcomingExpenses } from './GroupBills'
-import { GroupRoundDebrief } from './GroupRoundDebrief'
 import { groupSessionService } from '../../services/groupSessionService'
 import type { GroupSession } from '../../services/groupSessionService'
 import { loadResultHistory } from '../../services/resultComparisons'
@@ -173,19 +174,6 @@ test('the participant sees the shared popup and waits for the host', async () =>
   expect(groupSessionService.control).not.toHaveBeenCalled()
 })
 
-test('explains unanswered votes and gives a discussion prompt when no one votes', () => {
-  render(
-    <GroupRoundDebrief
-      session={{ ...session, roundState: 'results', participantCount: 3 }}
-    />,
-  )
-  expect(screen.getByText('0 of 3 answered · 3 unanswered')).toBeVisible()
-  expect(screen.getByText('No votes were cast.')).toBeVisible()
-  expect(
-    screen.getByText('What trade-offs in this situation shaped your choice?'),
-  ).toBeVisible()
-})
-
 test('the facilitator sees both sides of a tie, a linked fact, and controls advancement', async () => {
   const user = userEvent.setup()
   const fact = 'In the local survey, 20% of households reported this issue.'
@@ -233,12 +221,12 @@ test('the facilitator sees both sides of a tie, a linked fact, and controls adva
       <HostPage />
     </MemoryRouter>,
   )
-  expect(await screen.findByText('20%')).toHaveClass('scenario-facts__stat')
-  expect(screen.getAllByText('1 vote (50%)')).toHaveLength(2)
-  expect(screen.getByText('2 of 3 answered · 1 unanswered')).toBeVisible()
   expect(
-    screen.getByText('Percentages are based on 2 votes cast.'),
+    await screen.findByRole('button', { name: 'Confirm group decision' }),
   ).toBeVisible()
+  expect(screen.queryByText('20%')).toBeNull()
+  expect(screen.getAllByText('1 vote (50%)')).toHaveLength(2)
+  expect(screen.queryByRole('heading', { name: 'Round results' })).toBeNull()
   expect(groupSessionService.control).not.toHaveBeenCalled()
   expect(screen.queryByRole('button', { name: 'Continue to Day 2' })).toBeNull()
   await user.click(
@@ -251,6 +239,9 @@ test('the facilitator sees both sides of a tie, a linked fact, and controls adva
   expect(
     await screen.findByRole('complementary', { name: 'Decision receipt' }),
   ).toHaveTextContent('$375.00')
+  expect(screen.getByText('20%')).toHaveClass('scenario-facts__stat')
+  expect(screen.queryByRole('link', { name: 'View source' })).toBeNull()
+  expect(screen.queryByRole('heading', { name: 'Round results' })).toBeNull()
   expect(
     screen.getByText('The household has groceries for the week.'),
   ).toBeVisible()
@@ -377,6 +368,7 @@ test('group members can see unavailable jobs but can only vote for eligible jobs
   const user = userEvent.setup()
   const jobSession: GroupSession = {
     ...session,
+    ballotRevision: 1,
     isHost: false,
     participantId: 'member',
     roundState: 'voting',
@@ -429,6 +421,7 @@ test('group members can see unavailable jobs but can only vote for eligible jobs
   expect(groupSessionService.voteJob).toHaveBeenCalledWith(
     session.sessionId,
     'stock',
+    1,
   )
 })
 
@@ -1091,7 +1084,7 @@ test('join errors permit retry and success waits for the database', async () => 
 })
 
 test.each(['host', 'participant'] as const)(
-  'shows scenario facts under the vote results for the %s',
+  'shows scenario facts after the receipt for the %s',
   async (viewer) => {
     const result: GroupSession = {
       ...session,
@@ -1102,6 +1095,16 @@ test.each(['host', 'participant'] as const)(
       currentDay: 4,
       participantCount: 2,
       voteCount: 2,
+      scenarioReceipt: {
+        scenarioId: 'scenario',
+        day: 4,
+        choiceId: 'choice',
+        choice: 'Pack lunch',
+        change: 0,
+        balanceAfter: 400,
+        endsRun: false,
+        outcome: 'The household packed lunch.',
+      },
       question: {
         scenarioId: 'scenario',
         title: 'Plan your lunches',
@@ -1137,8 +1140,7 @@ test.each(['host', 'participant'] as const)(
     const discussion = screen.queryByRole('region', {
       name: 'Round results and discussion',
     })
-    if (viewer === 'host') expect(discussion).toBeVisible()
-    else expect(discussion).not.toBeInTheDocument()
+    expect(discussion).not.toBeInTheDocument()
     expect(
       screen.getByText('2 votes (100%)').compareDocumentPosition(fact) &
         Node.DOCUMENT_POSITION_FOLLOWING,
@@ -1253,7 +1255,7 @@ test.each(['voting', 'results', 'empty results'] as const)(
 
     expect(
       await screen.findByRole('heading', {
-        name: 'What will the household wear?',
+        name: 'What will you wear?',
       }),
     ).toBeInTheDocument()
     expect(
@@ -1275,5 +1277,101 @@ test.each(['voting', 'results', 'empty results'] as const)(
     } else if (!voting) {
       expect(screen.getAllByText('0 votes (0%)')).toHaveLength(2)
     }
+  },
+)
+
+test.each([
+  { grossIncome: 63550, expected: 'at $635.50 per week' },
+  { grossIncome: 0, expected: 'offer you the Stock Clerk job.' },
+])(
+  'uses the offered job pay, with generic wording if it is zero',
+  async ({ grossIncome, expected }) => {
+    const loadJobs = vi.spyOn(contentService, 'loadJobs').mockResolvedValue([
+      {
+        id: 'offered-job',
+        versionId: 'edition',
+        socCode: '43-5081',
+        title: 'Stock Clerk',
+        description: null,
+        hoursPerWeek: 40,
+        medianHourlyWage: usdCents(1600),
+        weeklyGrossIncome: usdCents(grossIncome),
+        wageYear: 2025,
+        areaName: 'Atlanta',
+        wageSourceUrl: 'https://example.com',
+        requirementsNote: null,
+      },
+    ])
+    try {
+      vi.mocked(groupSessionService.restore).mockResolvedValue({
+        ...session,
+        roundState: 'results',
+        roundType: 'clothing',
+        employmentStage: 'interview-result',
+        interviewHired: true,
+        winningJobId: 'offered-job',
+        weeklyIncome: 0,
+      })
+      render(
+        <MemoryRouter>
+          <HostPage />
+        </MemoryRouter>,
+      )
+      expect(
+        await screen.findByText((text) => text.includes(expected)),
+      ).toBeVisible()
+      expect(loadJobs).toHaveBeenCalledWith('edition')
+      expect(
+        screen.getByRole('complementary', { name: 'Job offer' }),
+      ).not.toHaveTextContent('$0.00')
+    } finally {
+      loadJobs.mockRestore()
+    }
+  },
+)
+
+test.each(['host', 'participant'] as const)(
+  'shows each resolved bill outcome and receipt once for the %s',
+  async (viewer) => {
+    const rent = {
+      billId: 'rent',
+      name: 'Rent bill',
+      paid: false,
+      total: 500,
+      dueDay: 6,
+    }
+    const results: GroupSession = {
+      ...session,
+      isHost: viewer === 'host',
+      participantId: viewer === 'participant' ? 'participant' : null,
+      currentDay: 6,
+      roundState: 'results',
+      isBillDay: true,
+      resolvedBills: [
+        rent,
+        rent,
+        { ...rent, billId: 'water', name: 'Water bill', paid: true },
+      ],
+    }
+    vi.mocked(groupSessionService.restore).mockResolvedValue(results)
+    vi.mocked(groupSessionService.join).mockResolvedValue(results)
+    render(
+      <MemoryRouter>
+        {viewer === 'host' ? <HostPage /> : <JoinPage />}
+      </MemoryRouter>,
+    )
+    if (viewer === 'participant') {
+      const user = userEvent.setup()
+      await user.type(screen.getByLabelText(/Session code/), session.joinCode)
+      await user.click(screen.getByRole('button', { name: /Join session/ }))
+    }
+    expect(
+      await screen.findByRole('heading', { name: 'Rent bill' }),
+    ).toBeVisible()
+    expect(screen.getByText('Bill remains unpaid.')).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Water bill' })).toBeVisible()
+    expect(
+      screen.getAllByRole('complementary', { name: 'Decision receipt' }),
+    ).toHaveLength(2)
   },
 )

@@ -64,8 +64,8 @@ export function EmploymentLetter({
         {kind === 'invitation' && (
           <p>
             Thank you for applying for {position}. We would like to invite you
-            to an in-person interview on Day {day}. We look forward to meeting
-            you.
+            to an in-person interview{day === undefined ? '' : ` on Day ${day}`}
+            . We look forward to meeting you.
           </p>
         )}
         {kind === 'rejection' && (

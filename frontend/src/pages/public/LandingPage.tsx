@@ -43,21 +43,27 @@ function StepIcon({ kind }: { kind: 'house' | 'receipt' | 'chart' }) {
 export function LandingPage() {
   return (
     <div className="landing-page">
-      <div className="landing-hero">
-        <div className="landing-hero__copy">
-          <PageSection title={copy.headline} eyebrow={copy.eyebrow}>
-            <p className="landing-context">{copy.context}</p>
-          </PageSection>
-        </div>
-        <div className="landing-photo">
-          <img
-            src={pantryPhoto}
-            width="1440"
-            height="961"
-            fetchPriority="high"
-            alt="Two people looking at a box of food in the CAC pantry."
-          />
-        </div>
+      <div className="landing-hero__copy">
+        <PageSection
+          title={
+            <>
+              {copy.headline} <br />
+              {copy.headlineQuestion}
+            </>
+          }
+          eyebrow={copy.eyebrow}
+        >
+          <p className="landing-context">{copy.context}</p>
+        </PageSection>
+      </div>
+      <div className="landing-photo">
+        <img
+          src={pantryPhoto}
+          width="1440"
+          height="961"
+          fetchPriority="high"
+          alt="Two people looking at a box of food in the CAC pantry."
+        />
       </div>
       <section className="landing-how" aria-labelledby="how-heading">
         <div className="landing-section-heading">
@@ -69,18 +75,16 @@ export function LandingPage() {
               <span className="landing-step__icon" aria-hidden="true">
                 <StepIcon kind={step.icon} />
               </span>
-              <div>
-                <h3>{step.title}</h3>
-                {'instructions' in step ? (
-                  <ol className="landing-instructions">
-                    {step.instructions.map((instruction) => (
-                      <li key={instruction}>{instruction}</li>
-                    ))}
-                  </ol>
-                ) : (
-                  <p>{step.description}</p>
-                )}
-              </div>
+              <h3>{step.title}</h3>
+              {'instructions' in step ? (
+                <ol className="landing-instructions">
+                  {step.instructions.map((instruction) => (
+                    <li key={instruction}>{instruction}</li>
+                  ))}
+                </ol>
+              ) : (
+                <p>{step.description}</p>
+              )}
             </article>
           ))}
         </div>
@@ -93,8 +97,6 @@ export function LandingPage() {
           Start simulation <span aria-hidden="true">→</span>
         </ButtonLink>
         <ButtonLink to={paths.join}>Join a group</ButtonLink>
-      </div>
-      <div className="landing-host-action">
         <Link className="landing-host-link" to={`${paths.host}?new=1`}>
           Host a group
         </Link>
