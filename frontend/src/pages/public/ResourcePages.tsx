@@ -13,20 +13,22 @@ export function SourcesPage() {
         exercise’s household assumptions.
       </p>
 
-      <h2>Wages, prices, and rent</h2>
+      <h2>Simulation wages, bills, and prices</h2>
       <ul>
         <li>
           <a href="https://www.bls.gov/oes/">U.S. Bureau of Labor Statistics</a>{' '}
-          provides occupational wage estimates for the Atlanta metro area. Its{' '}
-          <a href="https://www.bls.gov/cpi/">Consumer Price Index</a> helps
-          update selected costs for inflation.
+          Occupational Employment and Wage Statistics provide Atlanta-metro
+          occupational wage estimates used for job pay in the exercise. Its{' '}
+          <a href="https://www.bls.gov/cpi/">Consumer Price Index</a> updates
+          scenario prices, fees, interview clothing, and household tax credits
+          for inflation.
         </li>
         <li>
           <a href="https://www.eia.gov/electricity/data.php">
             U.S. Energy Information Administration
           </a>{' '}
           provides Georgia residential electricity prices used to estimate
-          electricity costs.
+          electricity bills.
         </li>
         <li>
           <a href="https://www.rentcast.io/">RentCast</a> provides market rent
@@ -35,24 +37,92 @@ export function SourcesPage() {
         </li>
       </ul>
 
-      <h2>Community statistics and services</h2>
+      <h2>Simulation community and CAC facts</h2>
+      <ul>
+        <li>
+          The{' '}
+          <a href="https://www.census.gov/programs-surveys/acs/">
+            U.S. Census Bureau’s American Community Survey
+          </a>{' '}
+          supplies local community measures shown with scenario decisions.
+        </li>
+        <li>
+          The same BLS Consumer Price Index and Energy Information
+          Administration series can also supply priced or electricity-related
+          facts on scenario results.
+        </li>
+        <li>
+          <a href={externalLinks.learn}>Community Assistance Center</a> program
+          records inform CAC impact facts shown when CAC support is available in
+          a run.
+        </li>
+      </ul>
+
+      <h2>Explore Data</h2>
       <p>
         <Link to={paths.data}>Explore Data</Link> includes figures from the{' '}
         <a href="https://www.census.gov/programs-surveys/acs/">
           U.S. Census Bureau’s American Community Survey
+        </a>{' '}
+        and{' '}
+        <a href="https://www.census.gov/programs-surveys/saipe/">
+          Small Area Income and Poverty Estimates
+        </a>
+        , the{' '}
+        <a href="https://www.bls.gov/cpi/">
+          Bureau of Labor Statistics Consumer Price Index
         </a>
         , <a href="https://fred.stlouisfed.org/">FRED</a>, the U.S. Energy
-        Information Administration, and{' '}
+        Information Administration,{' '}
         <a href="https://sharefulton.fultoncountyga.gov/">
           Fulton County open data
         </a>
-        . Each published figure shows its geography and reporting period. Open
-        “About this number” for its source and any calculation notes.
+        , and Community Assistance Center program outcomes. Each published
+        figure shows its geography and reporting period. Open “About this
+        number” for its source and any calculation notes.
       </p>
+
+      <h2>Additional catalog sources</h2>
       <p>
-        <a href={externalLinks.learn}>Community Assistance Center</a> provides
-        local program information used in the exercise. Visit CAC’s website for
-        current services and eligibility information.
+        The project catalog also includes these reference sources for housing,
+        food, financial capability, and eviction context:
+      </p>
+      <ul>
+        <li>
+          <a href="https://www.huduser.gov/portal/datasets/fmr/smallarea/index.html">
+            HUD Fair Market Rents
+          </a>{' '}
+          and{' '}
+          <a href="https://www.huduser.gov/portal/datasets/il.html">
+            HUD Income Limits
+          </a>{' '}
+          for regional rent benchmarks and housing-assistance income
+          thresholds.
+        </li>
+        <li>
+          <a href="https://www.fns.usda.gov/research/cnpp/usda-food-plans/cost-food-monthly-reports">
+            USDA Food Plans
+          </a>{' '}
+          monthly cost-of-food reports for household food-budget reference
+          amounts.
+        </li>
+        <li>
+          <a href="https://evictionlab.org/eviction-tracking/get-the-data/">
+            Eviction Lab
+          </a>{' '}
+          Eviction Tracking System data files for eviction-related community
+          context.
+        </li>
+        <li>
+          <a href="https://www.finrafoundation.org/nfcs-data-and-downloads">
+            FINRA National Financial Capability Study
+          </a>{' '}
+          for survey measures of emergency savings and household financial
+          resilience.
+        </li>
+      </ul>
+      <p>
+        Visit CAC’s website for current services and eligibility information.
       </p>
     </PageSection>
   )
