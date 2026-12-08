@@ -72,9 +72,10 @@ declare
   choice uuid := current_setting('test.voting_choice')::uuid;
   state jsonb;
 begin
-  state := public.submit_group_vote(sid, choice);
+  assert public.submit_group_vote(sid, choice)->>'error' like 'Voting reopened%';
+  state := public.submit_group_ballot(sid, 1, 'scenario', choice::text, false);
   assert state->>'selectedChoiceId' = choice::text and state->>'voteCount' = '1';
-  state := public.submit_group_vote(sid, choice);
+  state := public.submit_group_ballot(sid, 1, 'scenario', choice::text, false);
   assert state->>'voteCount' = '1', 'Retry must count once';
   perform pg_sleep(1.1);
   state := public.get_group_session_state(sid);
@@ -82,7 +83,7 @@ begin
   assert clock_timestamp() >= (state->>'roundDeadline')::timestamptz, 'Wall clock must reach cutoff';
   assert state->>'acceptingVotes' = 'false' and state->>'roundState' = 'voting';
   assert state->'question'->'choices'->0->>'voteCount' is null, 'Totals must remain hidden';
-  assert public.submit_group_vote(sid, choice)->>'error' like 'Voting has ended%';
+  assert public.submit_group_ballot(sid, 1, 'scenario', choice::text, false)->>'error' like 'Voting has ended%';
   assert public.get_group_session_state(sid)->>'voteCount' = '1';
 end
 $$;

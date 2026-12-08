@@ -261,37 +261,116 @@ test('the facilitator sees both sides of a tie, a linked fact, and controls adva
   )
 })
 
-test('an empty revealed ballot offers reopening instead of advancing', async () => {
-  const user = userEvent.setup()
-  vi.mocked(groupSessionService.restore).mockResolvedValue({
-    ...session,
-    currentDay: 1,
-    roundState: 'results',
-    emptyRevealedBallot: true,
-  })
-  vi.mocked(groupSessionService.control).mockResolvedValue({
-    ...session,
-    currentDay: 1,
-    roundState: 'voting',
-    acceptingVotes: true,
-  })
+test.each(['empty', 'tie'] as const)(
+  'a revealed ballot with reason %s offers reopening instead of advancing',
+  async (reason) => {
+    const user = userEvent.setup()
+    vi.mocked(groupSessionService.restore).mockResolvedValue({
+      ...session,
+      currentDay: 1,
+      roundState: 'results',
+      ballotRetryReason: reason,
+    })
+    vi.mocked(groupSessionService.control).mockResolvedValue({
+      ...session,
+      currentDay: 1,
+      roundState: 'voting',
+      acceptingVotes: true,
+    })
 
+    render(
+      <MemoryRouter>
+        <HostPage />
+      </MemoryRouter>,
+    )
+
+    const reopen = await screen.findByRole('button', { name: 'Reopen voting' })
+    expect(
+      screen.queryByRole('button', { name: 'Choose a random job' }),
+    ).toBeNull()
+    expect(
+      screen.queryByRole('button', { name: 'Continue to Day 2' }),
+    ).toBeNull()
+    await user.click(reopen)
+    expect(groupSessionService.control).toHaveBeenCalledWith(
+      session.sessionId,
+      'reopen',
+    )
+    expect(
+      await screen.findByRole('button', { name: 'End voting' }),
+    ).toBeVisible()
+  },
+)
+
+test('the facilitator can randomly choose a job after a tied job ballot', async () => {
+  const user = userEvent.setup()
+  const tiedJobBallot: GroupSession = {
+    ...session,
+    roundType: 'job',
+    roundState: 'results',
+    employmentStage: 'job',
+    ballotRetryReason: 'tie',
+  }
+  vi.mocked(groupSessionService.restore).mockResolvedValue(tiedJobBallot)
+  vi.mocked(groupSessionService.control).mockResolvedValue({
+    ...tiedJobBallot,
+    roundType: 'clothing',
+    roundState: 'voting',
+    employmentStage: 'clothing',
+    ballotRetryReason: null,
+  })
   render(
     <MemoryRouter>
       <HostPage />
     </MemoryRouter>,
   )
 
-  const reopen = await screen.findByRole('button', { name: 'Reopen voting' })
-  expect(screen.queryByRole('button', { name: 'Continue to Day 2' })).toBeNull()
+  const choose = await screen.findByRole('button', {
+    name: 'Choose a random job',
+  })
+  expect(screen.getByRole('button', { name: 'Reopen voting' })).toBeVisible()
+  await user.click(choose)
+  expect(groupSessionService.control).toHaveBeenCalledWith(
+    session.sessionId,
+    'random_job',
+  )
+  expect(
+    screen.queryByRole('button', { name: 'Choose a random job' }),
+  ).toBeNull()
+})
+
+test('the facilitator can reopen a tied household vote after everyone is ready', async () => {
+  const user = userEvent.setup()
+  vi.mocked(groupSessionService.restore).mockResolvedValue({
+    ...session,
+    participantCount: 2,
+    readyCount: 2,
+    ballotRetryReason: 'tie',
+  })
+  vi.mocked(groupSessionService.control).mockResolvedValue({
+    ...session,
+    participantCount: 2,
+    readyCount: 0,
+    ballotRevision: 1,
+  })
+  render(
+    <MemoryRouter>
+      <HostPage />
+    </MemoryRouter>,
+  )
+
+  const reopen = await screen.findByRole('button', {
+    name: 'Reopen household voting',
+  })
+  expect(screen.queryByRole('button', { name: 'Start session' })).toBeNull()
   await user.click(reopen)
   expect(groupSessionService.control).toHaveBeenCalledWith(
     session.sessionId,
     'reopen',
   )
   expect(
-    await screen.findByRole('button', { name: 'End voting' }),
-  ).toBeVisible()
+    await screen.findByRole('button', { name: 'Start session' }),
+  ).toBeDisabled()
 })
 
 test('group members can see unavailable jobs but can only vote for eligible jobs', async () => {

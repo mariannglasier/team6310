@@ -1193,18 +1193,32 @@ export function HostPage() {
                 {session.acceptingVotes ? 'End voting' : 'Reveal results'}
               </Button>
             )}
-            {session.emptyRevealedBallot && (
+            {(session.ballotRetryReason || session.emptyRevealedBallot) && (
               <>
                 <p role="status">
-                  No votes were cast. Reopen voting to continue.
+                  {session.ballotRetryReason === 'tie'
+                    ? session.roundType === 'job'
+                      ? 'The job vote ended in a tie. Reopen voting or randomly choose a job that received a vote.'
+                      : 'Voting ended in a tie. Reopen voting to continue.'
+                    : 'No votes were cast. Reopen voting to continue.'}
                 </p>
                 <Button loading={busy} onClick={() => control('reopen')}>
                   Reopen voting
                 </Button>
+                {session.roundType === 'job' &&
+                  session.ballotRetryReason === 'tie' && (
+                    <Button
+                      loading={busy}
+                      onClick={() => control('random_job')}
+                    >
+                      Choose a random job
+                    </Button>
+                  )}
               </>
             )}
             {!session.activeBill &&
               session.roundState === 'results' &&
+              !session.ballotRetryReason &&
               !session.emptyRevealedBallot &&
               (session.roundType === 'scenario' &&
               session.question &&
@@ -1255,12 +1269,15 @@ export function HostPage() {
     )
   }
 
+  const householdVoteTied = session.ballotRetryReason === 'tie'
   const startBlockedReason =
     session.participantCount === 0
       ? 'At least one participant must join before you can start.'
       : session.readyCount !== session.participantCount
         ? 'Wait for every participant to choose a household and mark themselves ready.'
-        : null
+        : householdVoteTied
+          ? 'The household vote is tied. Reopen voting to continue.'
+          : null
   const householdVoteTotal = countVotes(session.householdVotes ?? [])
 
   return (
@@ -1364,13 +1381,19 @@ export function HostPage() {
           {startBlockedReason && <p role="status">{startBlockedReason}</p>}
           {error && <p role="alert">{error}</p>}
           <div className="group-actions group-actions--lobby">
-            <Button
-              disabled={busy || startBlockedReason !== null}
-              loading={busy}
-              onClick={() => control('start')}
-            >
-              Start session
-            </Button>
+            {householdVoteTied ? (
+              <Button loading={busy} onClick={() => control('reopen')}>
+                Reopen household voting
+              </Button>
+            ) : (
+              <Button
+                disabled={busy || startBlockedReason !== null}
+                loading={busy}
+                onClick={() => control('start')}
+              >
+                Start session
+              </Button>
+            )}
             <Button
               variant="secondary"
               disabled={busy}
@@ -1497,7 +1520,16 @@ export function JoinPage() {
     setBusy(true)
     setError('')
     try {
-      applyUpdate(await groupSessionService.vote(session.sessionId, choiceId))
+      applyUpdate(
+        session.ballotRevision
+          ? await groupSessionService.submitBallot(
+              session.sessionId,
+              session.ballotRevision,
+              'scenario',
+              choiceId,
+            )
+          : await groupSessionService.vote(session.sessionId, choiceId),
+      )
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : 'Unable to record your vote.',
@@ -1511,7 +1543,16 @@ export function JoinPage() {
     setBusy(true)
     setError('')
     try {
-      applyUpdate(await groupSessionService.voteJob(session.sessionId, jobId))
+      applyUpdate(
+        session.ballotRevision
+          ? await groupSessionService.submitBallot(
+              session.sessionId,
+              session.ballotRevision,
+              'job',
+              jobId,
+            )
+          : await groupSessionService.voteJob(session.sessionId, jobId),
+      )
     } catch (cause) {
       setError(
         cause instanceof Error
@@ -1528,7 +1569,17 @@ export function JoinPage() {
     setError('')
     try {
       applyUpdate(
-        await groupSessionService.voteEmployment(session.sessionId, optionId),
+        session.ballotRevision
+          ? await groupSessionService.submitBallot(
+              session.sessionId,
+              session.ballotRevision,
+              'employment',
+              optionId,
+            )
+          : await groupSessionService.voteEmployment(
+              session.sessionId,
+              optionId,
+            ),
       )
     } catch (cause) {
       setError(
@@ -1569,11 +1620,19 @@ export function JoinPage() {
     setError('')
     try {
       applyUpdate(
-        await groupSessionService.updateSetup(
-          session.sessionId,
-          householdId,
-          ready,
-        ),
+        session.ballotRevision
+          ? await groupSessionService.submitBallot(
+              session.sessionId,
+              session.ballotRevision,
+              'household',
+              householdId,
+              ready,
+            )
+          : await groupSessionService.updateSetup(
+              session.sessionId,
+              householdId,
+              ready,
+            ),
       )
     } catch (cause) {
       setError(
@@ -1703,16 +1762,21 @@ export function JoinPage() {
                 )}
                 {session.roundState === 'results' && (
                   <p role="status">
-                    {session.emptyRevealedBallot ||
-                    session.activeBill?.voteCount === 0
-                      ? 'No votes were cast. Waiting for the facilitator to reopen voting.'
-                      : session.activeBill
-                        ? 'Waiting for your facilitator to confirm the bill decision.'
-                        : session.question &&
-                            !session.isBillDay &&
-                            !session.scenarioReceipt
-                          ? 'Waiting for the facilitator to confirm the group decision.'
-                          : 'Results are in. Waiting for the facilitator to continue.'}
+                    {session.ballotRetryReason === 'tie'
+                      ? session.roundType === 'job'
+                        ? 'The job vote ended in a tie. Waiting for the facilitator to continue.'
+                        : 'Voting ended in a tie. Waiting for the facilitator to reopen voting.'
+                      : session.ballotRetryReason === 'empty' ||
+                          session.emptyRevealedBallot ||
+                          session.activeBill?.voteCount === 0
+                        ? 'No votes were cast. Waiting for the facilitator to reopen voting.'
+                        : session.activeBill
+                          ? 'Waiting for your facilitator to confirm the bill decision.'
+                          : session.question &&
+                              !session.isBillDay &&
+                              !session.scenarioReceipt
+                            ? 'Waiting for the facilitator to confirm the group decision.'
+                            : 'Results are in. Waiting for the facilitator to continue.'}
                   </p>
                 )}
                 <GroupScenarioFacts session={session} />
@@ -1787,7 +1851,9 @@ export function JoinPage() {
               You’re in. Take a breath.
             </h1>
             <p className="group-lead">
-              Waiting for your facilitator to continue the group session.
+              {session.ballotRetryReason === 'tie'
+                ? 'The household vote is tied. Waiting for your facilitator to reopen voting.'
+                : 'Waiting for your facilitator to continue the group session.'}
             </p>
             <p>
               You voted for <strong>{session.householdName}</strong>. The

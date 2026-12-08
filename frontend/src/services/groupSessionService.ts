@@ -22,6 +22,8 @@ export interface GroupSession {
   roundDeadline: string | null
   acceptingVotes: boolean
   emptyRevealedBallot?: boolean
+  ballotRetryReason?: 'empty' | 'tie' | null
+  ballotRevision?: number
   selectedChoiceId: string | null
   voteCount: number
   question: GroupQuestion | null
@@ -192,6 +194,7 @@ async function request(
     | 'update_group_session_state'
     | 'control_group_session'
     | 'submit_group_vote'
+    | 'submit_group_ballot'
     | 'submit_group_job_vote'
     | 'submit_group_employment_vote'
     | 'vote_group_bill'
@@ -277,6 +280,8 @@ async function request(
     roundDeadline: data.roundDeadline ?? null,
     acceptingVotes: data.acceptingVotes ?? false,
     emptyRevealedBallot: data.emptyRevealedBallot === true,
+    ballotRetryReason: data.ballotRetryReason ?? null,
+    ballotRevision: data.ballotRevision ?? 0,
     selectedChoiceId: data.selectedChoiceId ?? null,
     voteCount: data.voteCount ?? 0,
     question: currentQuestion,
@@ -395,6 +400,7 @@ export const groupSessionService = {
       | 'start_job_search'
       | 'end_voting'
       | 'reopen'
+      | 'random_job'
       | 'next'
       | 'close'
       | `confirm_scenario:${string}`
@@ -427,6 +433,20 @@ export const groupSessionService = {
       p_bill_id: billId,
       p_round: round,
       p_choice: choice,
+    }),
+  submitBallot: (
+    sessionId: string,
+    revision: number,
+    ballot: 'scenario' | 'job' | 'employment' | 'household',
+    option: string | null,
+    ready = false,
+  ) =>
+    request('submit_group_ballot', {
+      p_session_id: sessionId,
+      p_revision: revision,
+      p_ballot: ballot,
+      p_option: option,
+      p_ready: ready,
     }),
   vote: async (sessionId: string, choiceId: string) => {
     const session = await request('submit_group_vote', {
