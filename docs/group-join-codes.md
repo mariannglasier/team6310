@@ -67,9 +67,17 @@ voteable published scenarios; Day 30 completion closes the month.
 
 Players may change their vote until the server deadline. Each player counts
 once per round using their latest accepted choice. The deadline closes vote
-acceptance, and the facilitator manually reveals the results. If nobody voted,
-the facilitator must reopen the same ballot with a fresh timer before the group
-can advance. Polling failures show a reconnecting message while the last synced
+acceptance, and the facilitator manually reveals the results. If nobody voted
+or multiple options tie for first place, the facilitator reopens the same
+ballot. The new ballot clears the previous votes, offers all original options,
+and starts a fresh timer. Submissions from an earlier ballot are rejected.
+For a tied job ballot, the facilitator can also randomly select one eligible
+job that received a vote and continue to interview clothing. Each voted-for
+job has the same chance of selection.
+When all lobby participants are ready and the household
+vote is tied, the facilitator can reopen household voting. Participants choose
+their household and mark ready again before the session can start. Polling
+failures show a reconnecting message while the last synced
 question remains visible.
 
 After revealing an ordinary scenario vote, the facilitator confirms its

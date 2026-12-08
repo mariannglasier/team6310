@@ -22,6 +22,7 @@ export interface GroupSession {
   roundDeadline: string | null
   acceptingVotes: boolean
   emptyRevealedBallot?: boolean
+  ballotRetryReason?: 'empty' | 'tie' | null
   ballotRevision?: number
   selectedChoiceId: string | null
   voteCount: number
@@ -279,6 +280,7 @@ async function request(
     roundDeadline: data.roundDeadline ?? null,
     acceptingVotes: data.acceptingVotes ?? false,
     emptyRevealedBallot: data.emptyRevealedBallot === true,
+    ballotRetryReason: data.ballotRetryReason ?? null,
     ballotRevision:
       typeof data.ballotRevision === 'number' ? data.ballotRevision : undefined,
     selectedChoiceId: data.selectedChoiceId ?? null,
@@ -415,6 +417,7 @@ export const groupSessionService = {
       | 'start_job_search'
       | 'end_voting'
       | 'reopen'
+      | 'random_job'
       | 'next'
       | 'close'
       | `confirm_scenario:${string}`

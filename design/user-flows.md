@@ -150,7 +150,7 @@ View Data Visualization opens a separate interactive page with four measures: de
 
 1. The host selects Host a Group, creates a session, and receives a shareable join code.
 2. Participants select Join a Group and enter the code. Validate the session and show a readable error for invalid codes.
-3. The host chooses whether CAC support is available. Each participant votes for a household and marks ready. The highest household tally, with deterministic tie-breaking, becomes the shared household.
+3. The host chooses whether CAC support is available. Each participant votes for a household and marks ready. A unique highest tally determines the shared household. If everyone is ready and households tie for first, the facilitator reopens voting for all households and participants vote and mark ready again.
 4. Before Day 1, the group votes through the employment sequence: optional CAC preparation, job application, professional clothing, interview result, and—after a first-interview failure—a different job and follow-up interview.
 5. The winning choices update one protected shared employment state and balance. Buying professional clothing costs the approved $60 once; CAC clothing is available only in support-enabled sessions. Support availability alone grants no benefit.
 6. The host closes each voting round, reveals its tally, and advances the shared session. Participants may replace their own vote while voting remains open.
