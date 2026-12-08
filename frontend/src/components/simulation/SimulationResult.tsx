@@ -48,6 +48,9 @@ export function SimulationResult({
         <ExternalButtonLink href={externalLinks.donate}>
           Donate to CAC
         </ExternalButtonLink>
+        <ExternalButtonLink href={paths.data} variant="secondary">
+          Explore data visualizations
+        </ExternalButtonLink>
       </SimulationResultHelp>
 
       <section className="simulation-result__outcome" aria-label="Your outcome">
@@ -71,9 +74,6 @@ export function SimulationResult({
       </section>
 
       {runId && <ResultComparisons key={runId} sessionId={runId} />}
-      <ExternalButtonLink href={paths.data} variant="secondary">
-        Explore data visualizations
-      </ExternalButtonLink>
     </div>
   )
 }

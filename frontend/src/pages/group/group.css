@@ -53,20 +53,21 @@
   letter-spacing: -0.04em;
 }
 
-.group-entry-side,
-.group-confirmation-side {
+.group-entry-side {
   padding-top: 3rem;
 }
 
-.group-entry-side > p,
-.group-confirmation-side > p {
+.group-entry-side > p {
   color: var(--text-muted);
 }
 
-.group-entry-side > h2,
-.group-confirmation-side > h2 {
+.group-entry-side > h2 {
   font-size: clamp(1.65rem, 3vw, 2.25rem);
   line-height: 1.12;
+}
+
+.group-card--confirmation {
+  grid-column: 2;
 }
 
 .group-card--join h1,
@@ -364,8 +365,7 @@
     grid-row: span 2;
   }
 
-  .group-entry-side,
-  .group-confirmation-side {
+  .group-entry-side {
     padding-top: 1rem;
   }
 }
@@ -401,8 +401,11 @@
     order: 1;
   }
 
-  .group-entry-side,
-  .group-confirmation-side {
+  .group-card--confirmation {
+    grid-column: 1;
+  }
+
+  .group-entry-side {
     order: 2;
     padding-top: 0;
   }
@@ -452,22 +455,6 @@
 .group-choice-tally {
   display: block;
   margin-block-start: 0.25rem;
-}
-
-.group-round-debrief {
-  margin-block: 1.25rem;
-  padding: 1rem;
-  border: 1px solid var(--finance-rule, #cbd5e1);
-  border-radius: 0.75rem;
-  overflow-wrap: anywhere;
-}
-
-.group-round-debrief > :first-child {
-  margin-top: 0;
-}
-
-.group-round-debrief > :last-child {
-  margin-bottom: 0;
 }
 
 .group-scenario-actions {
@@ -672,6 +659,18 @@
   display: block;
 }
 
+.group-overdue-list {
+  list-style: none;
+  padding-inline-start: 0;
+}
+
+.group-overdue-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .group-overdue-icon {
   display: inline-grid;
   place-items: center;
@@ -724,4 +723,8 @@
 
 .group-bill-prompt:has(> .scenario-picture) h1 {
   max-width: none;
+}
+
+:is(.scenario-choice-controls, .group-bill-recap) + .group-bill-recap {
+  margin-block-start: 1.5rem;
 }

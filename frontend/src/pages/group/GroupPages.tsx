@@ -1,3 +1,4 @@
+import { formatUsd } from '../../lib/money'
 import { useInterviewDescription } from '../../hooks/useInterviewDescription'
 import { SignedInParticipantError } from '../../services/participantSession'
 import { EmploymentLetter } from '../../components/simulation/EmploymentLetter'
@@ -19,7 +20,8 @@ import {
 } from '../../components/simulation/FinancialTracking'
 import { JobSearchIntro } from '../../components/simulation/JobSearchIntro'
 import { BalanceDisplay } from '../../components/simulation/BalanceDisplay'
-import { parseUsdCents } from '../../services/contentService'
+import type { Job } from '../../types/domain'
+import { contentService, parseUsdCents } from '../../services/contentService'
 import { usdCents } from '../../types/domain'
 import { DecisionRecap } from '../../components/simulation/DecisionRecap'
 import { RadioGroup } from '../../components/ui/RadioGroup'
@@ -54,11 +56,9 @@ import {
 } from '../../services/groupSessionService'
 import './group.css'
 import { GroupEnding } from './GroupEnding'
-import { GroupRoundDebrief } from './GroupRoundDebrief'
 import { GroupChoicePrice } from './GroupChoicePrice'
 import {
   GroupBillBallot,
-  GroupBillResults,
   GroupBillReceipts,
   GroupOverdueBills,
   GroupUpcomingExpenses,
@@ -126,6 +126,7 @@ function GroupScenarioFacts({ session }: { session: GroupSession }) {
     session.roundType !== 'scenario' ||
     session.roundState !== 'results' ||
     session.activeBill ||
+    !session.scenarioReceipt ||
     !session.question
   )
     return null
@@ -138,7 +139,6 @@ function GroupScenarioFacts({ session }: { session: GroupSession }) {
           semanticKey: fact.semanticKey ?? '',
         }))}
         supportEnabled={session.cacSupportEnabled}
-        showSources
       />
     )
   }
@@ -355,6 +355,33 @@ function GroupEmploymentRound({
   const winningJob = session.jobs?.find(
     (job) => job.jobId === session.winningJobId,
   )
+  const offeredJobId =
+    session.employmentStage === 'interview-result' && session.interviewHired
+      ? session.winningJobId
+      : null
+  const versionId = session.versionId
+  const [offeredJob, setOfferedJob] = useState<Job>()
+  useEffect(() => {
+    if (!versionId || !offeredJobId) return
+    let active = true
+    void contentService.loadJobs(versionId).then(
+      (jobs) => {
+        if (active) setOfferedJob(jobs.find((job) => job.id === offeredJobId))
+      },
+      () => {
+        if (active) setOfferedJob(undefined)
+      },
+    )
+    return () => {
+      active = false
+    }
+  }, [versionId, offeredJobId])
+  const offer =
+    offeredJob &&
+    offeredJob.id === offeredJobId &&
+    offeredJob.versionId === versionId
+      ? offeredJob
+      : undefined
   if (session.employmentStage === 'interview-result') {
     return (
       <div className="decision-summary decision-summary--saved employment-outcome">
@@ -367,9 +394,18 @@ function GroupEmploymentRound({
         </div>
         <EmploymentLetter
           kind={session.interviewHired ? 'offer' : 'rejection'}
-          job={winningJob?.title ?? session.employmentJobTitle ?? undefined}
+          job={
+            offer?.title ??
+            winningJob?.title ??
+            session.employmentJobTitle ??
+            undefined
+          }
           persona={session.sharedHouseholdName}
-          weeklyPay={weeklyPay(session.weeklyIncome)}
+          weeklyPay={
+            offer && offer.weeklyGrossIncome > 0
+              ? formatUsd(offer.weeklyGrossIncome)
+              : undefined
+          }
         />
       </div>
     )
@@ -394,7 +430,7 @@ function GroupEmploymentRound({
       <>
         <DecisionRecap
           headingId="page-heading"
-          title="What will the household wear?"
+          title="What will you wear?"
           imageSource={interview.imageSource}
           description={
             interview.description ??
@@ -474,7 +510,6 @@ function GroupEmploymentRound({
             kind="invitation"
             job={winningJob.title}
             persona={session.sharedHouseholdName}
-            day={session.employmentAttempt === 1 ? 2 : 3}
           />
         </div>
       )}
@@ -638,7 +673,7 @@ function GroupScenarioShell({
                 : session.roundType === 'preparation'
                   ? 'Before Day 1 · CAC preparation'
                   : session.roundType === 'clothing'
-                    ? 'Before Day 1 · Interview'
+                    ? 'Interview'
                     : `Day ${session.currentDay} of 30`}
             </small>
           </section>
@@ -1099,7 +1134,7 @@ export function HostPage() {
             <>
               <p className="placeholder-label">
                 {session.roundType !== 'scenario'
-                  ? 'Before Day 1 · Employment'
+                  ? 'Employment'
                   : `Day ${session.currentDay} of 30`}
               </p>
               {session.activeBill ? (
@@ -1110,10 +1145,7 @@ export function HostPage() {
                   acceptingVotes={false}
                 />
               ) : session.isBillDay ? (
-                <GroupBillResults
-                  bills={session.resolvedBills ?? []}
-                  session={session}
-                />
+                <h1 id="page-heading">Today’s bills are resolved.</h1>
               ) : session.roundType !== 'scenario' ? (
                 <GroupEmploymentRound session={session} />
               ) : (
@@ -1126,13 +1158,10 @@ export function HostPage() {
               )}
             </>
           }
-          {(session.activeBill || !session.isBillDay) && (
-            <GroupBillReceipts
-              bills={session.resolvedBills ?? []}
-              session={session}
-            />
-          )}
-          <GroupRoundDebrief session={session} />
+          <GroupBillReceipts
+            bills={session.resolvedBills ?? []}
+            session={session}
+          />
           {!session.activeBill &&
             !session.scenarioReceipt?.endsRun &&
             session.roundType === 'scenario' &&
@@ -1497,7 +1526,13 @@ export function JoinPage() {
     setBusy(true)
     setError('')
     try {
-      applyUpdate(await groupSessionService.vote(session.sessionId, choiceId))
+      applyUpdate(
+        await groupSessionService.vote(
+          session.sessionId,
+          choiceId,
+          session.ballotRevision,
+        ),
+      )
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : 'Unable to record your vote.',
@@ -1511,7 +1546,13 @@ export function JoinPage() {
     setBusy(true)
     setError('')
     try {
-      applyUpdate(await groupSessionService.voteJob(session.sessionId, jobId))
+      applyUpdate(
+        await groupSessionService.voteJob(
+          session.sessionId,
+          jobId,
+          session.ballotRevision,
+        ),
+      )
     } catch (cause) {
       setError(
         cause instanceof Error
@@ -1528,7 +1569,11 @@ export function JoinPage() {
     setError('')
     try {
       applyUpdate(
-        await groupSessionService.voteEmployment(session.sessionId, optionId),
+        await groupSessionService.voteEmployment(
+          session.sessionId,
+          optionId,
+          session.ballotRevision,
+        ),
       )
     } catch (cause) {
       setError(
@@ -1640,7 +1685,7 @@ export function JoinPage() {
               <>
                 <p className="placeholder-label">
                   {session.roundType !== 'scenario'
-                    ? 'Before Day 1 · Employment'
+                    ? 'Employment'
                     : `Day ${session.currentDay} of 30`}
                 </p>
                 {session.activeBill ? (
@@ -1654,10 +1699,7 @@ export function JoinPage() {
                     />
                   </>
                 ) : session.isBillDay ? (
-                  <GroupBillResults
-                    bills={session.resolvedBills ?? []}
-                    session={session}
-                  />
+                  <h1 id="page-heading">Today’s bills are resolved.</h1>
                 ) : session.roundType !== 'scenario' ? (
                   <GroupEmploymentRound
                     session={session}
@@ -1677,12 +1719,10 @@ export function JoinPage() {
                     }
                   />
                 )}
-                {(session.activeBill || !session.isBillDay) && (
-                  <GroupBillReceipts
-                    bills={session.resolvedBills ?? []}
-                    session={session}
-                  />
-                )}
+                <GroupBillReceipts
+                  bills={session.resolvedBills ?? []}
+                  session={session}
+                />
                 {session.roundState === 'voting' && (
                   <p role="status">
                     {session.acceptingVotes
@@ -1770,10 +1810,6 @@ export function JoinPage() {
     return (
       <section className="group-page" aria-labelledby="page-heading">
         <div className="group-confirmation-grid">
-          <aside className="group-confirmation-side">
-            <p className="group-kicker">Your group</p>
-            <h2>{session.joinCode}</h2>
-          </aside>
           <div className="group-card group-card--confirmation" role="status">
             {stale && <GroupConnectionNotice />}
             <span
@@ -1815,13 +1851,6 @@ export function JoinPage() {
               Review or change household
             </Button>
           </div>
-          <aside className="group-confirmation-side">
-            <h2>A little time to settle in.</h2>
-            <p>
-              There’s no single right answer. Make space for your household’s
-              needs, then reflect on the trade-offs.
-            </p>
-          </aside>
         </div>
       </section>
     )

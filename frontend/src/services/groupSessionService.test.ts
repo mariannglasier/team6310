@@ -274,3 +274,39 @@ test('saves participant household selection and readiness', async () => {
     p_ready: true,
   })
 })
+
+test('submits the current revision after an empty ballot reopens', async () => {
+  rpc.mockResolvedValue({
+    data: {
+      sessionId: 'session-id',
+      joinCode: 'ABC',
+      status: 'open',
+      currentScenarioId: 'scenario-id',
+      createdAt: 'date',
+      versionId: 'v',
+      decisionDurationSeconds: 60,
+      participantCount: 1,
+      participantId: 'participant-id',
+      isHost: false,
+      ballotRevision: 1,
+      roundState: 'voting',
+      selectedChoiceId: 'choice-id',
+    },
+    error: null,
+  })
+  const reopened = await groupSessionService.get('session-id')
+  expect(reopened?.ballotRevision).toBe(1)
+  const voted = await groupSessionService.vote(
+    'session-id',
+    'choice-id',
+    reopened?.ballotRevision,
+  )
+  expect(rpc).toHaveBeenLastCalledWith('submit_group_ballot', {
+    p_session_id: 'session-id',
+    p_revision: 1,
+    p_ballot: 'scenario',
+    p_option: 'choice-id',
+    p_ready: false,
+  })
+  expect(voted?.selectedChoiceId).toBe('choice-id')
+})
