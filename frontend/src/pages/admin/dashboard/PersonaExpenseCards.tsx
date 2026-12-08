@@ -10,7 +10,7 @@ import {
   type NumericalControls,
 } from './NumericalUpdates'
 import { expenseKey, chronologicalExpenses } from './personaExpenses'
-import { useContext } from 'react'
+import { useContext, useId } from 'react'
 import { FieldInspection } from '../../../components/ui/fieldInspection'
 
 // Presentation only: all state and persistence belong to the enclosing Persona form.
@@ -18,7 +18,9 @@ export function PersonaExpenseCards({
   expenses,
   billDays = [],
   focusExpense,
-  onEditBillRecap,
+  onOpenBillRecap,
+  onCreateBillRecap,
+  personaDirty = false,
   onChange,
   onRemove,
   linked,
@@ -31,13 +33,16 @@ export function PersonaExpenseCards({
   numerical?: NumericalControls
   expenses: CmsExpenseInput[]
   billDays?: number[]
-  onEditBillRecap?: (expenseId: string) => void
+  onOpenBillRecap?: (expenseId: string) => void
+  onCreateBillRecap?: (expenseId: string) => void
+  personaDirty?: boolean
   focusExpense?: string
   onChange: (expenses: CmsExpenseInput[]) => void
   onRemove: (expense: CmsExpenseInput) => void
   linked: ReadonlySet<string>
 }) {
   const readOnly = useContext(FieldInspection)
+  const saveHintPrefix = useId()
   const update = (key: string, patch: Partial<CmsExpenseInput>) =>
     onChange(
       expenses.map((e) => (expenseKey(e) === key ? { ...e, ...patch } : e)),
@@ -48,6 +53,8 @@ export function PersonaExpenseCards({
         const key = expenseKey(expense)
         const label = expense.name || 'New expense'
         const hasRecap = !!expense.expense_id && linked.has(expense.expense_id)
+        const requiresSave = personaDirty || !expense.expense_id
+        const saveHintId = `${saveHintPrefix}-${key}`
         return (
           <article
             className="admin-card cms-expense"
@@ -245,6 +252,37 @@ export function PersonaExpenseCards({
                     recap.
                   </p>
                 )}
+                {hasRecap && onOpenBillRecap && (
+                  <Button
+                    variant="text"
+                    inspection
+                    onClick={() => onOpenBillRecap(key)}
+                  >
+                    Go to linked scenario
+                  </Button>
+                )}
+                {!readOnly && !hasRecap && onCreateBillRecap && (
+                  <div>
+                    <Button
+                      variant="text"
+                      disabled={requiresSave}
+                      aria-describedby={requiresSave ? saveHintId : undefined}
+                      onClick={() => onCreateBillRecap(key)}
+                    >
+                      Create linked scenario
+                    </Button>
+                    <FieldInfo
+                      label="Create linked scenario"
+                      text="Opens the scenario editor. Saving creates a bill recap for this expense and links them. The bill keeps its existing schedule and amounts."
+                    />
+                    {requiresSave && (
+                      <p id={saveHintId} className="admin-muted">
+                        Save pending persona changes before creating a linked
+                        scenario.
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
             </details>
             {expense.expense_id && (
@@ -254,16 +292,6 @@ export function PersonaExpenseCards({
                 )}
                 onOpen={onOpenPopup}
               />
-            )}
-            {hasRecap && onEditBillRecap && (
-              <Button
-                className="cms-expense-recap"
-                variant="text"
-                inspection
-                onClick={() => onEditBillRecap(key)}
-              >
-                {readOnly ? 'View linked bill recap' : 'Edit linked bill recap'}
-              </Button>
             )}
           </article>
         )

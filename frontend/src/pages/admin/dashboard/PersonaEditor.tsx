@@ -80,10 +80,12 @@ export function PersonaEditor({
   onOpenPopup,
   numerical,
   focusExpense,
-  onEditBillRecap,
+  onOpenBillRecap,
+  onCreateBillRecap,
 }: {
   numerical?: NumericalControls
-  onEditBillRecap?: (expenseId: string) => void
+  onOpenBillRecap?: (expenseId: string) => void
+  onCreateBillRecap?: (expenseId: string) => void
   focusExpense?: CmsExpenseInput
   content: CmsContent
   busy: boolean
@@ -734,7 +736,9 @@ export function PersonaEditor({
                             },
                           }
                         }
-                        onEditBillRecap={onEditBillRecap}
+                        onOpenBillRecap={onOpenBillRecap}
+                        onCreateBillRecap={onCreateBillRecap}
+                        personaDirty={dirty}
                         billDays={content.bill_days}
                         focusExpense={
                           draft.persona?.persona_id === focusExpense?.persona_id

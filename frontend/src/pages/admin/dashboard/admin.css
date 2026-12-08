@@ -1051,11 +1051,6 @@ button.admin-stat:hover {
   margin-top: 1rem;
 }
 
-.cms-expense-recap {
-  grid-column: 1 / -1;
-  justify-self: start;
-}
-
 .cms-save-status {
   display: grid;
   gap: 0.25rem;

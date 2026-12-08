@@ -593,21 +593,30 @@ export const saveCmsScenario = (
   request: string,
   id: string | null,
   input: ScenarioInput,
+  billExpenseId?: string,
 ) => {
   if (!Array.isArray(input.facts))
     throw new Error(
       'Scenario facts are missing. Reload the draft before saving; no changes were sent.',
     )
   return rpc<{ scenario_id: string; revision: number }>(
-    input.image_path === undefined
-      ? 'cms_save_scenario_content'
-      : 'cms_save_scenario_with_image',
+    billExpenseId
+      ? 'cms_create_bill_recap'
+      : input.image_path === undefined
+        ? 'cms_save_scenario_content'
+        : 'cms_save_scenario_with_image',
     {
       ...(input.image_path === undefined
         ? {}
         : { p_image_path: input.image_path }),
-      p_schedule: input.schedule_type ?? 'non_scheduled',
-      p_day: input.default_day ?? null,
+      ...(billExpenseId
+        ? { p_expense: billExpenseId }
+        : {
+            p_schedule: input.schedule_type ?? 'non_scheduled',
+            p_day: input.default_day ?? null,
+            p_scenario: id,
+            p_persona: input.persona_intent,
+          }),
       p_choices: input.choices ?? [],
       p_facts: (input.facts ?? []).map((f) => ({
         original_role: f.original_role ?? null,
@@ -625,11 +634,9 @@ export const saveCmsScenario = (
       p_version: version,
       p_revision: revision,
       p_request: request,
-      p_scenario: id,
       p_title: input.title,
       p_description: input.description,
       p_category: input.category_id,
-      p_persona: input.persona_intent,
     },
   )
 }

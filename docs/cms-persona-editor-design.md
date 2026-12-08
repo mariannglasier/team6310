@@ -680,11 +680,16 @@ reassigning/authoring bill recap links is not added by this milestone. Job editi
 statistics, CAC service facts, publication, timeline and gameplay changes remain
 out of scope. No hosted migration, deployment, commit or push occurred.
 
-The current expense cards expose existing recap links directly on the card.
-Drafts open the recap editor and published editions open the read-only recap.
+Expanded expense cards open linked recaps in the Scenarios tab. Recaps in drafts are
+editable there. Published recaps are read-only. Use the recap’s bill button
+to return to the linked expense.
+
+On an unlinked draft expense, Create linked scenario stays visible while pending
+persona changes are being edited. Save the persona to enable it. The action
+opens the scenario editor with the expense name and household filled in. Saving creates the recap
+and its link atomically, without changing the expense’s schedule or amounts.
 Popup links in either mode depend on popup records attached to the selected
-edition's choice or expense. A local edition with no bill recap links or popup
-records has no linked content to open.
+edition's choice or expense.
 
 ## Editor UI refinement — November 18, 2026
 
