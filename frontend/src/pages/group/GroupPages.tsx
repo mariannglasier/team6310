@@ -6,6 +6,7 @@ import { ConsequenceDialog } from '../../components/simulation/ConsequenceDialog
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type Dispatch,
@@ -800,6 +801,8 @@ export function HostPage() {
   const { search } = useLocation()
   const newSessionRequested = useRef(new URLSearchParams(search).has('new'))
   const openSessionId = useRef<string | null>(null)
+  const scenarioCard = useRef<HTMLElement>(null)
+  const scrollToScenario = useRef(false)
   const [session, setSession] = useState<GroupSession | null>(null)
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
@@ -807,6 +810,15 @@ export function HostPage() {
   const [duration, setDuration] = useState<DecisionDuration>(60)
   const [cacSupport, setCacSupport] = useState(false)
   const [replaying, setReplaying] = useState(false)
+
+  useLayoutEffect(() => {
+    if (!scrollToScenario.current) return
+    scrollToScenario.current = false
+    scenarioCard.current?.scrollIntoView?.({
+      block: 'start',
+      inline: 'nearest',
+    })
+  }, [session])
 
   useEffect(() => {
     openSessionId.current =
@@ -927,6 +939,7 @@ export function HostPage() {
       if (!updated)
         throw new Error('The session could not be updated. Please retry.')
       if (updated?.status === 'closed') openSessionId.current = null
+      scrollToScenario.current = action !== 'end_voting' && action !== 'close'
       setSession(updated)
       if (exitToHome) void navigate(paths.home)
     } catch (cause) {
@@ -951,6 +964,7 @@ export function HostPage() {
         action,
       )
       if (!updated) throw new Error('Unable to update this bill. Please retry.')
+      scrollToScenario.current = action !== 'end_voting'
       setSession(updated)
     } catch (cause) {
       setError(
@@ -1099,7 +1113,7 @@ export function HostPage() {
     const popup = session.popup
     return (
       <GroupScenarioShell session={session} role="host">
-        <section className="group-scenario-content">
+        <section ref={scenarioCard} className="group-scenario-content">
           {session.question ? (
             <GroupScenarioRound session={session} />
           ) : (
@@ -1123,6 +1137,7 @@ export function HostPage() {
     return (
       <GroupScenarioShell session={session} role="host">
         <section
+          ref={scenarioCard}
           className="group-scenario-content"
           aria-labelledby="page-heading"
         >

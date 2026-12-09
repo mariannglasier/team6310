@@ -245,11 +245,48 @@ test('the facilitator sees both sides of a tie, a linked fact, and controls adva
   expect(
     screen.getByText('The household has groceries for the week.'),
   ).toBeVisible()
-  await user.click(screen.getByRole('button', { name: 'Continue to Day 2' }))
-  expect(groupSessionService.control).toHaveBeenCalledWith(
-    session.sessionId,
-    'next',
+  const scrollIntoView = vi.fn()
+  const scrollDescriptor = Object.getOwnPropertyDescriptor(
+    HTMLElement.prototype,
+    'scrollIntoView',
   )
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+    configurable: true,
+    value: scrollIntoView,
+  })
+  vi.mocked(groupSessionService.control).mockResolvedValueOnce({
+    ...revealed,
+    currentDay: 2,
+    roundState: 'voting',
+  })
+  try {
+    await user.click(screen.getByRole('button', { name: 'Continue to Day 2' }))
+    expect(groupSessionService.control).toHaveBeenCalledWith(
+      session.sessionId,
+      'next',
+    )
+    expect(
+      await screen.findByText('Day 2 of 30', { selector: 'p' }),
+    ).toBeVisible()
+    expect(scrollIntoView).toHaveBeenCalledOnce()
+    expect(scrollIntoView).toHaveBeenCalledWith({
+      block: 'start',
+      inline: 'nearest',
+    })
+    expect(scrollIntoView.mock.contexts[0]).toBe(
+      screen.getByRole('region', { name: 'Groceries' }),
+    )
+  } finally {
+    if (scrollDescriptor) {
+      Object.defineProperty(
+        HTMLElement.prototype,
+        'scrollIntoView',
+        scrollDescriptor,
+      )
+    } else {
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
+    }
+  }
 })
 
 test.each(['empty', 'tie'] as const)(
