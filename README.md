@@ -34,7 +34,6 @@ For deployment access or account help, contact the CAC administrator responsible
 
 ## Known issues and handoff limits
 
-- **Hosted rollout.** Confirm the installed database changes for group ballot reopening, random job tie resolution, linked bill recap creation, and anonymous-session retention before relying on those features in production. The recorded migration history differs from the repository, so the database maintainer needs to review the target-specific rollout. [Retention rollout record](docs/anonymous-gameplay-retention.md#operator-rollout)
 - **Group review.** The closing review reports saved scenario tallies. Employment votes are omitted, and a full page reload after the session finishes does not restore its review. [Group session notes](docs/group-join-codes.md)
 - **Participant recovery.** An anonymous session is tied to the browser. Clearing site data or switching browsers can prevent recovery. Offline play and cross-device participant recovery are unavailable.
 - **Data coverage.** Missing or stale source data can leave the last usable figure in place. Explore Data displays published statistics assigned to scenes. [Explorer coverage](docs/data-explorer.md)
