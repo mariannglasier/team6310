@@ -164,14 +164,7 @@ export function GroupEnding({
             <li>How might community support change your options?</li>
           </ul>
         </div>
-        <SimulationResultHelp
-          description={
-            <p>
-              The Community Assistance Center helps neighbors facing financial
-              hardship with essentials such as food and housing.
-            </p>
-          }
-        >
+        <SimulationResultHelp>
           <ExternalButtonLink href={externalLinks.learn}>
             Learn about CAC
           </ExternalButtonLink>

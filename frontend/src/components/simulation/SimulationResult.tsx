@@ -29,16 +29,7 @@ export function SimulationResult({
   return (
     <div className="simulation-result">
       {reason && <p className="simulation-result__reason">{reason}</p>}
-      <SimulationResultHelp
-        description={
-          <p>
-            The Community Assistance Center helps neighbors facing financial
-            hardship with essentials to help them have the funds to meet their
-            needs and remain housed. Try a new run with CAC assistance to see
-            how new options can change the choices available to your household.
-          </p>
-        }
-      >
+      <SimulationResultHelp>
         <AssistedReplayButton onContinue={() => onReplay(true)}>
           Play with CAC assistance
         </AssistedReplayButton>
@@ -106,18 +97,17 @@ export function EndingFinances({
   )
 }
 
-export function SimulationResultHelp({
-  description,
-  children,
-}: {
-  description: ReactNode
-  children: ReactNode
-}) {
+export function SimulationResultHelp({ children }: { children: ReactNode }) {
   return (
     <section className="simulation-result__help" aria-labelledby="result-help">
       <div className="simulation-result__help-content">
         <h3 id="result-help">When money is tight, CAC can help.</h3>
-        {description}
+        <p>
+          The Community Assistance Center helps neighbors facing financial
+          hardship with essentials to help them have the funds to meet their
+          needs and remain housed. Try a new run with CAC assistance to see how
+          new options can change the choices available to your household.
+        </p>
         <div className="simulation-result__actions">{children}</div>
       </div>
       <img className="simulation-result__help-photo" src={pantryPhoto} alt="" />
