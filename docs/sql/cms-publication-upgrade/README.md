@@ -1,5 +1,7 @@
 # Hosted CMS publication upgrade
 
+The separate [published-price deletion migration](../../../supabase/migrations/20261211000000_allow_permitted_edition_price_deletion.sql) follows this upgrade. It lets the legacy price guard honor the existing deletion permit so staff can delete an eligible published edition that has a professional clothing price. The guard continues to reject ordinary changes to published prices.
+
 This package targets project `uucneyuspeqpygiucfvr` after the hosted CPI and fact upgrade, Popup Events, CAC edition facts, persona appearance, edition bill calendars, and popup calculation connections. It upgrades that database in place. Drafts, editions, gameplay, and images from local Supabase stay local.
 
 ## Migration window
